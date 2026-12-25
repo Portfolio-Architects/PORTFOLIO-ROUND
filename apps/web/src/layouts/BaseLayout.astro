@@ -34,6 +34,9 @@ interface Props {
   ogUrl?: string;
   ogImage?: string;
   ogImageAlt?: string;
+  articlePublishedTime?: string;
+  articleModifiedTime?: string;
+  articleSection?: string;
   initialQuery?: string;
   noindex?: boolean;
   robotsContent?: string;
@@ -58,6 +61,9 @@ const {
   ogUrl,
   ogImage,
   ogImageAlt,
+  articlePublishedTime,
+  articleModifiedTime,
+  articleSection,
   initialQuery: rawInitialQuery = Astro.url.searchParams.get('q') ?? '',
   noindex = false,
   robotsContent,
@@ -88,8 +94,18 @@ const fallbackSectionLabel: string | null =
 const isSectionBadgeOnly = Boolean(!customMastheadTitle && (fallbackSectionLabel || customMastheadSubtitle));
 const resolvedMastheadTitle = customMastheadTitle || brandName;
 const resolvedMastheadSubtitle = customMastheadSubtitle || fallbackSectionLabel || brandSubtitle;
-const pageTitle = title ? `${title} | ${brandName}` : `${brandName} | ${brandSubtitle}`;
+const trimmedTitle = title?.trim() ?? '';
+const pageTitle = trimmedTitle
+  ? trimmedTitle.includes(brandName) || trimmedTitle.length >= 40
+    ? trimmedTitle
+    : `${trimmedTitle} | ${brandName}`
+  : `${brandName} | ${brandSubtitle}`;
 const pageDescription = description || brandSubtitle;
+const effectiveRobotsContent = robotsContent
+  ? robotsContent
+  : noindex
+    ? 'noindex, nofollow'
+    : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
 const siteOrigin = resolveSiteOrigin(Astro.locals.runtime?.env?.PUBLIC_SITE_URL, Astro.url);
 const ogMeta = resolveOpenGraphMeta({
   siteOrigin, canonicalPath, pageTitle, pageDescription,
@@ -123,7 +139,7 @@ const navItems = [
 ] as const;
 
 const normalizedPath = Astro.url.pathname.replace(/\/$/, '') || '/';
-const searchFormAction = normalizedPath === '/research' ? '/research' : '/';
+const searchFormAction = normalizedPath === '/' ? '/' : '/research';
 const hasMastheadMetrics = Astro.slots.has('masthead-metrics');
 
 const searchPlaceholder = texts['nav.search_placeholder'] || '키워드, 종목명, 티커 검색…';
@@ -137,11 +153,7 @@ const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>{pageTitle}</title>
     <meta name="description" content={pageDescription} />
-    {robotsContent ? (
-      <meta name="robots" content={robotsContent} />
-    ) : (
-      noindex && <meta name="robots" content="noindex, nofollow" />
-    )}
+    <meta name="robots" content={effectiveRobotsContent} />
     <link rel="canonical" href={canonicalUrl} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
@@ -158,7 +170,13 @@ const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
     {isValidAdClient && <meta name="google-adsense-account" content={adClient} />}
 
     <!-- OpenGraph -->
-    <OpenGraphHead ogMeta={ogMeta} brandName={brandName} />
+    <OpenGraphHead
+      ogMeta={ogMeta}
+      brandName={brandName}
+      articlePublishedTime={articlePublishedTime}
+      articleModifiedTime={articleModifiedTime}
+      articleSection={articleSection}
+    />
 
     {safeJsonLd && <script type="application/ld+json" set:html={safeJsonLd} />}
 
@@ -173,8 +191,16 @@ const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
     />
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Serif+KR:wght@500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Serif+KR:wght@600;700&display=swap"
+      media="print"
+      onload="this.setAttribute('media','all')"
     />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Serif+KR:wght@600;700&display=swap"
+      />
+    </noscript>
 
     {ga4BootstrapScript && <script is:inline set:html={ga4BootstrapScript} />}
 

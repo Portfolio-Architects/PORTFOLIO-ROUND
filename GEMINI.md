@@ -29,3 +29,13 @@
 - 모든 이슈는 단순 수정으로 닫지 않고 `scripts/hooks/guard-rules.mjs`(실시간 에이전트·Git 훅), 정적 감사/회귀 테스트, `.agents/skills/` 또는 규칙 문서 중 최소 1곳에 구조적 재발 차단 패치를 연결한 뒤 `verified`로 닫는다.
 - 로컬 작업 환경에서는 `npm run hooks:install`로 `.githooks/`를 활성화하며, `--no-verify`로 훅을 우회하지 않는다.
 
+## 로컬·Remote 병행 작업 규칙 (필수)
+
+로컬 PC와 Antigravity Remote Agents(클라우드)는 같은 GitHub 저장소를 각각 복제한 독립 작업공간이므로, 동시 작업 시 아래 3원칙을 반드시 지킨다.
+
+1. **브랜치 분리**: Remote 환경에서는 `main`에 직접 커밋·푸시하지 않고 `npm run branch:start -- feat <주제>` (또는 `editorial`/`fix`/`db`)로 작업 브랜치를 분기한 뒤 PR로 병합한다. (`pre-push`와 에이전트 가드가 Remote의 `main` 직접 푸시를 차단·확인한다.)
+2. **영역 분리**: 동시 작업 시 한쪽은 UI·기능 코드(`apps/web/src`, `packages`), 다른 쪽은 글 리서치·초안·문서(`editorial`, `docs`, `tasks`)처럼 수정 영역이 겹치지 않게 나눈다. 작업 전·중간에 `npm run sync:check`로 다른 원격 브랜치와의 파일·공용 누적 파일(`AGENTS.md`, `editorial/taste-profile.json`, `package-lock.json`) 겹침을 점검한다.
+3. **D1 마이그레이션·원격 DB 단일 쓰기**: `apps/web/migrations/NNNN_*.sql` 추가와 `wrangler d1 ... --remote` 쓰기는 한 번에 한 환경에서만 수행한다. 한쪽이 `main` 푸시와 원격 D1 반영을 끝낸 뒤, 다른 쪽은 `git pull --rebase origin main`과 `npm run sync:check`로 최신 상태를 확인하고 이어서 진행한다.
+- Remote 새 대화 환경은 `.agents/environment.json`으로 의존성 설치·공유 패키지 빌드·`.githooks` 활성화를 자동 부트스트랩한다.
+
+

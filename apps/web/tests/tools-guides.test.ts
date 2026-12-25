@@ -37,14 +37,15 @@ const ALL_GUIDES = [
 
 describe('Phase 4: 계산기 내장 실전 가이드 3편 품질·분량·문체·마크다운 검증', () => {
   for (const { id, guide } of ALL_GUIDES) {
-    it(`${id} 가이드는 마크다운 기호 제외 1,500자 이상이며 비교표와 FAQ 4건을 포함한다`, () => {
+    it(`${id} 가이드는 마크다운 기호 제외 1,500자 이상이며 비교표와 FAQ 6건을 포함한다`, () => {
       const charCount = countReadableChars(guide.fullMarkdown);
       expect(charCount).toBeGreaterThanOrEqual(1500);
       expect(charCount).toBeLessThanOrEqual(3200);
       expect(hasMarkdownTableOrChart(guide.fullMarkdown).hasTable).toBe(true);
-      expect(guide.faqs).toHaveLength(4);
+      expect(guide.faqs).toHaveLength(6);
       for (const faq of guide.faqs) {
         expect(faq.question.length).toBeGreaterThan(10);
+        expect(faq.question).not.toMatch(/[—:·'‘’]/);
         expect(faq.answer.length).toBeGreaterThan(30);
       }
     });
@@ -92,12 +93,21 @@ describe('Phase 4: 계산기 내장 실전 가이드 3편 품질·분량·문체
       if (id === 'tax-saving-accounts') {
         expect(guide.title).toBe('연금저축 ISA 비교 계산기');
         expect(guide.fullMarkdown).toContain('2026년 7월');
+        expect(renderedFull.html).toContain('href="/tools/dividend-tax"');
+        expect(renderedFull.html).toContain('href="/tools/us-stock-tax"');
+        expect(renderedFull.html).toContain(
+          'href="/briefings/pension-isa-us-dividend-foreign-tax-credit-2026"',
+        );
       }
 
       if (id === 'us-stock-tax') {
         expect(renderedPart2.html).toContain('data-editorial-chart="stacked-bar"');
         expect(renderedPart2.html).toContain('새 매수가 리셋');
         expect(renderedPart2.html).toContain('세금 0원');
+        expect(renderedFull.html).toContain('href="/tools/dividend-tax"');
+        expect(renderedFull.html).toContain(
+          'href="/briefings/us-stock-tax-year-end-2026-sell-deadline-t1"',
+        );
       }
 
       if (id === 'dividend-tax') {

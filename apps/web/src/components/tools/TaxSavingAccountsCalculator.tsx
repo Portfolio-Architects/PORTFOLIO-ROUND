@@ -25,7 +25,7 @@ import { TaxSavingAdvancedAndBars } from './TaxSavingAdvancedAndBars.js';
 import { StrategyGapChart } from './TaxSavingStrategyGapChart.js';
 import { ToolResultPanel } from './ToolResultPanel.js';
 import { ToolSharedBenchmarkBanner } from './ToolSharedBenchmarkBanner.js';
-import { resolveShareOrigin, useToolShareLifecycle } from './ToolSharedUi.js';
+import { resolveShareOrigin, ToolPresetNotice, useToolShareLifecycle } from './ToolSharedUi.js';
 
 const PRESET_SHORT_LABELS: Record<AccountPresetId, string> = {
   sp500: 'S&P500 적립',
@@ -262,6 +262,23 @@ export function TaxSavingAccountsCalculator({
     },
   ];
 
+  const [presetNoticeOpen, setPresetNoticeOpen] = useState<boolean>(Boolean(activeQueryPreset));
+
+  const handleResetLoadedPreset = () => {
+    const def = ACCOUNT_PRESETS[0]!;
+    setPresetNoticeOpen(false);
+    setActivePreset(def.id);
+    setSalaryBracket('under_50m');
+    setMonthlyMan(Math.round(def.monthlyContributionKrw / 10_000));
+    setHorizonYears(def.horizonYears);
+    setAnnualPriceReturnPct(def.annualPriceReturnPct);
+    setPriceReturnDraft(String(def.annualPriceReturnPct));
+    setAnnualDividendYieldPct(def.annualDividendYieldPct);
+    setDividendYieldDraft(String(def.annualDividendYieldPct));
+    setWithdrawalMode('pension_55');
+    setSelectedStrategy('combo_optimal');
+  };
+
   return (
     <div data-testid="tax-saving-accounts-calculator" className="space-y-5">
       {initialSharedBenchmark && (
@@ -272,6 +289,9 @@ export function TaxSavingAccountsCalculator({
           myGrade={result.grade}
           myVsDirectPct={vsDirectPct}
         />
+      )}
+      {presetNoticeOpen && !initialSharedBenchmark && (
+        <ToolPresetNotice onReset={handleResetLoadedPreset} />
       )}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.18fr)_minmax(0,0.82fr)] lg:items-start lg:gap-8">
       {/* Interactive Simulator Workspace */}

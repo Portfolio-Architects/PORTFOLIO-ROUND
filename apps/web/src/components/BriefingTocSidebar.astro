@@ -14,6 +14,12 @@ interface Props {
   briefingShareUrl: string;
   slug: string;
   sectorCode: string;
+  title?: string;
+  quickToolBridge?: {
+    href: string;
+    label: string;
+    hubId: string;
+  } | null;
 }
 
 const {
@@ -25,6 +31,8 @@ const {
   briefingShareUrl,
   slug,
   sectorCode,
+  title = '',
+  quickToolBridge = null,
 } = Astro.props;
 ---
 
@@ -94,12 +102,26 @@ const {
       </ul>
     </nav>
 
-    <div class="mt-4 border-t border-[var(--border-hairline)] pt-3.5">
+    {quickToolBridge && (
+      <div class="mt-4 border-t border-[var(--border-hairline)] pt-3.5">
+        <a
+          href={quickToolBridge.href}
+          data-briefing-bridge-tool={quickToolBridge.hubId}
+          data-testid="toc-quick-tool-bridge"
+          class="block break-keep text-xs font-semibold leading-[1.5] text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 transition-colors duration-150 hover:decoration-current"
+        >
+          {quickToolBridge.label}
+        </a>
+      </div>
+    )}
+
+    <div class="mt-4 space-y-2 border-t border-[var(--border-hairline)] pt-3.5">
       <button
         type="button"
         data-copy-link
         data-copy-default-label="이 글 링크 복사"
         data-share-url={briefingShareUrl}
+        data-share-title={title}
         data-share-slug={slug}
         data-share-sector={sectorCode}
         class="round-hairline-cell inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-[4px] border border-[var(--border-strong)] px-3 py-2 text-xs font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--ink-primary)]"
@@ -111,7 +133,16 @@ const {
             stroke-linejoin="round"
           />
         </svg>
-        <span data-copy-label aria-live="polite">이 글 링크 복사</span>
+        <span data-copy-label>이 글 링크 복사</span>
+      </button>
+
+      <button
+        type="button"
+        data-toc-summary-card-btn
+        data-testid="toc-summary-card-btn"
+        class="inline-flex w-full cursor-pointer items-center justify-center py-1 text-xs font-medium text-[var(--ink-muted)] transition-colors duration-150 hover:text-[var(--accent-ink)]"
+      >
+        요약 카드 저장
       </button>
     </div>
   </div>

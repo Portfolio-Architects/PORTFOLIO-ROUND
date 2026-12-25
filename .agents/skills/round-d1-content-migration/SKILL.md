@@ -32,6 +32,8 @@ Round manages D1 schema changes and curated content directly through Git migrati
      - `npm test`
 
 4. **Apply to remote D1 and verify production**
+   - Run `npm run sync:check` first to verify `origin/main` is up to date and no sibling branch has overlapping `apps/web/migrations/` changes or duplicate migration prefixes.
+   - Only one environment (Local OR Remote) may run remote D1 migrations/writes at a time: finish the `main` push + remote D1 apply on one side, then `git pull` on the other side before starting the next DB change.
    - Confirm explicit user approval before executing remote D1 writes (`wrangler d1 migrations apply second-order-db --remote` or `--remote --file=...`).
    - After remote changes (and any required Pages deploy), verify live endpoints via `node scripts/smoke-prod.mjs --url https://roundfolio.net`.
    - If a migration or data write fails in production, record root cause and prevention steps in `docs/incidents/LOG.md`.

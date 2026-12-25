@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { getDbFromLocals, setNoStoreHeaders, setPublicCacheHeaders } from '../../lib/db.js';
-import { findCuratedSectorHoldingByTicker } from '../../lib/sector-holdings-shared.js';
+import { findCuratedSectorHoldingByTicker } from '../../lib/sector-holdings-catalog.js';
 import { loadStockChart, readCachedStockChart } from '../../lib/stock-chart.js';
 
 const TV_SYMBOL_PATTERN = /^[A-Z0-9_]{2,12}:[A-Z0-9._-]{1,16}$/;

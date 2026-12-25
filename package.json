@@ -33,6 +33,9 @@
     "test:e2e": "npm run test:e2e --workspace=apps/web",
     "hooks:install": "git config core.hooksPath .githooks",
     "hooks:check": "node scripts/hooks/git-pre-commit.mjs",
+    "sync:check": "node scripts/hooks/parallel-work-guard.mjs",
+    "branch:start": "node scripts/hooks/start-work-branch.mjs",
+    "branch:pull": "node scripts/hooks/start-work-branch.mjs --mode pull",
     "check:writing-kit": "node scripts/hooks/check-writing-kit-sync.mjs"
   },
   "devDependencies": {

@@ -6,7 +6,7 @@ import {
   computeHoldingMarketCapWeight,
   findHoldingFlowExtremes,
   findHoldingPeExtremes,
-  getSectorHoldingSpecs,
+  normalizeSectorTicker,
   type SectorHoldingItem,
   type SectorHoldingsSnapshot,
 } from '../lib/sector-holdings-shared.js';
@@ -81,15 +81,14 @@ export function useSectorHoldingsDrilldown({
   const fetchSectorHoldings = useCallback(
     async (sectorTicker: string, force = false) => {
       if (IS_PROD_SSR) return;
-      const specs = getSectorHoldingSpecs(sectorTicker);
-      if (specs.length === 0) return;
+      if (!normalizeSectorTicker(sectorTicker)) return;
 
       const cached = cacheRef.current.get(sectorTicker);
       const isFresh = Boolean(
         cached &&
           !force &&
           !cached.snapshot.stale &&
-          cached.snapshot.items.length === specs.length &&
+          cached.snapshot.items.length > 0 &&
           Date.now() - cached.storedAtMs < CLIENT_HOLDINGS_CACHE_TTL_MS,
       );
       if (isFresh) {

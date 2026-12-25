@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -7,6 +8,10 @@ import {
   normalizeRepoRelativePath,
   scanContentViolations,
 } from './guard-rules.mjs';
+import {
+  detectWorkEnvironment,
+  findMigrationPrefixCollision,
+} from './parallel-work-guard.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -34,7 +39,20 @@ function collectEditedTextBlocks(toolName, args) {
   return [];
 }
 
-export function evaluatePreToolUse(payload, repoRoot = DEFAULT_REPO_ROOT) {
+function readCurrentGitBranch(repoRoot) {
+  try {
+    return execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], {
+      cwd: repoRoot,
+      encoding: 'utf-8',
+      timeout: 3_000,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }).trim();
+  } catch {
+    return '';
+  }
+}
+
+export function evaluatePreToolUse(payload, repoRoot = DEFAULT_REPO_ROOT, env = process.env) {
   if (!payload || typeof payload !== 'object') return {};
   const toolCall = payload.toolCall;
   if (!toolCall || typeof toolCall !== 'object') return {};
@@ -52,6 +70,22 @@ export function evaluatePreToolUse(payload, repoRoot = DEFAULT_REPO_ROOT) {
         decision: 'deny',
         reason: `[${secretRule.id}] ${secretRule.message} (${relPath})`,
       };
+    }
+
+    const migrationCheck = findMigrationPrefixCollision(relPath, repoRoot);
+    if (migrationCheck) {
+      if (!migrationCheck.validFormat) {
+        return {
+          decision: 'deny',
+          reason: `[invalid-migration-filename] D1 마이그레이션 파일명은 '${migrationCheck.nextPrefix}_snake_case.sql' 형식이어야 합니다 (${relPath}).`,
+        };
+      }
+      if (migrationCheck.collidingFile) {
+        return {
+          decision: 'deny',
+          reason: `[duplicate-migration-prefix] 마이그레이션 번호 ${migrationCheck.prefix}이 기존 파일(${migrationCheck.collidingFile})과 중복됩니다. 다음 번호(${migrationCheck.nextPrefix})를 사용하고 npm run sync:check로 원격 충돌을 확인하세요.`,
+        };
+      }
     }
 
     const blocks = collectEditedTextBlocks(toolName, args);
@@ -79,7 +113,12 @@ export function evaluatePreToolUse(payload, repoRoot = DEFAULT_REPO_ROOT) {
 
   if (toolName === 'run_command') {
     const commandLine = typeof args.CommandLine === 'string' ? args.CommandLine : '';
-    const cmdRule = checkCommandSafety(commandLine);
+    const workEnv = detectWorkEnvironment(env);
+    const currentBranch =
+      workEnv === 'remote' && /\bgit\s+push\b/i.test(commandLine)
+        ? readCurrentGitBranch(repoRoot)
+        : '';
+    const cmdRule = checkCommandSafety(commandLine, { workEnv, currentBranch });
     if (cmdRule) {
       return {
         decision: cmdRule.decision,

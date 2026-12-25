@@ -8,6 +8,7 @@ import {
   INVESTOR_LIFE_TITLE,
 } from '../data/investor-life/archive-guide.js';
 import {
+  DIVIDEND_TAX_CARD_META,
   TAX_SAVING_ACCOUNTS_CARD_META,
   US_STOCK_TAX_CARD_META,
 } from '../data/tools/tool-card-meta.js';
@@ -109,9 +110,34 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
 
     <!-- Tier 2: Built-in 1,500+ Char Household & Lifecycle Guide, Comparison Table & FAQ -->
     <section
+      id="life-guide"
       data-testid="investor-life-guide-section"
       aria-label="생애주기 투자와 한국 가구 자산 가이드"
     >
+      <nav
+        aria-label="이 페이지 바로가기"
+        data-testid="life-section-jump"
+        class="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5 border-y border-[var(--border-hairline)] py-2.5 text-xs"
+      >
+        <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+          <a href="#life-guide" class="font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)]">
+            세대별 순자산 가이드
+          </a>
+          <a href="#life-faq" class="font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)]">
+            자주 묻는 질문
+          </a>
+          <a href="#life-calculators" class="font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)]">
+            함께 쓰는 계산기
+          </a>
+          {relatedBriefings.length > 0 && (
+            <a href="#life-related-notes" class="font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current">
+              관련 리서치 노트 <span class="font-mono-num">{relatedBriefings.length}</span>편
+            </a>
+          )}
+        </div>
+        <span class="text-[11px] text-[var(--ink-muted)]">2026년 가계금융복지조사 기준</span>
+      </nav>
+
       <div
         data-il-guide-folio
         class="il-folio-sheet border-t-2 border-t-[var(--border-ink)] border-x border-b border-[var(--border-hairline)] bg-[var(--surface-content)] px-4 py-6 sm:px-8 sm:py-9"
@@ -135,15 +161,19 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
 
           <!-- FAQ Section synced 1:1 with FAQPage JSON-LD -->
           <section
-            aria-label="자주 묻는 질문"
-            class="mt-10 border-t border-[var(--border-ink)] pt-7"
+            id="life-faq"
+            aria-labelledby="life-faq-heading"
+            class="round-deferred-section mt-10 border-t border-[var(--border-ink)] pt-7"
           >
-            <h2 class="font-editorial-serif text-xl font-bold tracking-[-0.02em] text-[var(--ink-primary)]">
+            <h2
+              id="life-faq-heading"
+              class="font-editorial-serif text-xl font-bold tracking-[-0.02em] text-[var(--ink-primary)]"
+            >
               자주 묻는 질문
             </h2>
             <div class="mt-4 divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)] bg-[var(--il-tint-soft)]">
-              {INVESTOR_LIFE_ARCHIVE_GUIDE.faqs.map((faq) => (
-                <details class="group transition-colors">
+              {INVESTOR_LIFE_ARCHIVE_GUIDE.faqs.map((faq, idx) => (
+                <details open={idx < 2} class="group transition-colors">
                   <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-3.5 text-[14.5px] font-bold leading-normal text-[var(--ink-primary)] sm:px-4 sm:py-4 sm:text-base [&::-webkit-details-marker]:hidden">
                     <span class="break-keep">{faq.question}</span>
                     <svg
@@ -175,9 +205,9 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
     <!-- Tier 3: Calculators Cross-Links & Related Research Briefings -->
     <section
       aria-label="절세 계산기와 관련 리서치 노트"
-      class="space-y-10"
+      class="round-deferred-section space-y-10"
     >
-      <div>
+      <div id="life-calculators">
         <div class="flex flex-wrap items-baseline justify-between gap-2">
           <h2 class="font-editorial-serif text-lg font-bold tracking-[-0.02em] text-[var(--ink-primary)]">
             함께 쓰는 투자 계산기
@@ -190,13 +220,13 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
           </a>
         </div>
 
-        <div class="mt-3.5 grid grid-cols-1 divide-y divide-[var(--border-hairline)] border-t-2 border-t-[var(--border-ink)] border-x border-b border-[var(--border-hairline)] bg-[var(--surface-content)] md:grid-cols-2 md:divide-x md:divide-y-0">
+        <div class="mt-3.5 grid grid-cols-1 divide-y divide-[var(--border-hairline)] border-t-2 border-t-[var(--border-ink)] border-x border-b border-[var(--border-hairline)] bg-[var(--surface-content)] md:grid-cols-3 md:divide-x md:divide-y-0">
           <a
             href="/tools/us-stock-tax"
-            class="group block px-4 py-4 transition-colors duration-150 hover:bg-[var(--il-dio-wall)] sm:px-6 sm:py-5"
+            class="group block px-4 py-4 transition-colors duration-150 hover:bg-[var(--il-dio-wall)] sm:px-5 sm:py-5"
           >
             <div class="flex items-baseline justify-between gap-2">
-              <h3 class="font-editorial-serif text-[16.5px] font-bold leading-[1.4] tracking-[-0.02em] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
+              <h3 class="font-editorial-serif text-[16px] font-bold leading-[1.4] tracking-[-0.02em] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
                 {US_STOCK_TAX_CARD_META.title}
               </h3>
               <span class="shrink-0 text-xs font-semibold text-[var(--accent-ink)]">계산하기</span>
@@ -208,10 +238,10 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
 
           <a
             href="/tools/tax-saving-accounts"
-            class="group block px-4 py-4 transition-colors duration-150 hover:bg-[var(--il-dio-wall)] sm:px-6 sm:py-5"
+            class="group block px-4 py-4 transition-colors duration-150 hover:bg-[var(--il-dio-wall)] sm:px-5 sm:py-5"
           >
             <div class="flex items-baseline justify-between gap-2">
-              <h3 class="font-editorial-serif text-[16.5px] font-bold leading-[1.4] tracking-[-0.02em] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
+              <h3 class="font-editorial-serif text-[16px] font-bold leading-[1.4] tracking-[-0.02em] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
                 {TAX_SAVING_ACCOUNTS_CARD_META.title}
               </h3>
               <span class="shrink-0 text-xs font-semibold text-[var(--accent-ink)]">비교하기</span>
@@ -220,11 +250,27 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
               {TAX_SAVING_ACCOUNTS_CARD_META.subtitle}
             </p>
           </a>
+
+          <a
+            href="/tools/dividend-tax"
+            data-testid="investor-life-dividend-tool-link"
+            class="group block px-4 py-4 transition-colors duration-150 hover:bg-[var(--il-dio-wall)] sm:px-5 sm:py-5"
+          >
+            <div class="flex items-baseline justify-between gap-2">
+              <h3 class="font-editorial-serif text-[16px] font-bold leading-[1.4] tracking-[-0.02em] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
+                {DIVIDEND_TAX_CARD_META.title}
+              </h3>
+              <span class="shrink-0 text-xs font-semibold text-[var(--accent-ink)]">계산하기</span>
+            </div>
+            <p class="mt-1.5 break-keep text-[13px] leading-[1.55] text-[var(--ink-secondary)]">
+              {DIVIDEND_TAX_CARD_META.subtitle}
+            </p>
+          </a>
         </div>
       </div>
 
       {relatedBriefings.length > 0 && (
-        <div class="border-t border-[var(--border-ink)] pt-8">
+        <div id="life-related-notes" class="border-t border-[var(--border-ink)] pt-8">
           <div class="flex items-baseline justify-between gap-2">
             <h2 class="font-editorial-serif text-lg font-bold tracking-[-0.02em] text-[var(--ink-primary)]">
               관련 리서치 노트

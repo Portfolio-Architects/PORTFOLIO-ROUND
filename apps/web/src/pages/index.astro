@@ -25,6 +25,7 @@ import { resolveInvestorLifeHospitality } from '../lib/investor-life/red-day-hos
 import { readCachedMarketPulse } from '../lib/market-pulse.js';
 import { readCachedSectorFlow, SECTOR_FLOW_SPECS } from '../lib/sector-flow.js';
 import { normalizeSectorTicker } from '../lib/sector-holdings-shared.js';
+import { trimSectorTrendForSsr } from '../lib/sector-trend-shared.js';
 import { readCachedSectorTrend } from '../lib/sector-trend.js';
 import { buildHomeJsonLd } from '../lib/seo/json-ld.js';
 import {
@@ -115,6 +116,19 @@ const homeJsonLd = buildHomeJsonLd({
 
 const serverNowMs = Date.now();
 const investorLifeHospitality = resolveInvestorLifeHospitality(initialMarketPulse);
+const homeFeedItems = feedItems.map((item) => {
+  const slimCompanies = item.companies.map(({ rationale: _rationale, ...rest }) => rest);
+  if (item.kind !== 'briefing') {
+    return { ...item, companies: slimCompanies };
+  }
+  return {
+    ...item,
+    sourceFactSummary: '',
+    counterScenario: '',
+    editorNote: '',
+    companies: slimCompanies,
+  };
+});
 
 setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 300 });
 ---
@@ -122,6 +136,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
 <BaseLayout
   title={homeSeoTitle}
   description={homeSeoDescription}
+  mastheadTitleAsH1={true}
   activeTab="home"
   texts={texts}
   canonicalPath="/"
@@ -132,6 +147,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
   ogImage={homeOgMeta.ogImage}
   ogImageAlt={homeOgMeta.ogImageAlt}
   initialQuery={initialQuery}
+  robotsContent={initialQuery ? 'noindex, follow' : undefined}
   jsonLd={homeJsonLd}
 >
   <MarketPulseStrip
@@ -142,10 +158,10 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
 
   <HomeDashboard
     client:load
-    initialItems={feedItems}
+    initialItems={homeFeedItems}
     initialSectorFlow={initialSectorFlow}
     initialUsdKrwRate={initialMarketPulse?.items.find((i) => i.id === 'usdkrw')?.value ?? null}
-    initialSectorTrend={initialSectorTrend}
+    initialSectorTrend={trimSectorTrendForSsr(initialSectorTrend)}
     sectors={sectors}
     texts={{
       heroTitle: texts['home.hero_title'],
@@ -183,7 +199,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
   <section
     data-testid="home-tools-section"
     aria-label="실전 절세 계산기"
-    class="mt-12 border-t border-[var(--border-ink)] pt-8 sm:mt-14 sm:pt-10"
+    class="round-deferred-section mt-12 border-t border-[var(--border-ink)] pt-8 sm:mt-14 sm:pt-10"
   >
     <div class="flex flex-wrap items-end justify-between gap-3">
       <div>
@@ -215,7 +231,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
           <span class="shrink-0 text-xs font-semibold text-[var(--accent-ink)]">계산하기</span>
         </div>
         <p class="mt-2 break-keep text-[13px] leading-[1.55] text-[var(--ink-secondary)]">
-          손익통산, 분할 익절, 배우자 증여 절세액 계산
+          {US_STOCK_TAX_CARD_META.subtitle}
         </p>
       </a>
 
@@ -258,7 +274,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
     data-testid="home-investor-life-section"
     data-red-day={investorLifeHospitality.isRedDay ? 'true' : 'false'}
     aria-label={INVESTOR_LIFE_CARD_META.title}
-    class="border-b border-[var(--border-hairline)]"
+    class="round-deferred-section border-b border-[var(--border-hairline)]"
   >
     <a
       href="/investor-life"

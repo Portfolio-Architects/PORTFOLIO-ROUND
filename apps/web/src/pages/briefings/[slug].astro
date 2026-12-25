@@ -1,22 +1,20 @@
 ---
 import {
-  CHECKPOINT_STATUS_LABELS,
   formatCompanyTickerBadge,
   getResearchTopicForSector,
   isFeatureEnabled,
-  type CheckpointStatus,
 } from '@second-order/shared';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import BriefingHeaderDeck from '../../components/BriefingHeaderDeck.astro';
 import { BriefingInlineEditor } from '../../components/BriefingInlineEditor.tsx';
+import BriefingNotFoundView from '../../components/BriefingNotFoundView.astro';
 import BriefingSupplementalSections from '../../components/BriefingSupplementalSections.astro';
 import BriefingTocSidebar from '../../components/BriefingTocSidebar.astro';
-import { ScenarioFlipCard, type ScenarioStockInput } from '../../components/ScenarioFlipCard.tsx';
+import type { ScenarioStockInput } from '../../components/ScenarioFlipCard.tsx';
 import { resolveResearchSectorOgImage } from '../../lib/share/og-meta.js';
 import { buildBriefingShareUrl } from '../../lib/share/share-codec-core.js';
 import { parseBriefingShareRef } from '../../lib/share/share-og.js';
 import {
-  createNotFoundResponse,
   getDbFromLocals,
   loadSiteContext,
   resolveSiteOrigin,
@@ -29,14 +27,26 @@ import { isRequestEditorAuthenticated } from '../../lib/editor-auth.js';
 import { renderSafeMarkdown } from '../../lib/markdown.js';
 import { readCachedMarketPulse } from '../../lib/market-pulse.js';
 import { fetchBriefingBySlug, fetchLinkableCompanies } from '../../lib/queries/details.js';
-import { selectComparisonStocks } from '../../lib/scenario-comparison.js';
-import { selectContextualHubsForBriefing } from '../../lib/seo/internal-links.js';
+import {
+  alignPostPublishSeries,
+  selectComparisonStocks,
+  type AlignedScenarioChart,
+} from '../../lib/scenario-comparison.js';
+import {
+  buildSerpMetaDescription,
+  selectContextualHubsForBriefing,
+} from '../../lib/seo/internal-links.js';
 import { buildArticleJsonLd } from '../../lib/seo/json-ld.js';
+import {
+  fetchRecoveryBriefingsForMissingPath,
+  type NotFoundRecoveryResult,
+} from '../../lib/seo/not-found-recovery.js';
 import {
   loadStockChart,
   readCachedStockCharts,
   type StockChartSnapshot,
 } from '../../lib/stock-chart.js';
+import { resolveBriefingHubDeepLink } from '../../lib/tools/tool-deeplink-presets.js';
 
 const slug = Astro.params.slug ?? '';
 const db = getDbFromLocals(Astro.locals);
@@ -52,22 +62,28 @@ const [{ texts, sectors }, briefing, marketPulse] = await Promise.all([
 const usdKrwRate =
   marketPulse?.items.find((item) => item.id === 'usdkrw')?.value ?? null;
 
+let recoveryResult: NotFoundRecoveryResult = {
+  matchedByTopic: false,
+  briefings: [],
+  recommendedHub: null,
+};
 if (!briefing) {
-  return createNotFoundResponse();
+  Astro.response.status = 404;
+  setNoStoreHeaders(Astro.response.headers);
+  Astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+  recoveryResult = await fetchRecoveryBriefingsForMissingPath(db, slug, 4);
 }
 
-const isDraft = briefing.status !== 'published';
-
+const isDraft = briefing ? briefing.status !== 'published' : false;
 const openEditorInitial = Astro.url.searchParams.get('edit') === '1';
-
 const enableMap = isFeatureEnabled(texts, 'features.enable_map');
 const enableCompanyPages = isFeatureEnabled(texts, 'features.enable_company_pages');
 
-const sector = sectors.find((s) => s.code === briefing.sectorCode);
-const editorialTrack = briefing.editorialTrack;
+const sector = briefing ? sectors.find((s) => s.code === briefing.sectorCode) : undefined;
+const editorialTrack = briefing?.editorialTrack ?? 'industry';
 const isPerspectiveTrack = editorialTrack === 'perspective';
 const isToolsFaqTrack = editorialTrack === 'tools_faq';
-const researchTopic = getResearchTopicForSector(briefing.sectorCode);
+const researchTopic = briefing ? getResearchTopicForSector(briefing.sectorCode) : null;
 const headerCategoryLabel = isPerspectiveTrack
   ? '라운드의 시선'
   : isToolsFaqTrack
@@ -82,26 +98,32 @@ const researchTopicHref = isPerspectiveTrack
       : '/research';
 const activeNavTab = isToolsFaqTrack ? 'tools' : 'research';
 
-const safeSourceUrl = sanitizeExternalHttpUrl(briefing.sourceUrl);
-const safeCoverImageUrl = sanitizeSafeImageUrl(briefing.coverImageUrl);
+const safeSourceUrl = briefing ? sanitizeExternalHttpUrl(briefing.sourceUrl) : null;
+const safeCoverImageUrl = briefing ? sanitizeSafeImageUrl(briefing.coverImageUrl) : null;
 const hasSourceStrip = Boolean(
-  briefing.sourceName || safeSourceUrl || briefing.sourceFactSummary,
+  briefing && (briefing.sourceName || safeSourceUrl || briefing.sourceFactSummary),
 );
 const hasThreeStepSummary = Boolean(
-  briefing.surfaceNews || briefing.hiddenMechanism || briefing.secondOrderImpact,
+  briefing && (briefing.surfaceNews || briefing.hiddenMechanism || briefing.secondOrderImpact),
 );
-const effectiveBaseScenario = briefing.baseScenario || briefing.secondOrderImpact;
-const hasScenarioCard = Boolean(effectiveBaseScenario || briefing.counterScenario || briefing.biasNote);
-const hasCheckpoints = briefing.checkpoints.length > 0;
-const hasVerificationDeck = Boolean(hasScenarioCard || hasCheckpoints || briefing.editorNote);
+const effectiveBaseScenario = briefing ? briefing.baseScenario || briefing.secondOrderImpact : '';
+const hasScenarioCard = Boolean(
+  briefing && (effectiveBaseScenario || briefing.counterScenario || briefing.biasNote),
+);
+const hasCheckpoints = Boolean(briefing && briefing.checkpoints.length > 0);
+const hasVerificationDeck = Boolean(
+  briefing && (hasScenarioCard || hasCheckpoints || briefing.editorNote),
+);
 
-const publishedDateOnly = briefing.publishedAt.slice(0, 10);
-const postPublishFollowups = briefing.followupLogs.filter((entry) => {
-  const isInitialRecord = entry.tag.trim() === '초기 기록';
-  const entryDate = entry.date.slice(0, 10);
-  if (isInitialRecord && entryDate <= publishedDateOnly) return false;
-  return entryDate > publishedDateOnly || !isInitialRecord;
-});
+const publishedDateOnly = briefing ? briefing.publishedAt.slice(0, 10) : '';
+const postPublishFollowups = briefing
+  ? briefing.followupLogs.filter((entry) => {
+      const isInitialRecord = entry.tag.trim() === '초기 기록';
+      const entryDate = entry.date.slice(0, 10);
+      if (isInitialRecord && entryDate <= publishedDateOnly) return false;
+      return entryDate > publishedDateOnly || !isInitialRecord;
+    })
+  : [];
 let latestPostPublishFollowupDate: string | null =
   postPublishFollowups.length > 0
     ? postPublishFollowups.reduce<string>((latest, entry) => {
@@ -109,19 +131,22 @@ let latestPostPublishFollowupDate: string | null =
         return entryDate > latest ? entryDate : latest;
       }, postPublishFollowups[0]!.date.slice(0, 10))
     : null;
-for (const linkedFollowup of briefing.followupBriefings) {
-  const fDate = linkedFollowup.publishedAt.slice(0, 10);
-  if (fDate && (!latestPostPublishFollowupDate || fDate > latestPostPublishFollowupDate)) {
-    latestPostPublishFollowupDate = fDate;
+if (briefing) {
+  for (const linkedFollowup of briefing.followupBriefings) {
+    const fDate = linkedFollowup.publishedAt.slice(0, 10);
+    if (fDate && (!latestPostPublishFollowupDate || fDate > latestPostPublishFollowupDate)) {
+      latestPostPublishFollowupDate = fDate;
+    }
   }
 }
 
-const hasFollowupTimeline =
-  briefing.followupLogs.length > 0 || briefing.followupBriefings.length > 0;
-
-const listedCompanies = briefing.companies.filter(
-  (c) => c.entityType === 'listed_stock' && c.tvSymbol && c.ticker,
+const hasFollowupTimeline = Boolean(
+  briefing && (briefing.followupLogs.length > 0 || briefing.followupBriefings.length > 0),
 );
+
+const listedCompanies = briefing
+  ? briefing.companies.filter((c) => c.entityType === 'listed_stock' && c.tvSymbol && c.ticker)
+  : [];
 
 const comparisonTargets = selectComparisonStocks(
   listedCompanies.map((c) => ({
@@ -133,26 +158,31 @@ const comparisonTargets = selectComparisonStocks(
   3,
 );
 
-const firstListedSymbol = enableCompanyPages ? (listedCompanies[0]?.tvSymbol ?? null) : null;
-const symbolsToPreload = [
-  ...(hasScenarioCard && comparisonTargets.length >= 2
-    ? comparisonTargets.map((t) => t.tvSymbol)
-    : []),
-  ...(firstListedSymbol ? [firstListedSymbol] : []),
-];
+const firstListedSymbol =
+  briefing && enableCompanyPages ? (listedCompanies[0]?.tvSymbol ?? null) : null;
+const symbolsToPreload = briefing
+  ? [
+      ...(hasScenarioCard && comparisonTargets.length >= 2
+        ? comparisonTargets.map((t) => t.tvSymbol)
+        : []),
+      ...(firstListedSymbol ? [firstListedSymbol] : []),
+    ]
+  : [];
 
-const [linkableCompanies, cachedChartsMap] = await Promise.all([
-  enableCompanyPages
-    ? fetchLinkableCompanies(db, { briefingId: briefing.id })
-    : Promise.resolve([]),
-  symbolsToPreload.length > 0
-    ? readCachedStockCharts(db, symbolsToPreload)
-    : Promise.resolve(new Map<string, StockChartSnapshot>()),
-]);
+const [linkableCompanies, cachedChartsMap] = briefing
+  ? await Promise.all([
+      enableCompanyPages
+        ? fetchLinkableCompanies(db, { briefingId: briefing.id })
+        : Promise.resolve([]),
+      symbolsToPreload.length > 0
+        ? readCachedStockCharts(db, symbolsToPreload)
+        : Promise.resolve(new Map<string, StockChartSnapshot>()),
+    ])
+  : [[], new Map<string, StockChartSnapshot>()];
 
-const { html: bodyHtml, toc } = renderSafeMarkdown(briefing.bodyMarkdown, {
-  linkableCompanies,
-});
+const { html: bodyHtml, toc } = briefing
+  ? renderSafeMarkdown(briefing.bodyMarkdown, { linkableCompanies })
+  : { html: '', toc: [] };
 const hasTocNavigation = toc.length > 0 || hasVerificationDeck || hasFollowupTimeline;
 
 const firstListedChart = firstListedSymbol
@@ -160,7 +190,12 @@ const firstListedChart = firstListedSymbol
   : null;
 
 const runtimeCtx = Astro.locals.runtime?.ctx;
-if (firstListedSymbol && runtimeCtx?.waitUntil && (!firstListedChart || firstListedChart.stale)) {
+if (
+  briefing &&
+  firstListedSymbol &&
+  runtimeCtx?.waitUntil &&
+  (!firstListedChart || firstListedChart.stale)
+) {
   runtimeCtx.waitUntil(
     loadStockChart(db, firstListedSymbol, {
       preloadedCache: firstListedChart,
@@ -168,33 +203,57 @@ if (firstListedSymbol && runtimeCtx?.waitUntil && (!firstListedChart || firstLis
   );
 }
 
+const allComparisonCached =
+  Boolean(briefing && hasScenarioCard && comparisonTargets.length >= 2) &&
+  comparisonTargets.every((target) => {
+    const cached = cachedChartsMap.get(target.tvSymbol.trim().toUpperCase());
+    return Boolean(cached && cached.points.length >= 2);
+  });
+
+const initialAlignedScenario: AlignedScenarioChart | null = allComparisonCached
+  ? alignPostPublishSeries(
+      comparisonTargets.map((target) => ({
+        tvSymbol: target.tvSymbol,
+        nameKo: target.nameKo,
+        impactDirection: target.impactDirection,
+        points: cachedChartsMap
+          .get(target.tvSymbol.trim().toUpperCase())!
+          .points.map((p) => ({ date: p.date, close: p.close })),
+      })),
+      publishedDateOnly,
+    )
+  : null;
+
 const comparisonStocks: ScenarioStockInput[] =
-  hasScenarioCard && comparisonTargets.length >= 2
+  briefing && hasScenarioCard && comparisonTargets.length >= 2
     ? comparisonTargets.map((target) => {
         const cached = cachedChartsMap.get(target.tvSymbol.trim().toUpperCase());
         return {
           tvSymbol: target.tvSymbol,
           nameKo: target.nameKo,
           impactDirection: target.impactDirection,
-          initialPoints: cached
-            ? cached.points.map((p) => ({ date: p.date, close: p.close }))
-            : undefined,
+          initialPoints:
+            !initialAlignedScenario && cached
+              ? cached.points.map((p) => ({ date: p.date, close: p.close }))
+              : undefined,
         };
       })
     : [];
-function checkpointColorVar(status: CheckpointStatus): string {
-  if (status === 'ok') return 'var(--semantic-benefit)';
-  if (status === 'broken') return 'var(--semantic-pressure)';
-  return 'var(--semantic-watch)';
-}
 
 const siteOrigin = resolveSiteOrigin(Astro.locals.runtime?.env?.PUBLIC_SITE_URL, Astro.url);
-const canonicalPath = `/briefings/${encodeURIComponent(briefing.slug)}`;
+const canonicalPath = briefing ? `/briefings/${encodeURIComponent(briefing.slug)}` : Astro.url.pathname;
 const articleUrl = `${siteOrigin}${canonicalPath}`;
-const briefingShareUrl = buildBriefingShareUrl(siteOrigin, briefing.slug);
+const briefingShareUrl = briefing ? buildBriefingShareUrl(siteOrigin, briefing.slug) : `${siteOrigin}/research`;
 const isSharedLanding = parseBriefingShareRef(Astro.url.searchParams) !== null;
-const briefingOgImage = resolveResearchSectorOgImage(briefing.sectorCode, briefing.coverImageUrl);
-const briefingOgDescription = briefing.excerpt || briefing.summary || briefing.secondOrderImpact;
+const briefingOgImage = briefing
+  ? resolveResearchSectorOgImage(briefing.sectorCode, briefing.coverImageUrl)
+  : '/og/research.png';
+const briefingOgDescription = briefing
+  ? briefing.excerpt || briefing.summary || briefing.secondOrderImpact
+  : '';
+const briefingSerpDescription = briefing
+  ? buildSerpMetaDescription(briefingOgDescription, 105)
+  : '';
 const cardCompanies = listedCompanies.slice(0, 3).map((c) => ({
   badge: formatCompanyTickerBadge({
     market: c.market,
@@ -203,104 +262,133 @@ const cardCompanies = listedCompanies.slice(0, 3).map((c) => ({
   }),
   nameKo: c.nameKo,
 }));
-const cardCheckpoints = briefing.checkpoints
-  .slice(0, 2)
-  .map((cp) => (cp.note ? `${cp.label} · ${cp.note}` : cp.label));
+const cardCheckpoints = briefing
+  ? briefing.checkpoints.slice(0, 2).map((cp) => (cp.note ? `${cp.label} · ${cp.note}` : cp.label))
+  : [];
 const brandName = texts['brand.name'] || '라운드';
-const articleBreadcrumbs = isToolsFaqTrack
-  ? [
-      { name: '홈', path: '/' },
-      { name: texts['tools.title'] || '투자 계산기', path: '/tools' },
-      { name: '계산기 FAQ', path: '/tools#tools-faq' },
-      { name: briefing.title, path: canonicalPath },
-    ]
-  : isPerspectiveTrack
+const articleBreadcrumbs = briefing
+  ? isToolsFaqTrack
     ? [
         { name: '홈', path: '/' },
-        { name: texts['research.title'] || '리서치', path: '/research' },
-        { name: '라운드의 시선', path: '/research#round-perspectives' },
+        { name: texts['tools.title'] || '투자 계산기', path: '/tools' },
+        { name: '계산기 FAQ', path: '/tools#tools-faq' },
         { name: briefing.title, path: canonicalPath },
       ]
-    : [
-        { name: '홈', path: '/' },
-        { name: texts['research.title'] || '리서치', path: '/research' },
-        ...(researchTopic ? [{ name: researchTopic.label, path: researchTopicHref }] : []),
-        { name: briefing.title, path: canonicalPath },
-      ];
+    : isPerspectiveTrack
+      ? [
+          { name: '홈', path: '/' },
+          { name: texts['research.title'] || '리서치', path: '/research' },
+          { name: '라운드의 시선', path: '/research#round-perspectives' },
+          { name: briefing.title, path: canonicalPath },
+        ]
+      : [
+          { name: '홈', path: '/' },
+          { name: texts['research.title'] || '리서치', path: '/research' },
+          ...(researchTopic ? [{ name: researchTopic.label, path: researchTopicHref }] : []),
+          { name: briefing.title, path: canonicalPath },
+        ]
+  : [];
 const articleSectionLabel = isPerspectiveTrack
   ? '라운드의 시선'
   : isToolsFaqTrack
     ? '계산기 FAQ'
     : sector?.displayLabel || researchTopic?.label || '리서치';
-const articleJsonLd = buildArticleJsonLd({
-  siteOrigin,
-  articleUrl,
-  headline: briefing.title,
-  description: briefing.excerpt || briefing.summary || briefing.title,
-  datePublished: briefing.publishedAt || undefined,
-  dateModified: briefing.updatedAt || briefing.publishedAt || undefined,
-  brandName,
-  imageUrl: briefingOgImage,
-  articleSection: articleSectionLabel,
-  wordCount: briefing.readableCharCount,
-  sourceUrl: safeSourceUrl || undefined,
-  sourceName: briefing.sourceName || undefined,
-  breadcrumbs: articleBreadcrumbs,
-});
-const contextualHubs = selectContextualHubsForBriefing(
-  {
-    id: briefing.id,
-    slug: briefing.slug,
-    title: briefing.title,
-    summary: briefing.summary,
-    bodyMarkdown: briefing.bodyMarkdown,
-    sectorCode: briefing.sectorCode,
-    marketScope: briefing.marketScope,
-    publishedAt: briefing.publishedAt,
-  },
-  2,
-);
-
-const editableBriefing = editorAuth.authenticated
-  ? {
-      slug: briefing.slug,
-      status: briefing.status,
-      editorialTrack: briefing.editorialTrack,
-      coverImageUrl: briefing.coverImageUrl,
-      title: briefing.title,
-      summary: briefing.summary,
-      bodyMarkdown: briefing.bodyMarkdown,
-      sourceName: briefing.sourceName,
-      sourceUrl: briefing.sourceUrl,
-      sourceFactSummary: briefing.sourceFactSummary,
-      surfaceNews: briefing.surfaceNews,
-      hiddenMechanism: briefing.hiddenMechanism,
-      secondOrderImpact: briefing.secondOrderImpact,
-      baseScenario: briefing.baseScenario,
-      counterScenario: briefing.counterScenario,
-      confidencePct: briefing.confidencePct,
-      biasNote: briefing.biasNote,
-      editorNote: briefing.editorNote,
-      thesisStatus: briefing.thesisStatus,
-      checkpoints: briefing.checkpoints,
-      followupLogs: briefing.followupLogs,
-      parentBriefingSlug: briefing.parentBriefing?.slug ?? '',
+const baseDateModified = briefing ? briefing.updatedAt || briefing.publishedAt || '' : '';
+const followupIsoDate = latestPostPublishFollowupDate ? `${latestPostPublishFollowupDate}T00:00:00Z` : '';
+const effectiveDateModified =
+  followupIsoDate && (!baseDateModified || followupIsoDate.slice(0, 10) > baseDateModified.slice(0, 10))
+    ? followupIsoDate
+    : baseDateModified;
+const articleAboutNames = briefing
+  ? Array.from(new Set(briefing.companies.map((c) => c.nameKo.trim()).filter(Boolean))).slice(0, 10)
+  : [];
+const articleKeywords = briefing
+  ? Array.from(
+      new Set([articleSectionLabel, researchTopic?.label ?? '', ...articleAboutNames].filter(Boolean)),
+    ).slice(0, 12)
+  : [];
+const articleJsonLd = briefing
+  ? buildArticleJsonLd({
+      siteOrigin,
+      articleUrl,
+      headline: briefing.title,
+      description: briefing.excerpt || briefing.summary || briefing.title,
+      datePublished: briefing.publishedAt || undefined,
+      dateModified: effectiveDateModified || undefined,
+      brandName,
+      imageUrl: briefingOgImage,
+      articleSection: articleSectionLabel,
+      keywords: articleKeywords,
+      aboutNames: articleAboutNames,
+      wordCount: briefing.readableCharCount,
+      sourceUrl: safeSourceUrl || undefined,
+      sourceName: briefing.sourceName || undefined,
+      breadcrumbs: articleBreadcrumbs,
+    })
+  : null;
+const contextualHubs = briefing
+  ? selectContextualHubsForBriefing(
+      {
+        id: briefing.id,
+        slug: briefing.slug,
+        title: briefing.title,
+        summary: briefing.summary,
+        bodyMarkdown: briefing.bodyMarkdown,
+        sectorCode: briefing.sectorCode,
+        marketScope: briefing.marketScope,
+        publishedAt: briefing.publishedAt,
+      },
+      2,
+    )
+  : [];
+const primaryPresetHub = (() => {
+  if (!briefing || !isToolsFaqTrack) return null;
+  for (const hub of contextualHubs) {
+    const resolved = resolveBriefingHubDeepLink(briefing.slug, hub);
+    if (resolved.presetSummary) {
+      return {
+        id: hub.id,
+        title: hub.title,
+        href: resolved.href,
+        presetSummary: resolved.presetSummary,
+      };
     }
+  }
+  return null;
+})();
+
+const editableBriefing = editorAuth.authenticated && briefing
+  ? { ...briefing, parentBriefingSlug: briefing.parentBriefing?.slug ?? '' }
   : null;
 
-if (isDraft) {
-  setNoStoreHeaders(Astro.response.headers);
-  Astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
-} else if (editorAuth.authenticated || openEditorInitial) {
-  setNoStoreHeaders(Astro.response.headers);
-} else {
-  setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 300 });
+if (briefing) {
+  if (isDraft) {
+    setNoStoreHeaders(Astro.response.headers);
+    Astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+  } else if (editorAuth.authenticated || openEditorInitial) {
+    setNoStoreHeaders(Astro.response.headers);
+  } else {
+    setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 300 });
+  }
 }
 ---
 
+{!briefing ? (
+  <BaseLayout
+    title="찾을 수 없는 리서치 노트"
+    description="요청한 리서치 노트가 이동했거나 비공개 상태입니다. 라운드의 최신 리서치와 절세 계산기를 둘러보세요."
+    activeTab="research"
+    texts={texts}
+    canonicalPath="/research"
+    noindex={true}
+    robotsContent="noindex, nofollow"
+  >
+    <BriefingNotFoundView recovery={recoveryResult} sectors={sectors} />
+  </BaseLayout>
+) : (
 <BaseLayout
   title={briefing.title}
-  description={briefingOgDescription}
+  description={briefingSerpDescription}
   activeTab={activeNavTab}
   texts={texts}
   canonicalPath={canonicalPath}
@@ -310,6 +398,9 @@ if (isDraft) {
   ogUrl={isSharedLanding ? briefingShareUrl : articleUrl}
   ogImage={briefingOgImage}
   ogImageAlt={briefing.title}
+  articlePublishedTime={briefing.publishedAt || undefined}
+  articleModifiedTime={effectiveDateModified || undefined}
+  articleSection={articleSectionLabel}
   noindex={isDraft}
   robotsContent={isDraft ? 'noindex, nofollow, noarchive' : undefined}
   showReadingProgress={true}
@@ -378,6 +469,7 @@ if (isDraft) {
         data-copy-link
         data-copy-default-label="링크 복사"
         data-share-url={briefingShareUrl}
+        data-share-title={briefing.title}
         data-share-slug={briefing.slug}
         data-share-sector={briefing.sectorCode}
         data-testid="copy-link-btn"
@@ -390,7 +482,7 @@ if (isDraft) {
             stroke-linejoin="round"
           />
         </svg>
-        <span data-copy-label aria-live="polite">링크 복사</span>
+        <span data-copy-label>링크 복사</span>
       </button>
     </div>
   </div>
@@ -417,6 +509,27 @@ if (isDraft) {
         hasThreeStepSummary={hasThreeStepSummary}
         latestPostPublishFollowupDate={latestPostPublishFollowupDate}
       />
+
+      {primaryPresetHub && (
+        <div
+          data-testid="briefing-top-tool-bridge"
+          class="-mt-5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5 border-b border-[var(--border-hairline)] pb-3.5 text-xs"
+        >
+          <span class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 break-keep text-[var(--ink-secondary)]">
+            <strong class="font-semibold text-[var(--ink-primary)]">{primaryPresetHub.title}</strong>
+            <span>{primaryPresetHub.presetSummary}</span>
+          </span>
+          <a
+            href={primaryPresetHub.href}
+            data-briefing-bridge-tool={primaryPresetHub.id}
+            class="shrink-0 font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 transition-colors duration-150 hover:decoration-current"
+          >
+            {primaryPresetHub.id === 'investor-life'
+              ? '투자 인생 바로 체험하기'
+              : '이 조건으로 바로 계산하기'}
+          </a>
+        </div>
+      )}
 
       <!-- 2. Mobile Collapsible TOC directly above main prose (< lg) -->
       {hasTocNavigation && (
@@ -469,6 +582,29 @@ if (isDraft) {
                   </a>
                 </li>
               )}
+              {briefing.relatedBriefings.length > 0 && (
+                <li class={!hasVerificationDeck && !hasFollowupTimeline ? 'border-t border-[var(--border-hairline)] pt-2' : ''}>
+                  <a
+                    href="#related-reports"
+                    class="block font-semibold leading-[1.55] text-[var(--ink-secondary)] hover:text-[var(--accent-ink)]"
+                  >
+                    {isToolsFaqTrack ? '함께 읽는 가이드' : '함께 읽는 리포트'}
+                  </a>
+                </li>
+              )}
+              {primaryPresetHub && (
+                <li class="border-t border-[var(--border-hairline)] pt-2">
+                  <a
+                    href={primaryPresetHub.href}
+                    data-briefing-bridge-tool={primaryPresetHub.id}
+                    class="block font-semibold leading-[1.55] text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4"
+                  >
+                    {primaryPresetHub.id === 'investor-life'
+                      ? `${primaryPresetHub.title} 체험하기`
+                      : `${primaryPresetHub.title}로 바로 계산하기`}
+                  </a>
+                </li>
+              )}
             </ul>
           </nav>
         </details>
@@ -483,6 +619,10 @@ if (isDraft) {
           <img
             src={safeCoverImageUrl}
             alt={briefing.title}
+            width="1200"
+            height="675"
+            fetchpriority="high"
+            decoding="async"
             class="aspect-[16/9] w-full object-cover"
           />
         </figure>
@@ -491,103 +631,12 @@ if (isDraft) {
       {bodyHtml && (
         <div
           data-article-body
+          data-briefing-slug={briefing.slug}
+          data-briefing-track={briefing.editorialTrack}
           data-testid="briefing-prose-body"
           class="editorial-prose"
           set:html={bodyHtml}
         />
-      )}
-
-      <!-- 4. Closing Verification Deck (Real-Data Stock Comparison + Unboxed Editorial Scenarios + Caution/Checkpoints) -->
-      {hasVerificationDeck && (
-        <section
-          id="verification-deck"
-          data-testid="verification-deck"
-          class="border-t border-[var(--border-ink)] pt-8"
-        >
-          <h2 class="font-editorial-serif text-[18px] font-bold leading-[1.35] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[20px]">
-            핵심 요약과 체크포인트
-          </h2>
-
-          <div class="mt-4">
-            {hasScenarioCard && (
-              <ScenarioFlipCard
-                client:visible
-                baseScenario={effectiveBaseScenario}
-                counterScenario={briefing.counterScenario}
-                biasNote={briefing.biasNote}
-                confidencePct={briefing.confidencePct}
-                comparisonStocks={comparisonStocks}
-                publishedDate={publishedDateOnly}
-              />
-            )}
-
-            {hasCheckpoints && (
-              <section
-                aria-label="체크포인트"
-                data-testid="bias-checkpoints-card"
-                class={hasScenarioCard ? 'pt-6 pb-2' : 'pt-2 pb-2'}
-              >
-                <h3 class="border-b border-[var(--border-strong)] pb-2 text-[13px] font-bold text-[var(--ink-primary)] sm:text-[13.5px]">
-                  체크포인트
-                </h3>
-
-                <ul class="divide-y divide-[var(--border-hairline)] border-b border-[var(--border-hairline)]">
-                  {briefing.checkpoints.map((cp, cpIdx) => {
-                    const cpColor = checkpointColorVar(cp.status);
-                    return (
-                      <li class="flex flex-col gap-1.5 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
-                        <div class="min-w-0 flex-1">
-                          <div class="flex items-center gap-2 text-[14px] font-semibold text-[var(--ink-primary)]">
-                            <span
-                              data-editable-checkpoint-dot={String(cpIdx)}
-                              class="h-2 w-2 shrink-0 rounded-full"
-                              style={`background-color: ${cpColor}`}
-                            />
-                            <span
-                              data-editable-field={`checkpoint:${cpIdx}:label`}
-                              class="break-keep"
-                            >
-                              {cp.label}
-                            </span>
-                          </div>
-                          {cp.note && (
-                            <p
-                              data-editable-field={`checkpoint:${cpIdx}:note`}
-                              class="mt-1 pl-4 break-keep text-xs leading-[1.6] text-[var(--ink-secondary)]"
-                            >
-                              {cp.note}
-                            </p>
-                          )}
-                        </div>
-                        <span
-                          data-editable-checkpoint-status={String(cpIdx)}
-                          class="ml-4 w-fit shrink-0 text-xs font-bold sm:ml-0"
-                          style={`color: ${cpColor}`}
-                        >
-                          {CHECKPOINT_STATUS_LABELS[cp.status]}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            )}
-
-            {briefing.editorNote && (
-              <div class={hasCheckpoints || hasScenarioCard ? 'py-5' : 'border-t border-[var(--border-hairline)] py-5'}>
-                <h3 class="text-[13px] font-bold text-[var(--ink-primary)] sm:text-[13.5px]">
-                  에디터 메모
-                </h3>
-                <p
-                  data-editable-field="editorNote"
-                  class="mt-2.5 break-keep text-left text-[14px] leading-[1.78] text-[var(--ink-secondary)]"
-                >
-                  {briefing.editorNote}
-                </p>
-              </div>
-            )}
-          </div>
-        </section>
       )}
 
       <BriefingSupplementalSections
@@ -600,13 +649,17 @@ if (isDraft) {
         enableCompanyPages={enableCompanyPages}
         publishedDateOnly={publishedDateOnly}
         effectiveBaseScenario={effectiveBaseScenario}
+        hasScenarioCard={hasScenarioCard}
+        hasCheckpoints={hasCheckpoints}
+        hasVerificationDeck={hasVerificationDeck}
+        comparisonStocks={comparisonStocks}
+        initialAlignedScenario={initialAlignedScenario}
         briefingOgDescription={briefingOgDescription}
         cardCheckpoints={cardCheckpoints}
         cardCompanies={cardCompanies}
         briefingShareUrl={briefingShareUrl}
         isSharedLanding={isSharedLanding}
         listedCompanies={listedCompanies}
-        firstListedChart={firstListedChart}
         contextualHubs={contextualHubs}
       />
     </article>
@@ -622,6 +675,19 @@ if (isDraft) {
         briefingShareUrl={briefingShareUrl}
         slug={briefing.slug}
         sectorCode={briefing.sectorCode}
+        title={briefing.title}
+        quickToolBridge={
+          primaryPresetHub
+            ? {
+                href: primaryPresetHub.href,
+                label:
+                  primaryPresetHub.id === 'investor-life'
+                    ? `${primaryPresetHub.title} 체험하기`
+                    : `${primaryPresetHub.title}로 바로 계산하기`,
+                hubId: primaryPresetHub.id,
+              }
+            : null
+        }
       />
     )}
     </div>
@@ -632,3 +698,4 @@ if (isDraft) {
     initArticleReadingUx();
   </script>
 </BaseLayout>
+)}

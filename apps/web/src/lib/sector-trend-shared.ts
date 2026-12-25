@@ -55,6 +55,7 @@ export interface SectorTrendSeries {
   closes: number[];
   dollarVolumes: number[];
   sharePct5d: number[];
+  latestDollarVolume?: number | null;
 }
 
 export interface SectorTrendBenchmark {
@@ -84,6 +85,7 @@ export interface SectorTrendSnapshot {
   perHistory?: SectorPerHistorySeries;
   fetchedAt: string;
   stale: boolean;
+  ssrTrimmed?: boolean;
 }
 
 export interface SlicedTrendLine {
@@ -332,7 +334,9 @@ export function sliceTrendWindow(
     const latestDv =
       dollarVolumes.length > 0 && Number.isFinite(dollarVolumes[dollarVolumes.length - 1])
         ? dollarVolumes[dollarVolumes.length - 1]!
-        : null;
+        : typeof s.latestDollarVolume === 'number' && Number.isFinite(s.latestDollarVolume)
+          ? s.latestDollarVolume
+          : null;
     return {
       ticker: s.ticker,
       label: s.label,
@@ -360,6 +364,68 @@ export function sliceTrendWindow(
     lines,
     benchmarkValues,
     benchmarkLatest: benchmarkValues ? findLastNonNull(benchmarkValues) : null,
+  };
+}
+
+/**
+ * Trims a full 1-year SectorTrendSnapshot down to the initial default 3m return view
+ * for compact SSR island serialization (~11 KB vs ~95+ KB) while preserving exact default
+ * 3m SVG geometry, #1 dollar-volume default ticker selection, PER tab readiness, and object shape.
+ */
+export function trimSectorTrendForSsr(
+  snapshot: SectorTrendSnapshot | null,
+  maxDays = SECTOR_TREND_RANGE_DAYS['3m'],
+): SectorTrendSnapshot | null {
+  if (!snapshot || !Array.isArray(snapshot.dates) || snapshot.dates.length === 0) {
+    return snapshot;
+  }
+  const safeDays = Math.max(2, Math.floor(maxDays));
+  const startIdx = Math.max(0, snapshot.dates.length - safeDays);
+  const dates = snapshot.dates.slice(startIdx);
+  const series: SectorTrendSeries[] = snapshot.series.map((s) => {
+    const rawDv = s.dollarVolumes;
+    const tailDv =
+      rawDv.length > 0 && Number.isFinite(rawDv[rawDv.length - 1])
+        ? rawDv[rawDv.length - 1]!
+        : typeof s.latestDollarVolume === 'number' && Number.isFinite(s.latestDollarVolume)
+          ? s.latestDollarVolume
+          : null;
+    return {
+      ticker: s.ticker,
+      label: s.label,
+      colorHex: s.colorHex,
+      sectorCode: s.sectorCode,
+      closes: s.closes.slice(startIdx),
+      dollarVolumes: [],
+      sharePct5d: [],
+      ...(tailDv !== null ? { latestDollarVolume: tailDv } : {}),
+    };
+  });
+  const benchmark =
+    snapshot.benchmark && snapshot.benchmark.closes.length === snapshot.dates.length
+      ? {
+          ...snapshot.benchmark,
+          closes: snapshot.benchmark.closes.slice(startIdx),
+        }
+      : null;
+  const perHistory: SectorPerHistorySeries | undefined = snapshot.perHistory
+    ? {
+        dates: [],
+        minDatesForTab: snapshot.perHistory.minDatesForTab,
+        ready: Boolean(snapshot.perHistory.ready),
+        byTicker: {},
+      }
+    : undefined;
+
+  return {
+    dates,
+    series,
+    benchmark,
+    ...(snapshot.interval ? { interval: snapshot.interval } : {}),
+    ...(perHistory ? { perHistory } : {}),
+    fetchedAt: snapshot.fetchedAt,
+    stale: snapshot.stale,
+    ssrTrimmed: true,
   };
 }
 

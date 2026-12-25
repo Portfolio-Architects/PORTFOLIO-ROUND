@@ -1,9 +1,14 @@
 import {
+  getResearchTopicIdForSector,
   resolveEditorialTrack,
   type EditorialTrack,
   type MarketScope,
   type SectorCode,
 } from '@second-order/shared';
+import {
+  getCuratedBriefingHubOrder,
+  getCuratedSiblingBriefingSlugs,
+} from '../tools/tool-deeplink-presets.js';
 
 export type InteractiveHubId =
   | 'us-stock-tax'
@@ -15,6 +20,12 @@ export type ToolFaqBucketId =
   | 'us-stock-tax'
   | 'tax-saving-accounts'
   | 'dividend-retirement';
+
+export const TOOL_FAQ_BUCKET_SHORT_LABELS: Readonly<Record<ToolFaqBucketId, string>> = {
+  'us-stock-tax': '양도세',
+  'tax-saving-accounts': '연금·ISA',
+  'dividend-retirement': '배당·은퇴',
+};
 
 export interface ToolFaqBucketDefinition {
   id: ToolFaqBucketId;
@@ -110,9 +121,6 @@ export const INTERACTIVE_HUB_CARDS: readonly InteractiveHubCard[] = [
       '가산세',
       '종가평균',
       '증여세',
-      '건보료',
-      '피부양자',
-      '건강보험료',
     ],
   },
   {
@@ -186,9 +194,10 @@ export const INTERACTIVE_HUB_CARDS: readonly InteractiveHubCard[] = [
     cta: '태어나보기',
     keywords: [
       '은퇴',
-      '노후',
+      '노후 자금',
+      '노후 생활',
+      '노후 준비',
       '생애',
-      '복리',
       '순자산',
       '가구 자산',
       '가계금융복지조사',
@@ -201,18 +210,14 @@ export const INTERACTIVE_HUB_CARDS: readonly InteractiveHubCard[] = [
       '현금 버킷',
       '인생 시뮬레이션',
       '파이어',
-      '월급',
-      '저축',
       '주거',
       '전세',
       '영끌',
       'IMF',
-      '폭락장',
       '장수',
       '연금 생활',
       '노후 현금흐름',
       '은퇴 현금흐름',
-      '자산 배분',
     ],
   },
 ] as const;
@@ -352,6 +357,20 @@ export function rankBriefingsForToolsHub<T extends LinkableBriefingCandidate>(
     .filter((entry) => entry.score > 0)
     .sort((a, b) => (a.score !== b.score ? b.score - a.score : compareRecency(a.item, b.item)));
 
+  const dividendRanked = validCandidates
+    .map((item) => {
+      const dividendScore = scoreBriefingForHub(item, 'dividend-tax');
+      const taxScore = scoreBriefingForHub(item, 'us-stock-tax');
+      const accountScore = scoreBriefingForHub(item, 'tax-saving-accounts');
+      return {
+        item,
+        score: dividendScore,
+        isPrimary: dividendScore > 0 && dividendScore >= taxScore && dividendScore >= accountScore,
+      };
+    })
+    .filter((entry) => entry.isPrimary)
+    .sort((a, b) => (a.score !== b.score ? b.score - a.score : compareRecency(a.item, b.item)));
+
   const picked: T[] = [];
   const seenSlugs = new Set<string>();
   const tryPush = (item: T | undefined) => {
@@ -364,7 +383,11 @@ export function rankBriefingsForToolsHub<T extends LinkableBriefingCandidate>(
 
   let taxIdx = 0;
   let accIdx = 0;
-  while (picked.length < safeLimit && (taxIdx < taxRanked.length || accIdx < accountRanked.length)) {
+  let divIdx = 0;
+  while (
+    picked.length < safeLimit &&
+    (taxIdx < taxRanked.length || accIdx < accountRanked.length || divIdx < dividendRanked.length)
+  ) {
     while (taxIdx < taxRanked.length) {
       const added = tryPush(taxRanked[taxIdx]?.item);
       taxIdx += 1;
@@ -373,6 +396,11 @@ export function rankBriefingsForToolsHub<T extends LinkableBriefingCandidate>(
     while (accIdx < accountRanked.length && picked.length < safeLimit) {
       const added = tryPush(accountRanked[accIdx]?.item);
       accIdx += 1;
+      if (added) break;
+    }
+    while (divIdx < dividendRanked.length && picked.length < safeLimit) {
+      const added = tryPush(dividendRanked[divIdx]?.item);
+      divIdx += 1;
       if (added) break;
     }
   }
@@ -467,17 +495,27 @@ export function selectContextualHubsForBriefing(
   limit = 2,
 ): InteractiveHubCard[] {
   const safeLimit = resolvePositiveLimit(limit, 2, INTERACTIVE_HUB_CARDS.length);
+  const slug = typeof briefing?.slug === 'string' ? briefing.slug.trim() : '';
+  const curatedRank = new Map<InteractiveHubId, number>(
+    (slug.length > 0 ? getCuratedBriefingHubOrder(slug) : []).map((id, idx) => [id, idx]),
+  );
+
   const scored = INTERACTIVE_HUB_CARDS.map((card, index) => ({
     card,
     index,
+    curatedPos: curatedRank.get(card.id) ?? Number.POSITIVE_INFINITY,
     score: scoreBriefingForHub(briefing, card.id),
-  })).sort((a, b) => b.score - a.score || a.index - b.index);
+  })).sort((a, b) => {
+    if (a.curatedPos !== b.curatedPos) return a.curatedPos - b.curatedPos;
+    if (a.score !== b.score) return b.score - a.score;
+    return a.index - b.index;
+  });
 
   const selected: InteractiveHubCard[] = [];
   const seen = new Set<InteractiveHubId>();
 
   for (const entry of scored) {
-    if (entry.score > 0 && selected.length < safeLimit) {
+    if ((Number.isFinite(entry.curatedPos) || entry.score > 0) && selected.length < safeLimit) {
       selected.push(entry.card);
       seen.add(entry.card.id);
     }
@@ -488,8 +526,8 @@ export function selectContextualHubsForBriefing(
     briefing?.marketScope === 'KR' ||
     briefing?.marketScope === 'GLOBAL';
   const fallbackOrder: readonly InteractiveHubId[] = isKoreaOrMacroDefault
-    ? ['tax-saving-accounts', 'us-stock-tax', 'investor-life']
-    : ['us-stock-tax', 'tax-saving-accounts', 'investor-life'];
+    ? ['tax-saving-accounts', 'us-stock-tax', 'dividend-tax', 'investor-life']
+    : ['us-stock-tax', 'tax-saving-accounts', 'dividend-tax', 'investor-life'];
 
   for (const hubId of fallbackOrder) {
     if (selected.length >= safeLimit) break;
@@ -556,8 +594,12 @@ export function rankRelatedBriefingsForArticle<T extends LinkableBriefingCandida
   const currentCompanyIds = collectCompanyIds(current);
 
   const scored: Array<{ item: T; score: number }> = [];
+  const backfillPool: Array<{ item: T; priority: number }> = [];
   const currentSlug = typeof current.slug === 'string' ? current.slug.trim() : '';
   const currentTrack = resolveEditorialTrack(current.editorialTrack, current.sectorCode);
+  const currentBucket = currentTrack === 'tools_faq' ? classifyToolFaqBucket(current) : null;
+  const curatedSiblings = currentSlug ? getCuratedSiblingBriefingSlugs(currentSlug) : [];
+  const currentTopicId = getResearchTopicIdForSector(current.sectorCode);
   const seenSlugs = new Set<string>(currentSlug ? [currentSlug] : []);
 
   for (const candidate of candidates) {
@@ -604,14 +646,35 @@ export function rankRelatedBriefingsForArticle<T extends LinkableBriefingCandida
     // Strict relevance guard: allow same-sector articles, articles sharing at least one tagged company
     // (cross-sector value-chain continuity), or same interactive guide cluster (>= 2 shared keywords).
     if (!sameSector && sharedCompanyCount === 0 && !(samePrimaryHub && sharedKeywordCount >= 2)) {
+      if (currentTrack === 'industry') {
+        const candTopicId = getResearchTopicIdForSector(candidate.sectorCode);
+        const priority =
+          candTrack === 'industry' && currentTopicId && candTopicId === currentTopicId
+            ? 3
+            : candTrack === 'industry'
+              ? 2
+              : 1;
+        backfillPool.push({ item: candidate, priority });
+      }
       continue;
     }
 
+    const sameBucket =
+      currentBucket !== null && classifyToolFaqBucket(candidate) === currentBucket;
+    const siblingIdx = curatedSiblings.indexOf(candSlug);
+    const siblingBoost =
+      siblingIdx >= 0
+        ? 14 - siblingIdx
+        : currentSlug && getCuratedSiblingBriefingSlugs(candSlug).includes(currentSlug)
+          ? 8
+          : 0;
     const score =
       sharedCompanyCount * 6 +
       (sameSector ? 4 : 0) +
       sharedKeywordCount * 2 +
-      (samePrimaryHub ? 4 : 0);
+      (samePrimaryHub ? 4 : 0) +
+      (sameBucket ? 5 : 0) +
+      siblingBoost;
     scored.push({ item: candidate, score });
   }
 
@@ -620,5 +683,84 @@ export function rankRelatedBriefingsForArticle<T extends LinkableBriefingCandida
     return compareRecency(a.item, b.item);
   });
 
-  return scored.slice(0, safeLimit).map((entry) => entry.item);
+  const picked = scored.slice(0, safeLimit).map((entry) => entry.item);
+
+  // Backfill single-sector industry articles (< 2 strict matches) from same research topic
+  // then recent industry/perspective briefings (never mixing tools_faq) to eliminate dead ends.
+  if (currentTrack === 'industry' && picked.length < Math.min(2, safeLimit) && backfillPool.length > 0) {
+    backfillPool.sort((a, b) => {
+      if (a.priority !== b.priority) return b.priority - a.priority;
+      return compareRecency(a.item, b.item);
+    });
+    for (const entry of backfillPool) {
+      if (picked.length >= safeLimit) break;
+      picked.push(entry.item);
+    }
+  }
+
+  return picked;
 }
+
+const SERP_META_CONTROL_RE = /[\p{Cc}]/gu;
+const SERP_META_LONE_SURROGATE_RE =
+  /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+
+/**
+ * Builds a mobile-SERP-friendly Korean meta description capped at `maxChars` (default 105),
+ * cutting cleanly on a sentence boundary when possible so conclusions do not truncate mid-clause.
+ */
+export function buildSerpMetaDescription(excerpt: string, maxChars = 105): string {
+  if (typeof excerpt !== 'string') return '';
+  const cleaned = excerpt
+    .replace(SERP_META_LONE_SURROGATE_RE, '')
+    .replace(SERP_META_CONTROL_RE, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return '';
+
+  const safeMax =
+    typeof maxChars === 'number' && Number.isFinite(maxChars)
+      ? Math.min(180, Math.max(50, Math.floor(maxChars)))
+      : 105;
+
+  if (cleaned.length <= safeMax) return cleaned;
+
+  let slice = cleaned.slice(0, safeMax);
+  const lastCode = slice.charCodeAt(slice.length - 1);
+  if (lastCode >= 0xd800 && lastCode <= 0xdbff) {
+    slice = slice.slice(0, -1);
+  }
+
+  // Prefer the last complete sentence ending (. ? !) at >= 55% of target budget
+  const minSentenceIdx = Math.floor(safeMax * 0.55);
+  let lastSentenceEnd = -1;
+  for (let i = slice.length - 1; i >= minSentenceIdx; i -= 1) {
+    const ch = slice[i];
+    if (ch === '.' || ch === '?' || ch === '!') {
+      const nextCh = cleaned[i + 1];
+      // Avoid cutting inside decimal numbers like "13.5%" or "2.4억"
+      if (ch === '.' && nextCh && /\d/.test(nextCh)) continue;
+      if (!nextCh || /\s/.test(nextCh)) {
+        lastSentenceEnd = i + 1;
+        break;
+      }
+    }
+  }
+  if (lastSentenceEnd > 0) {
+    return slice.slice(0, lastSentenceEnd).trim();
+  }
+
+  // Fallback to last word boundary at >= 65% of target budget with clean ellipsis
+  const ellipsisTarget = Math.max(20, safeMax - 1);
+  let wordSlice = cleaned.slice(0, ellipsisTarget);
+  const wordLastCode = wordSlice.charCodeAt(wordSlice.length - 1);
+  if (wordLastCode >= 0xd800 && wordLastCode <= 0xdbff) {
+    wordSlice = wordSlice.slice(0, -1);
+  }
+  const lastSpace = wordSlice.lastIndexOf(' ');
+  if (lastSpace >= Math.floor(safeMax * 0.65)) {
+    wordSlice = wordSlice.slice(0, lastSpace);
+  }
+  return `${wordSlice.replace(/[,;:\s]+$/, '')}…`;
+}
+

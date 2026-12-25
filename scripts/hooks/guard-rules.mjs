@@ -146,6 +146,105 @@ export const DANGEROUS_COMMAND_RULES = [
   },
 ];
 
+const SQL_WRITE_KEYWORD_RE =
+  /\b(?:INSERT|UPDATE|DELETE|REPLACE|ALTER|CREATE|DROP|ATTACH|DETACH|VACUUM|REINDEX|BEGIN|COMMIT|ROLLBACK)\b/i;
+const SQL_READONLY_START_RE = /^\s*(?:--[^\r\n]*\r?\n\s*)*(?:SELECT|WITH|PRAGMA|EXPLAIN)\b/i;
+
+function extractWranglerSqlCommand(segment) {
+  const match = /--command(?:=|\s+)(?:"([^"]*)"|'([^']*)'|(\S+))/i.exec(segment);
+  if (!match) return null;
+  return match[1] ?? match[2] ?? match[3] ?? null;
+}
+
+export function isRemoteD1WriteCommand(commandLine) {
+  if (typeof commandLine !== 'string' || !/\bwrangler\s+d1\b/i.test(commandLine)) {
+    return false;
+  }
+
+  const segments = commandLine.split(/(?:&&|\|\||;|\r?\n)/);
+  for (const segment of segments) {
+    if (!/\bwrangler\s+d1\b/i.test(segment)) continue;
+    if (!/--remote\b/i.test(segment)) continue;
+
+    if (/\bmigrations\s+apply\b/i.test(segment)) {
+      return true;
+    }
+    if (/\bexecute\b/i.test(segment)) {
+      if (/--file(?:=|\s+)/i.test(segment)) {
+        return true;
+      }
+      const sql = extractWranglerSqlCommand(segment);
+      if (!sql) return true;
+      if (SQL_WRITE_KEYWORD_RE.test(sql) || !SQL_READONLY_START_RE.test(sql)) {
+        return true;
+      }
+      continue;
+    }
+    if (/\bwrangler\s+d1\s+(?:info|list|migrations\s+list)\b/i.test(segment)) {
+      continue;
+    }
+    if (/\bwrangler\s+d1\s+(?:delete|create|time-travel\s+restore)\b/i.test(segment)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function isMainRefspec(token) {
+  const cleaned = token.replace(/^['"]|['"]$/g, '');
+  if (cleaned === 'main' || cleaned === 'refs/heads/main') return true;
+  if (cleaned.includes(':')) {
+    const dest = cleaned.split(':').pop() ?? '';
+    return dest === 'main' || dest === 'refs/heads/main';
+  }
+  return false;
+}
+
+export function checkRemoteMainPushCommand(commandLine, context = {}) {
+  if (context.workEnv !== 'remote') return null;
+  if (typeof commandLine !== 'string' || !/\bgit\s+push\b/i.test(commandLine)) return null;
+
+  const segments = commandLine.split(/(?:&&|\|\||;|\r?\n)/);
+  for (const segment of segments) {
+    const match = /\bgit\s+push\b(.*)$/i.exec(segment);
+    if (!match) continue;
+
+    const rawTail = match[1].trim();
+    const tokens = rawTail ? rawTail.split(/\s+/).filter(Boolean) : [];
+    const positional = [];
+
+    for (let i = 0; i < tokens.length; i += 1) {
+      const tok = tokens[i];
+      if (tok === '--repo' || tok === '-o' || tok === '--push-option' || tok === '--receive-pack') {
+        i += 1;
+        continue;
+      }
+      if (tok.startsWith('-')) continue;
+      positional.push(tok);
+    }
+
+    const refspecs = positional.slice(1);
+    const explicitlyTargetsMain =
+      refspecs.some((ref) => isMainRefspec(ref)) ||
+      (positional.length === 1 && isMainRefspec(positional[0]));
+    const implicitlyTargetsMain = refspecs.length === 0 && context.currentBranch === 'main';
+
+    if (explicitlyTargetsMain || implicitlyTargetsMain) {
+      return {
+        id: 'remote-direct-main-push',
+        ruleRef: 'GEMINI.md#로컬·Remote 병행 작업 규칙',
+        incidentId: null,
+        decision: 'ask',
+        message:
+          'Remote 환경에서 main 브랜치 직접 푸시는 로컬 작업과 충돌할 수 있습니다. npm run branch:start -- feat <주제>로 브랜치를 분리해 PR 병합하는 것이 원칙입니다.',
+      };
+    }
+  }
+
+  return null;
+}
+
 export const PROTECTED_CONFIRM_PATHS = [
   {
     id: 'confirm-budget-edit',
@@ -229,12 +328,26 @@ export function scanContentViolations(relPath, content) {
   return violations;
 }
 
-export function checkCommandSafety(commandLine) {
+export function checkCommandSafety(commandLine, context = {}) {
   if (typeof commandLine !== 'string' || commandLine.trim() === '') return null;
   for (const rule of DANGEROUS_COMMAND_RULES) {
     if (rule.pattern.test(commandLine)) {
       return rule;
     }
+  }
+  if (isRemoteD1WriteCommand(commandLine)) {
+    return {
+      id: 'confirm-remote-d1-write',
+      ruleRef: 'GEMINI.md#로컬·Remote 병행 작업 규칙',
+      incidentId: null,
+      decision: 'ask',
+      message:
+        '원격 D1(second-order-db) 쓰기·마이그레이션은 한 번에 한 환경에서만 실행해야 합니다. npm run sync:check로 origin/main 동기화 및 브랜치 충돌 여부를 확인한 뒤 승인해 주세요.',
+    };
+  }
+  const remotePushRule = checkRemoteMainPushCommand(commandLine, context);
+  if (remotePushRule) {
+    return remotePushRule;
   }
   return null;
 }

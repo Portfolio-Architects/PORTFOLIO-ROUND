@@ -5,9 +5,6 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type KeyboardEvent,
-  type MouseEvent,
-  type PointerEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -20,16 +17,8 @@ export interface PerTermDefinition {
 }
 
 export const PER_TERM_DEFINITIONS: readonly PerTermDefinition[] = [
-  {
-    key: 'ttm',
-    code: 'TTM',
-    description: '최근 12개월 실제 실적 기준 PER',
-  },
-  {
-    key: 'fwd',
-    code: 'FWD',
-    description: '향후 1년 예상 실적 기준 PER',
-  },
+  { key: 'ttm', code: 'TTM', description: '최근 12개월 실제 실적 기준 PER' },
+  { key: 'fwd', code: 'FWD', description: '향후 1년 예상 실적 기준 PER' },
 ] as const;
 
 const DEFINITION_BY_KEY: Readonly<Record<PerTermKey, PerTermDefinition>> = {
@@ -58,31 +47,16 @@ export interface PerTermPopoverController {
   close: () => void;
 }
 
+const IS_PROD_SSR = Boolean(import.meta.env.SSR && import.meta.env.PROD);
 const noop = () => {};
 
-function usePerTermPopoverSsr(): PerTermPopoverController {
-  const reactId = useId();
-  return {
-    popoverId: `per-term-popover-${reactId.replace(/[^a-zA-Z0-9_-]/g, '')}`,
-    active: null,
-    popoverRef: { current: null },
-    openHover: noop,
-    scheduleHoverClose: noop,
-    openFocus: noop,
-    closeBlur: noop,
-    toggleClick: noop,
-    close: noop,
-  };
-}
-
-function usePerTermPopoverClient(resetKey: string): PerTermPopoverController {
+export function usePerTermPopover(resetKey: string): PerTermPopoverController {
   const reactId = useId();
   const popoverId = `per-term-popover-${reactId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const [active, setActive] = useState<ActivePerPopoverState | null>(null);
   const activeRef = useRef<ActivePerPopoverState | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const hideTimerRef = useRef<number | undefined>(undefined);
-
   activeRef.current = active;
 
   const clearHideTimer = useCallback(() => {
@@ -97,18 +71,37 @@ function usePerTermPopoverClient(resetKey: string): PerTermPopoverController {
     setActive(null);
   }, [clearHideTimer]);
 
-  const openHover = useCallback(
-    (id: string, anchor: HTMLButtonElement, term: PerTermKey) => {
+  const openEntry = useCallback(
+    (id: string, anchor: HTMLButtonElement, term: PerTermKey, mode: 'hover' | 'focus' | 'click') => {
       clearHideTimer();
-      setActive((prev) =>
-        (prev && prev.pinned && prev.id !== id) || (prev && prev.id === id && prev.term === term)
-          ? prev
-          : { id, anchor, term, pinned: false, openedScrollX: window.scrollX, openedScrollY: window.scrollY },
-      );
+      const sx = window.scrollX;
+      const sy = window.scrollY;
+      setActive((prev) => {
+        if (mode === 'click') {
+          return prev && prev.id === id && prev.pinned
+            ? null
+            : { id, anchor, term, pinned: true, openedScrollX: sx, openedScrollY: sy };
+        }
+        if (mode === 'hover' && prev && prev.pinned && prev.id !== id) return prev;
+        if (prev && prev.id === id && prev.term === term) return prev;
+        return { id, anchor, term, pinned: false, openedScrollX: sx, openedScrollY: sy };
+      });
     },
     [clearHideTimer],
   );
 
+  const openHover = useCallback(
+    (id: string, anchor: HTMLButtonElement, term: PerTermKey) => openEntry(id, anchor, term, 'hover'),
+    [openEntry],
+  );
+  const openFocus = useCallback(
+    (id: string, anchor: HTMLButtonElement, term: PerTermKey) => openEntry(id, anchor, term, 'focus'),
+    [openEntry],
+  );
+  const toggleClick = useCallback(
+    (id: string, anchor: HTMLButtonElement, term: PerTermKey) => openEntry(id, anchor, term, 'click'),
+    [openEntry],
+  );
   const scheduleHoverClose = useCallback(() => {
     if (activeRef.current?.pinned) return;
     clearHideTimer();
@@ -117,19 +110,6 @@ function usePerTermPopoverClient(resetKey: string): PerTermPopoverController {
       setActive((prev) => (prev && !prev.pinned ? null : prev));
     }, 90);
   }, [clearHideTimer]);
-
-  const openFocus = useCallback(
-    (id: string, anchor: HTMLButtonElement, term: PerTermKey) => {
-      clearHideTimer();
-      setActive((prev) =>
-        prev && prev.id === id && prev.term === term
-          ? prev
-          : { id, anchor, term, pinned: false, openedScrollX: window.scrollX, openedScrollY: window.scrollY },
-      );
-    },
-    [clearHideTimer],
-  );
-
   const closeBlur = useCallback(
     (id: string) => {
       clearHideTimer();
@@ -138,81 +118,60 @@ function usePerTermPopoverClient(resetKey: string): PerTermPopoverController {
     [clearHideTimer],
   );
 
-  const toggleClick = useCallback(
-    (id: string, anchor: HTMLButtonElement, term: PerTermKey) => {
-      clearHideTimer();
-      setActive((prev) =>
-        prev && prev.id === id && prev.pinned
-          ? null
-          : { id, anchor, term, pinned: true, openedScrollX: window.scrollX, openedScrollY: window.scrollY },
-      );
-    },
-    [clearHideTimer],
-  );
-
   useEffect(() => {
-    close();
+    if (!IS_PROD_SSR) close();
   }, [close, resetKey]);
 
   useEffect(() => () => clearHideTimer(), [clearHideTimer]);
 
   useEffect(() => {
-    if (!active) return;
-
-    const handleDocPointerDown = (ev: globalThis.PointerEvent) => {
+    if (IS_PROD_SSR || !active) return;
+    const onPointerDown = (ev: globalThis.PointerEvent) => {
       const curr = activeRef.current;
-      if (!curr) return;
       const target = ev.target as Node | null;
-      if (
-        target &&
-        (curr.anchor.contains(target) || popoverRef.current?.contains(target))
-      ) {
+      if (curr && target && (curr.anchor.contains(target) || popoverRef.current?.contains(target))) {
         return;
       }
       close();
     };
-
-    const handleKeyDown = (ev: globalThis.KeyboardEvent) => {
-      if (ev.key === 'Escape') {
-        close();
-      }
+    const onKeyDown = (ev: globalThis.KeyboardEvent) => {
+      if (ev.key === 'Escape') close();
     };
-
-    const handleScroll = () => {
+    const onScroll = () => {
       const curr = activeRef.current;
-      if (!curr) return;
-      const movedY = Math.abs(window.scrollY - curr.openedScrollY);
-      const movedX = Math.abs(window.scrollX - curr.openedScrollX);
-      if (movedY >= 12 || movedX >= 12) {
+      if (
+        curr &&
+        (Math.abs(window.scrollY - curr.openedScrollY) >= 12 ||
+          Math.abs(window.scrollX - curr.openedScrollX) >= 12)
+      ) {
         close();
       }
     };
-
-    document.addEventListener('pointerdown', handleDocPointerDown);
-    document.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('scroll', handleScroll, { passive: true });
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    window.addEventListener('scroll', onScroll, { passive: true });
     return () => {
-      document.removeEventListener('pointerdown', handleDocPointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('scroll', handleScroll);
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('scroll', onScroll);
     };
   }, [active, close]);
 
-  return {
-    popoverId,
-    active,
-    popoverRef,
-    openHover,
-    scheduleHoverClose,
-    openFocus,
-    closeBlur,
-    toggleClick,
-    close,
-  };
+  if (IS_PROD_SSR) {
+    return {
+      popoverId,
+      active: null,
+      popoverRef,
+      openHover: noop,
+      scheduleHoverClose: noop,
+      openFocus: noop,
+      closeBlur: noop,
+      toggleClick: noop,
+      close: noop,
+    };
+  }
+  return { popoverId, active, popoverRef, openHover, scheduleHoverClose, openFocus, closeBlur, toggleClick, close };
 }
-
-export const usePerTermPopover: (resetKey: string) => PerTermPopoverController =
-  import.meta.env.SSR && import.meta.env.PROD ? usePerTermPopoverSsr : usePerTermPopoverClient;
 
 export interface PerTermTriggerProps {
   term: PerTermKey;
@@ -225,28 +184,6 @@ export function PerTermTrigger({ term, popover, className = '' }: PerTermTrigger
   const def = DEFINITION_BY_KEY[term];
   const isActive = popover.active?.id === triggerId;
 
-  const handlePointerEnter = (ev: PointerEvent<HTMLButtonElement>) => {
-    if (ev.pointerType !== 'mouse') return;
-    popover.openHover(triggerId, ev.currentTarget, term);
-  };
-
-  const handlePointerLeave = (ev: PointerEvent<HTMLButtonElement>) => {
-    if (ev.pointerType !== 'mouse') return;
-    popover.scheduleHoverClose();
-  };
-
-  const handleClick = (ev: MouseEvent<HTMLButtonElement>) => {
-    ev.stopPropagation();
-    popover.toggleClick(triggerId, ev.currentTarget, term);
-  };
-
-  const handleKeyDown = (ev: KeyboardEvent<HTMLButtonElement>) => {
-    if (ev.key === 'Escape') {
-      ev.stopPropagation();
-      popover.close();
-    }
-  };
-
   return (
     <button
       type="button"
@@ -255,12 +192,24 @@ export function PerTermTrigger({ term, popover, className = '' }: PerTermTrigger
       aria-expanded={isActive}
       aria-describedby={isActive ? popover.popoverId : undefined}
       aria-label={`${def.code}, ${def.description}`}
-      onPointerEnter={handlePointerEnter}
-      onPointerLeave={handlePointerLeave}
+      onPointerEnter={(ev) => {
+        if (ev.pointerType === 'mouse') popover.openHover(triggerId, ev.currentTarget, term);
+      }}
+      onPointerLeave={(ev) => {
+        if (ev.pointerType === 'mouse') popover.scheduleHoverClose();
+      }}
       onFocus={(ev) => popover.openFocus(triggerId, ev.currentTarget, term)}
       onBlur={() => popover.closeBlur(triggerId)}
-      onClick={handleClick}
-      onKeyDown={handleKeyDown}
+      onClick={(ev) => {
+        ev.stopPropagation();
+        popover.toggleClick(triggerId, ev.currentTarget, term);
+      }}
+      onKeyDown={(ev) => {
+        if (ev.key === 'Escape') {
+          ev.stopPropagation();
+          popover.close();
+        }
+      }}
       className={`per-term-trigger ${className}`.trim()}
     >
       {def.code}
@@ -274,11 +223,7 @@ interface PopoverCoords {
   placement: 'top' | 'bottom';
 }
 
-function PerTermPopoverPortalSsr() {
-  return null;
-}
-
-function PerTermPopoverPortalClient({ popover }: { popover: PerTermPopoverController }) {
+export function PerTermPopoverPortal({ popover }: { popover: PerTermPopoverController }) {
   const { active, popoverId, popoverRef, close } = popover;
   const [coords, setCoords] = useState<PopoverCoords | null>(null);
 
@@ -289,69 +234,56 @@ function PerTermPopoverPortalClient({ popover }: { popover: PerTermPopoverContro
       close();
       return;
     }
-
     const rect = active.anchor.getBoundingClientRect();
     const popRect = el.getBoundingClientRect();
     const popW = popRect.width || 248;
     const popH = popRect.height || 58;
     const gap = 8;
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-
-    const centeredLeft = rect.left + rect.width / 2 - popW / 2;
-    const viewportMinLeft = 12;
-    const viewportMaxLeft = Math.max(viewportMinLeft, vw - popW - 12);
+    let minLeft = 12;
+    let maxLeft = Math.max(12, window.innerWidth - popW - 12);
     const container = active.anchor.closest<HTMLElement>('[data-testid="signature-donut"]');
-    let minLeft = viewportMinLeft;
-    let maxLeft = viewportMaxLeft;
     if (container) {
       const cRect = container.getBoundingClientRect();
-      const cMin = Math.max(viewportMinLeft, cRect.left);
-      const cMax = Math.min(viewportMaxLeft, cRect.right - popW);
+      const cMin = Math.max(minLeft, cRect.left);
+      const cMax = Math.min(maxLeft, cRect.right - popW);
       if (cMax >= cMin) {
         minLeft = cMin;
         maxLeft = cMax;
       }
     }
-    const clampedLeft = Math.max(minLeft, Math.min(maxLeft, centeredLeft));
-
     const fitsAbove = rect.top - popH - gap >= 12;
-    const top = fitsAbove
-      ? rect.top - popH - gap
-      : Math.max(12, Math.min(vh - popH - 12, rect.bottom + gap));
-
     const next: PopoverCoords = {
-      left: Math.round(clampedLeft),
-      top: Math.round(top),
+      left: Math.round(Math.max(minLeft, Math.min(maxLeft, rect.left + rect.width / 2 - popW / 2))),
+      top: Math.round(
+        fitsAbove
+          ? rect.top - popH - gap
+          : Math.max(12, Math.min(window.innerHeight - popH - 12, rect.bottom + gap)),
+      ),
       placement: fitsAbove ? 'top' : 'bottom',
     };
-
     setCoords((prev) =>
-      prev &&
-      prev.left === next.left &&
-      prev.top === next.top &&
-      prev.placement === next.placement
+      prev && prev.left === next.left && prev.top === next.top && prev.placement === next.placement
         ? prev
         : next,
     );
   }, [active, close, popoverRef]);
 
   useLayoutEffect(() => {
+    if (IS_PROD_SSR) return;
     if (!active) {
       setCoords(null);
       return;
     }
     measureAndPosition();
-    const handleReposition = () => measureAndPosition();
-    window.addEventListener('resize', handleReposition, { passive: true });
-    window.addEventListener('scroll', handleReposition, { passive: true });
+    window.addEventListener('resize', measureAndPosition, { passive: true });
+    window.addEventListener('scroll', measureAndPosition, { passive: true });
     return () => {
-      window.removeEventListener('resize', handleReposition);
-      window.removeEventListener('scroll', handleReposition);
+      window.removeEventListener('resize', measureAndPosition);
+      window.removeEventListener('scroll', measureAndPosition);
     };
   }, [active, measureAndPosition]);
 
-  if (!active || typeof document === 'undefined') return null;
+  if (IS_PROD_SSR || !active || typeof document === 'undefined') return null;
 
   return createPortal(
     <div
@@ -385,10 +317,3 @@ function PerTermPopoverPortalClient({ popover }: { popover: PerTermPopoverContro
     document.body,
   );
 }
-
-export const PerTermPopoverPortal: (props: {
-  popover: PerTermPopoverController;
-}) => ReturnType<typeof PerTermPopoverPortalClient> =
-  import.meta.env.SSR && import.meta.env.PROD
-    ? PerTermPopoverPortalSsr
-    : PerTermPopoverPortalClient;

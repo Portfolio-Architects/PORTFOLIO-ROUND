@@ -25,6 +25,7 @@ interface StockRsiChartProps {
   tvSymbol: string;
   companyName: string;
   initialSnapshot?: StockChartSnapshot | null;
+  ssrTrimmed?: boolean;
   compact?: boolean;
   hideCompanyIdentity?: boolean;
   noticeText?: string;
@@ -34,11 +35,15 @@ export function StockRsiChart({
   tvSymbol,
   companyName,
   initialSnapshot = null,
+  ssrTrimmed = false,
   compact = false,
   hideCompanyIdentity = false,
   noticeText = '참고용 지표이며 매매 권유가 아닙니다.',
 }: StockRsiChartProps) {
   const [snapshot, setSnapshot] = useState<StockChartSnapshot | null>(initialSnapshot);
+  const [snapshotTrimmed, setSnapshotTrimmed] = useState<boolean>(
+    Boolean(ssrTrimmed && initialSnapshot),
+  );
   const snapshotRef = useRef<StockChartSnapshot | null>(initialSnapshot);
   snapshotRef.current = snapshot;
   const [loading, setLoading] = useState<boolean>(!initialSnapshot);
@@ -60,13 +65,17 @@ export function StockRsiChart({
       void fetchClientStockChart(tvSymbol, { refresh: true }).then((fresh) => {
         if (cancelled || !fresh) return;
         setSnapshot(fresh);
+        setSnapshotTrimmed(false);
         setError(false);
       });
     };
 
     if (initialSnapshot && matchesCurrentSymbol(initialSnapshot)) {
-      seedClientStockChartCache(initialSnapshot);
+      if (!ssrTrimmed) {
+        seedClientStockChartCache(initialSnapshot);
+      }
       setSnapshot(initialSnapshot);
+      setSnapshotTrimmed(Boolean(ssrTrimmed));
       setError(false);
       setLoading(false);
       if (initialSnapshot.stale) {
@@ -80,6 +89,7 @@ export function StockRsiChart({
     const clientCached = getClientCachedStockChart(tvSymbol);
     if (clientCached) {
       setSnapshot(clientCached);
+      setSnapshotTrimmed(false);
       setError(false);
       setLoading(false);
       if (clientCached.stale) {
@@ -93,12 +103,14 @@ export function StockRsiChart({
     if (!matchesCurrentSymbol(snapshotRef.current)) {
       setSnapshot(null);
     }
+    setSnapshotTrimmed(false);
     setError(false);
     setLoading(true);
     void fetchClientStockChart(tvSymbol, { refresh: false }).then((data) => {
       if (cancelled) return;
       if (data) {
         setSnapshot(data);
+        setSnapshotTrimmed(false);
         setError(false);
         setLoading(false);
         if (data.stale) {
@@ -113,7 +125,21 @@ export function StockRsiChart({
     return () => {
       cancelled = true;
     };
-  }, [initialSnapshot, tvSymbol]);
+  }, [initialSnapshot, ssrTrimmed, tvSymbol]);
+
+  // Hydrate full 1-year series on demand when an SSR-trimmed 6m snapshot switches to 1y
+  useEffect(() => {
+    if (!snapshotTrimmed || range !== '1y') return;
+    let cancelled = false;
+    void fetchClientStockChart(tvSymbol, { refresh: false }).then((full) => {
+      if (cancelled || !full) return;
+      setSnapshot(full);
+      setSnapshotTrimmed(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [range, snapshotTrimmed, tvSymbol]);
 
   useEffect(() => {
     const el = chartWrapRef.current;

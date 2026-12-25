@@ -359,10 +359,10 @@ export function validateEditorialDraft(rawDraft: unknown): DraftValidationResult
     }
   }
 
-  // Gate 5: Contextual internal link hub matching
+  // Gate 5: Contextual internal link hub matching (evaluate written copy keywords independent of static slug presets)
   const matchedHubs = selectContextualHubsForBriefing(
     {
-      slug: data.slug,
+      slug: '',
       title: data.title,
       summary: data.summary,
       bodyMarkdown: data.bodyMarkdown,

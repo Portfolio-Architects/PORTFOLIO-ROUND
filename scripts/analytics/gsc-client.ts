@@ -47,6 +47,11 @@ export interface GscDimensionRow extends GscMetricTotals {
   key: string;
 }
 
+export interface GscQueryPageRow extends GscMetricTotals {
+  query: string;
+  page: string;
+}
+
 export interface RoundGscSummary {
   siteUrl: string;
   days: number;
@@ -56,6 +61,8 @@ export interface RoundGscSummary {
   daily: GscDimensionRow[];
   topQueries: GscDimensionRow[];
   topPages: GscDimensionRow[];
+  queryPages?: GscQueryPageRow[];
+  devices?: GscDimensionRow[];
 }
 
 export interface GscRequestAuthOptions {
@@ -262,6 +269,27 @@ export async function querySearchAnalytics(
   return parsed as GscQueryResponse;
 }
 
+function normalizeQueryPageRow(row: GscAnalyticsRow): GscQueryPageRow | null {
+  const safeRow = row && typeof row === 'object' ? row : {};
+  const query =
+    Array.isArray(safeRow.keys) && typeof safeRow.keys[0] === 'string' ? safeRow.keys[0].trim() : '';
+  const page =
+    Array.isArray(safeRow.keys) && typeof safeRow.keys[1] === 'string' ? safeRow.keys[1].trim() : '';
+  if (!query || !page) return null;
+  const clicks = Math.max(0, Math.round(safeFinite(safeRow.clicks)));
+  const impressions = Math.max(0, Math.round(safeFinite(safeRow.impressions)));
+  const ctr = Number(Math.max(0, safeFinite(safeRow.ctr)).toFixed(4));
+  const position = Number(Math.max(0, safeFinite(safeRow.position)).toFixed(2));
+  return {
+    query,
+    page,
+    clicks: clicks === 0 ? 0 : clicks,
+    impressions: impressions === 0 ? 0 : impressions,
+    ctr: ctr === 0 ? 0 : ctr,
+    position: position === 0 ? 0 : position,
+  };
+}
+
 export async function collectRoundGscSummary(options: {
   accessToken: string;
   siteUrl: string;
@@ -285,7 +313,7 @@ export async function collectRoundGscSummary(options: {
     fetchImpl: options.fetchImpl ?? fetch,
   };
 
-  const [totalsRes, dailyRes, queriesRes, pagesRes] = await Promise.all([
+  const [totalsRes, dailyRes, queriesRes, pagesRes, queryPagesRes, devicesRes] = await Promise.all([
     querySearchAnalytics(
       options.accessToken,
       trimmedSite,
@@ -310,6 +338,18 @@ export async function collectRoundGscSummary(options: {
       { startDate, endDate, dimensions: ['page'], rowLimit: 250, type: 'web' },
       reqOpts,
     ),
+    querySearchAnalytics(
+      options.accessToken,
+      trimmedSite,
+      { startDate, endDate, dimensions: ['query', 'page'], rowLimit: 250, type: 'web' },
+      reqOpts,
+    ),
+    querySearchAnalytics(
+      options.accessToken,
+      trimmedSite,
+      { startDate, endDate, dimensions: ['device'], rowLimit: 10, type: 'web' },
+      reqOpts,
+    ),
   ]);
 
   const totalRow = safeGscRows(totalsRes)[0];
@@ -320,6 +360,22 @@ export async function collectRoundGscSummary(options: {
     position: Number(Math.max(0, safeFinite(totalRow?.position)).toFixed(2)),
   };
 
+  const queryPages = safeGscRows(queryPagesRes)
+    .map(normalizeQueryPageRow)
+    .filter((row): row is GscQueryPageRow => row !== null)
+    .sort(
+      (a, b) =>
+        b.impressions - a.impressions ||
+        a.position - b.position ||
+        a.query.localeCompare(b.query) ||
+        a.page.localeCompare(b.page),
+    );
+
+  const devices = safeGscRows(devicesRes)
+    .map(normalizeRow)
+    .filter((row) => row.key.trim().length > 0)
+    .sort((a, b) => b.impressions - a.impressions || a.key.localeCompare(b.key));
+
   return {
     siteUrl: trimmedSite,
     days,
@@ -329,5 +385,7 @@ export async function collectRoundGscSummary(options: {
     daily: safeGscRows(dailyRes).map(normalizeRow),
     topQueries: safeGscRows(queriesRes).map(normalizeRow),
     topPages: safeGscRows(pagesRes).map(normalizeRow),
+    queryPages,
+    devices,
   };
 }

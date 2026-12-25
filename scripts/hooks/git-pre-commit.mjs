@@ -6,6 +6,12 @@ import {
   scanContentViolations,
 } from './guard-rules.mjs';
 import { runWritingKitSyncCheck } from './check-writing-kit-sync.mjs';
+import {
+  detectWorkEnvironment,
+  MIGRATION_DIR_REL,
+  readMigrationFilesInRepo,
+  validateMigrationFileList,
+} from './parallel-work-guard.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -100,6 +106,29 @@ function main() {
     }
     for (const warn of syncResult.warnings) {
       process.stderr.write(`[pre-commit 경고] ${warn}\n`);
+    }
+  }
+
+  const touchesMigrations = stagedFiles.some(
+    (f) => f.startsWith(`${MIGRATION_DIR_REL}/`) && f.endsWith('.sql'),
+  );
+  if (touchesMigrations) {
+    const migResult = validateMigrationFileList(readMigrationFilesInRepo(REPO_ROOT));
+    for (const issue of migResult.issues) {
+      failures.push(`[d1-migration-order] ${issue}`);
+    }
+  }
+
+  if (detectWorkEnvironment() === 'remote' && process.env.ROUND_ALLOW_REMOTE_MAIN_COMMIT !== '1') {
+    try {
+      const branch = runGit(['rev-parse', '--abbrev-ref', 'HEAD']).trim();
+      if (branch === 'main') {
+        process.stderr.write(
+          '[pre-commit 경고] Remote 환경에서 main 브랜치에 커밋 중입니다. 푸시 전 "npm run branch:start -- feat <주제> --from-head" 또는 "git switch -c feat/<주제>"로 브랜치를 분리하세요.\n',
+        );
+      }
+    } catch {
+      // ignore detached HEAD lookup failures
     }
   }
 

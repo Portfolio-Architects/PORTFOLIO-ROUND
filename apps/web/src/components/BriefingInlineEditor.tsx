@@ -11,17 +11,17 @@ import type { EditLogEntry } from './BriefingEditorAuxSections.tsx';
 import type { BriefingEditorModalProps } from './BriefingEditorModal.tsx';
 import type { InlineCommentEditorProps } from './InlineCommentEditor.js';
 
+const IS_PROD_SSR = Boolean(import.meta.env.SSR && import.meta.env.PROD);
+
 const LazyInlineCommentEditor = lazy(
   (): Promise<{ default: ComponentType<InlineCommentEditorProps> }> =>
-    import.meta.env.SSR && import.meta.env.PROD
+    IS_PROD_SSR
       ? Promise.resolve({ default: () => null })
       : import('./InlineCommentEditor.js').then((mod) => ({ default: mod.InlineCommentEditor })),
 );
 const LazyBriefingEditorModal = lazy(
   (): Promise<{ default: ComponentType<BriefingEditorModalProps> }> =>
-    import.meta.env.SSR && import.meta.env.PROD
-      ? Promise.resolve({ default: () => null })
-      : import('./BriefingEditorModal.tsx'),
+    IS_PROD_SSR ? Promise.resolve({ default: () => null }) : import('./BriefingEditorModal.tsx'),
 );
 
 export interface EditableBriefingData {
@@ -50,6 +50,13 @@ export interface EditableBriefingData {
 }
 
 const QUICK_EDIT_STORAGE_KEY = 'round:quick-edit-enabled';
+const safeStorage = (fn: () => void) => {
+  try {
+    fn();
+  } catch {
+    // ignore storage access restrictions
+  }
+};
 
 export function cleanFollowupLogs(logs: readonly FollowupLogItem[]): FollowupLogItem[] {
   return logs
@@ -119,19 +126,8 @@ function renderEditorToolbar(opts: {
         onClick={opts.onOpenModal}
         className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-content)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--surface-accent-soft)] hover:text-[var(--accent-ink)]"
       >
-        <svg
-          className="h-3.5 w-3.5 shrink-0"
-          viewBox="0 0 20 20"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          aria-hidden="true"
-        >
-          <path
-            d="M13.5 3.5l3 3L7 16H4v-3l9.5-9.5z"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
+        <svg className="h-3.5 w-3.5 shrink-0" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+          <path d="M13.5 3.5l3 3L7 16H4v-3l9.5-9.5z" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
         <span>글 수정</span>
       </button>
@@ -151,11 +147,7 @@ function renderEditorToolbar(opts: {
   );
 }
 
-function BriefingInlineEditorSsr({
-  status,
-  briefing,
-  initialAuthenticated,
-}: BriefingInlineEditorProps) {
+function BriefingInlineEditorSsr({ status, briefing, initialAuthenticated }: BriefingInlineEditorProps) {
   if (!initialAuthenticated) return null;
   return renderEditorToolbar({
     quickEditEnabled: true,
@@ -184,26 +176,22 @@ function BriefingInlineEditorClient({
   const [briefingFetchNonce, setBriefingFetchNonce] = useState(0);
   const [publishing, setPublishing] = useState(false);
 
-  // Mount browser-only lazy editor portals strictly after hydration so SSR (which stubs
-  // them to () => null for Worker bundle slimness) never triggers React #418 on ?edit=1.
   useEffect(() => {
     setHydrated(true);
+    safeStorage(() => {
+      if (window.localStorage.getItem(QUICK_EDIT_STORAGE_KEY) === '0') setQuickEditEnabled(false);
+    });
   }, []);
 
-  // Load full editable briefing payload from authenticated API only after unlock
-  // so anonymous public HTML never duplicates raw bodyMarkdown in serialized island props.
   useEffect(() => {
     if (!authenticated || savedBriefing) return;
     const controller = new AbortController();
     setBriefingLoading(true);
     setBriefingLoadError('');
-    fetch(
-      `/api/editor/briefing?slug=${encodeURIComponent(slug)}&includeBriefing=1`,
-      {
-        headers: { Accept: 'application/json' },
-        signal: controller.signal,
-      },
-    )
+    fetch(`/api/editor/briefing?slug=${encodeURIComponent(slug)}&includeBriefing=1`, {
+      headers: { Accept: 'application/json' },
+      signal: controller.signal,
+    })
       .then(async (res) => {
         const payload = (await res.json().catch(() => ({}))) as {
           briefing?: EditableBriefingData;
@@ -220,9 +208,7 @@ function BriefingInlineEditorClient({
           return;
         }
         setSavedBriefing(payload.briefing);
-        if (Array.isArray(payload.logs)) {
-          setFetchedEditLogs(payload.logs);
-        }
+        if (Array.isArray(payload.logs)) setFetchedEditLogs(payload.logs);
       })
       .catch(() => {
         if (!controller.signal.aborted) {
@@ -230,49 +216,59 @@ function BriefingInlineEditorClient({
         }
       })
       .finally(() => {
-        if (!controller.signal.aborted) {
-          setBriefingLoading(false);
-        }
+        if (!controller.signal.aborted) setBriefingLoading(false);
       });
     return () => controller.abort();
   }, [authenticated, briefingFetchNonce, savedBriefing, slug]);
 
-  // Automatically mark owner devices to skip GA4 once authenticated in production
   useEffect(() => {
     if (!authenticated || localDevBypass) return;
-    try {
-      window.localStorage.setItem(GA4_IGNORE_STORAGE_KEY, '1');
-    } catch {
-      // ignore storage restrictions
-    }
+    safeStorage(() => window.localStorage.setItem(GA4_IGNORE_STORAGE_KEY, '1'));
   }, [authenticated, localDevBypass]);
 
-  // Restore saved quick-edit toggle preference on client mount
   useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(QUICK_EDIT_STORAGE_KEY);
-      if (saved === '0') setQuickEditEnabled(false);
-    } catch {
-      // ignore storage access errors
-    }
+    let tapCount = 0;
+    let lastTapAt = 0;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'e') {
+        e.preventDefault();
+        setOpen((prev) => !prev);
+      }
+    };
+    const onDocumentClick = (e: MouseEvent) => {
+      if (!(e.target as Element | null)?.closest('[data-editor-unlock-trigger]')) {
+        tapCount = 0;
+        return;
+      }
+      const now = Date.now();
+      tapCount = now - lastTapAt > 1500 ? 1 : tapCount + 1;
+      lastTapAt = now;
+      if (tapCount >= 5) {
+        tapCount = 0;
+        lastTapAt = 0;
+        setOpen(true);
+      }
+    };
+    const onOpenEvent = () => setOpen(true);
+    window.addEventListener('keydown', onKeyDown);
+    document.addEventListener('click', onDocumentClick);
+    window.addEventListener('round:open-editor', onOpenEvent);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('click', onDocumentClick);
+      window.removeEventListener('round:open-editor', onOpenEvent);
+    };
   }, []);
 
   const toggleQuickEdit = () => {
     setQuickEditEnabled((prev) => {
       const next = !prev;
-      try {
-        window.localStorage.setItem(QUICK_EDIT_STORAGE_KEY, next ? '1' : '0');
-      } catch {
-        // ignore
-      }
+      safeStorage(() => window.localStorage.setItem(QUICK_EDIT_STORAGE_KEY, next ? '1' : '0'));
       return next;
     });
   };
 
-  const handleInlineBriefingSaved = useCallback((next: EditableBriefingData) => {
-    setSavedBriefing(next);
-  }, []);
-
+  const handleInlineBriefingSaved = useCallback((next: EditableBriefingData) => setSavedBriefing(next), []);
   const handleAuthenticatedChange = useCallback((nextAuth: boolean, nextLocalBypass?: boolean) => {
     setAuthenticated(nextAuth);
     if (!nextAuth) {
@@ -280,58 +276,7 @@ function BriefingInlineEditorClient({
       setFetchedEditLogs(null);
       setBriefingLoadError('');
     }
-    if (nextLocalBypass !== undefined) {
-      setLocalDevBypass(nextLocalBypass);
-    }
-  }, []);
-
-  // Global keyboard shortcut: Ctrl/Cmd+Shift+E toggles editor modal
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'e') {
-        e.preventDefault();
-        setOpen((prev) => !prev);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
-
-  // Mobile/PWA secret 5-tap unlock trigger on [data-editor-unlock-trigger] (published date / footer copyright)
-  useEffect(() => {
-    const REQUIRED_TAPS = 5;
-    const TAP_WINDOW_MS = 1500;
-    let tapCount = 0;
-    let lastTapAt = 0;
-
-    const onDocumentClick = (e: MouseEvent) => {
-      const target = e.target as Element | null;
-      if (!target?.closest('[data-editor-unlock-trigger]')) {
-        tapCount = 0;
-        return;
-      }
-      const now = Date.now();
-      if (now - lastTapAt > TAP_WINDOW_MS) {
-        tapCount = 1;
-      } else {
-        tapCount += 1;
-      }
-      lastTapAt = now;
-      if (tapCount >= REQUIRED_TAPS) {
-        tapCount = 0;
-        lastTapAt = 0;
-        setOpen(true);
-      }
-    };
-
-    const onOpenEvent = () => setOpen(true);
-
-    document.addEventListener('click', onDocumentClick);
-    window.addEventListener('round:open-editor', onOpenEvent);
-    return () => {
-      document.removeEventListener('click', onDocumentClick);
-      window.removeEventListener('round:open-editor', onOpenEvent);
-    };
+    if (nextLocalBypass !== undefined) setLocalDevBypass(nextLocalBypass);
   }, []);
 
   const handlePublishDraft = async () => {
@@ -412,7 +357,6 @@ function BriefingInlineEditorClient({
   );
 }
 
-export const BriefingInlineEditor: ComponentType<BriefingInlineEditorProps> =
-  import.meta.env.SSR && import.meta.env.PROD
-    ? BriefingInlineEditorSsr
-    : BriefingInlineEditorClient;
+export const BriefingInlineEditor: ComponentType<BriefingInlineEditorProps> = IS_PROD_SSR
+  ? BriefingInlineEditorSsr
+  : BriefingInlineEditorClient;

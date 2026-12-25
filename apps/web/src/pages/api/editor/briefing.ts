@@ -20,6 +20,7 @@ import {
   isRequestEditorAuthenticated,
   isSameOriginMutation,
 } from '../../../lib/editor-auth.js';
+import { buildNaverEntryKit } from '../../../lib/editorial/naver-entry-kit.js';
 import { renderSafeMarkdown } from '../../../lib/markdown.js';
 import { fetchBriefingBySlug, fetchLinkableCompanies } from '../../../lib/queries/details.js';
 
@@ -78,6 +79,25 @@ const EditorPreviewSchema = z.object({
     .trim()
     .max(160)
     .refine((v) => !NO_CONTROL_CHAR_RE.test(v), '유효한 slug가 필요합니다.')
+    .optional(),
+});
+
+const EditorNaverKitSchema = z.object({
+  action: z.literal('naver_kit'),
+  slug: z.string().trim().max(160).default(''),
+  title: z.string().max(240).default(''),
+  summary: z.string().max(1200).optional(),
+  bodyMarkdown: z.string().max(120_000).optional(),
+  sourceName: z.string().max(200).optional(),
+  surfaceNews: z.string().max(2000).optional(),
+  hiddenMechanism: z.string().max(2000).optional(),
+  secondOrderImpact: z.string().max(2000).optional(),
+  baseScenario: z.string().max(2000).optional(),
+  counterScenario: z.string().max(2000).optional(),
+  checkpoints: z.array(CheckpointItemSchema).max(10).optional(),
+  siteOrigin: z.string().max(200).optional(),
+  linkTarget: z
+    .enum(['article', 'us-stock-tax', 'tax-saving-accounts', 'dividend-tax'])
     .optional(),
 });
 
@@ -211,6 +231,23 @@ export const POST: APIRoute = async ({ request, url, locals }) => {
   }
 
   try {
+    if (
+      jsonRead.data &&
+      typeof jsonRead.data === 'object' &&
+      !Array.isArray(jsonRead.data) &&
+      (jsonRead.data as { action?: unknown }).action === 'naver_kit'
+    ) {
+      const kitParsed = EditorNaverKitSchema.safeParse(jsonRead.data);
+      if (!kitParsed.success) {
+        return new Response(JSON.stringify({ error: '네이버 요약 입력값이 올바르지 않습니다.' }), {
+          status: 400,
+          headers,
+        });
+      }
+      const kit = buildNaverEntryKit(kitParsed.data);
+      return new Response(JSON.stringify({ kit }), { status: 200, headers });
+    }
+
     const parsed = EditorPreviewSchema.safeParse(jsonRead.data);
     if (!parsed.success) {
       return new Response(JSON.stringify({ error: '미리보기 입력값이 올바르지 않습니다.' }), {

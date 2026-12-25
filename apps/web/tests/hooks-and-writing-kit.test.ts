@@ -319,6 +319,15 @@ describe('workspace hooks, skills, and incident log contracts', () => {
     expect(fs.existsSync(AGENT_GUARD_SCRIPT)).toBe(true);
   });
 
+  it('has valid .agents/environment.json for Remote Agents bootstrap', () => {
+    const envPath = path.join(REPO_ROOT, '.agents', 'environment.json');
+    expect(fs.existsSync(envPath)).toBe(true);
+    const parsed = JSON.parse(fs.readFileSync(envPath, 'utf-8')) as Record<string, unknown>;
+    expect(typeof parsed.install).toBe('string');
+    expect(String(parsed.install)).toContain('npm ci');
+    expect(String(parsed.install)).toContain('hooks:install');
+  });
+
   it('has all expected workspace domain skills with valid YAML frontmatter', () => {
     const expectedSkills = [
       'deploy-round-pages',
@@ -337,6 +346,17 @@ describe('workspace hooks, skills, and incident log contracts', () => {
   it('has docs/incidents SSOT files (README, TEMPLATE, LOG)', () => {
     for (const name of ['README.md', 'TEMPLATE.md', 'LOG.md']) {
       expect(fs.existsSync(path.join(REPO_ROOT, 'docs', 'incidents', name))).toBe(true);
+    }
+  });
+
+  it('tracks .githooks/pre-commit and .githooks/pre-push as executable hooks on POSIX systems', () => {
+    for (const hookName of ['pre-commit', 'pre-push']) {
+      const hookPath = path.join(REPO_ROOT, '.githooks', hookName);
+      expect(fs.existsSync(hookPath), `${hookName} exists`).toBe(true);
+      if (process.platform !== 'win32') {
+        const mode = fs.statSync(hookPath).mode;
+        expect(mode & 0o111, `${hookName} must have +x executable bit`).not.toBe(0);
+      }
     }
   });
 });

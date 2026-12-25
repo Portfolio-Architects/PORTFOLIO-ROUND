@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { getInteractiveHubCard, INTERACTIVE_HUB_CARDS } from '../src/lib/seo/internal-links.js';
 import { parseDividendTaxQuery } from '../src/lib/tools/dividend-tax.js';
 import {
+  getCuratedBriefingHubOrder,
   listMappedBriefingHubPresetSlugs,
   parseTaxSavingAccountsPresetQuery,
   parseUsStockTaxPresetQuery,
@@ -91,7 +92,7 @@ describe('tool-deeplink-presets', () => {
   describe('resolveBriefingHubDeepLink', () => {
     it('round-trips every mapped briefing deep-link cleanly through its target calculator parser', () => {
       const mappedSlugs = listMappedBriefingHubPresetSlugs();
-      expect(mappedSlugs.length).toBeGreaterThanOrEqual(14);
+      expect(mappedSlugs.length).toBeGreaterThanOrEqual(15);
 
       let mappedCount = 0;
       for (const slug of mappedSlugs) {
@@ -102,8 +103,13 @@ describe('tool-deeplink-presets', () => {
             continue;
           }
           mappedCount += 1;
-          expect(resolved.href.startsWith(`${hub.href}?`)).toBe(true);
           expect(resolved.presetSummary).not.toMatch(/[—:·'**]/);
+
+          if (hub.id === 'investor-life') {
+            expect(resolved.href).toBe('/investor-life');
+            continue;
+          }
+          expect(resolved.href.startsWith(`${hub.href}?`)).toBe(true);
 
           const url = new URL(`https://roundfolio.net${resolved.href}`);
           if (hub.id === 'us-stock-tax') {
@@ -115,7 +121,25 @@ describe('tool-deeplink-presets', () => {
           }
         }
       }
-      expect(mappedCount).toBeGreaterThanOrEqual(18);
+      expect(mappedCount).toBeGreaterThanOrEqual(20);
+    });
+
+    it('prioritizes investor-life first for all 4 C-axis briefings with clean canonical href', () => {
+      const cAxisSlugs = [
+        'korea-household-net-worth-2026-mean-vs-median',
+        'korea-retirement-living-cost-354m-pension-gap-2026',
+        'national-pension-2026-reform-early-vs-deferred-breakeven',
+        'trinity-4-percent-rule-sequence-risk-cash-bucket',
+      ];
+      const lifeHub = getInteractiveHubCard('investor-life');
+      for (const slug of cAxisSlugs) {
+        const order = getCuratedBriefingHubOrder(slug);
+        expect(order[0], slug).toBe('investor-life');
+        expect(order.length).toBe(2);
+        const resolved = resolveBriefingHubDeepLink(slug, lifeHub);
+        expect(resolved.href).toBe('/investor-life');
+        expect(resolved.presetSummary).toBeTruthy();
+      }
     });
 
     it('preserves canonical hub href untouched for unmapped briefings', () => {

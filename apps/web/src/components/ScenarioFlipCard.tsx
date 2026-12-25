@@ -4,6 +4,7 @@ import { fetchClientStockChart } from '../lib/stock-chart-client-cache.js';
 import {
   alignPostPublishSeries,
   formatReturnPct,
+  type AlignedScenarioChart,
   type ScenarioPricePoint,
   type ScenarioSeriesInput,
 } from '../lib/scenario-comparison.js';
@@ -22,6 +23,7 @@ interface ScenarioFlipCardProps {
   confidencePct?: number | null;
   comparisonStocks?: ScenarioStockInput[];
   publishedDate?: string | null;
+  initialAligned?: AlignedScenarioChart | null;
 }
 
 const ROLE_SHORT_LABEL: Record<ImpactDirection, string> = {
@@ -68,6 +70,7 @@ export function ScenarioFlipCard({
   confidencePct = null,
   comparisonStocks = [],
   publishedDate = null,
+  initialAligned = null,
 }: ScenarioFlipCardProps) {
   const [liveBaseScenario, setLiveBaseScenario] = useState(baseScenario);
   const [liveCounterScenario, setLiveCounterScenario] = useState(counterScenario);
@@ -108,6 +111,13 @@ export function ScenarioFlipCard({
   const hasBase = liveBaseScenario.trim().length > 0;
   const hasCounter = liveCounterScenario.trim().length > 0;
   const hasBias = liveBiasNote.trim().length > 0;
+  const hasInitialAligned = Boolean(
+    initialAligned &&
+      Array.isArray(initialAligned.dates) &&
+      initialAligned.dates.length > 0 &&
+      Array.isArray(initialAligned.series) &&
+      initialAligned.series.length >= 2,
+  );
 
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const [pointsBySymbol, setPointsBySymbol] = useState<Record<string, ScenarioPricePoint[]>>(() => {
@@ -120,20 +130,22 @@ export function ScenarioFlipCard({
     return init;
   });
   const [loadingSymbols, setLoadingSymbols] = useState<boolean>(() =>
-    comparisonStocks.length >= 2
+    !hasInitialAligned && comparisonStocks.length >= 2
       ? comparisonStocks.some((s) => !s.initialPoints || s.initialPoints.length < 2)
       : false,
   );
   const plotRef = useRef<HTMLDivElement | null>(null);
 
   // Hydrate any uncached symbols via existing /api/stock-chart endpoint (D1-cached + allowlisted)
-  const missingSymbolsKey = comparisonStocks
-    .filter((s) => !pointsBySymbol[s.tvSymbol] || pointsBySymbol[s.tvSymbol]!.length < 2)
-    .map((s) => s.tvSymbol)
-    .join(',');
+  const missingSymbolsKey = hasInitialAligned
+    ? ''
+    : comparisonStocks
+        .filter((s) => !pointsBySymbol[s.tvSymbol] || pointsBySymbol[s.tvSymbol]!.length < 2)
+        .map((s) => s.tvSymbol)
+        .join(',');
 
   useEffect(() => {
-    if (comparisonStocks.length < 2 || !missingSymbolsKey) {
+    if (hasInitialAligned || comparisonStocks.length < 2 || !missingSymbolsKey) {
       setLoadingSymbols(false);
       return;
     }
@@ -175,9 +187,10 @@ export function ScenarioFlipCard({
     return () => {
       cancelled = true;
     };
-  }, [comparisonStocks.length, missingSymbolsKey]);
+  }, [comparisonStocks.length, hasInitialAligned, missingSymbolsKey]);
 
   const aligned = useMemo(() => {
+    if (hasInitialAligned && initialAligned) return initialAligned;
     if (comparisonStocks.length < 2) return null;
     const inputs: ScenarioSeriesInput[] = comparisonStocks
       .map((s) => ({
@@ -188,7 +201,7 @@ export function ScenarioFlipCard({
       }))
       .filter((s) => s.points.length >= 2);
     return alignPostPublishSeries(inputs, publishedDate);
-  }, [comparisonStocks, pointsBySymbol, publishedDate]);
+  }, [comparisonStocks, hasInitialAligned, initialAligned, pointsBySymbol, publishedDate]);
 
   // Deduplicated X-axis ticks (show every date up to 5 points; otherwise 4 evenly spaced dates)
   const xTickIndices = useMemo(() => {
