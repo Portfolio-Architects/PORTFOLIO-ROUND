@@ -603,8 +603,8 @@ export function calculateDividendTax(rawInput?: Partial<DividendTaxInput> | null
 function parseManParam(raw: string | null): number | undefined {
   if (raw === null) return undefined;
   const trimmed = raw.trim();
-  if (!trimmed || !/^\d{1,7}$/.test(trimmed)) return undefined;
-  const num = Number(trimmed);
+  if (!trimmed || !/^(?:\d{1,7}|\d{1,3}(?:,\d{3})+)$/.test(trimmed)) return undefined;
+  const num = Number(trimmed.replace(/,/g, ''));
   if (!Number.isFinite(num) || num < 0) return undefined;
   return Math.min(MAX_INCOME_INPUT_KRW, Math.round(num * 10_000));
 }

@@ -3,6 +3,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import AdSlot from '../../components/AdSlot.astro';
 import { ProductiveIsaCalculator } from '../../components/tools/ProductiveIsaCalculator.tsx';
 import ToolCompletionStrip from '../../components/tools/ToolCompletionStrip.astro';
+import Q1ProgressiveScript from '../../components/tools/Q1ProgressiveScript.astro';
 import { PRODUCTIVE_ISA_GUIDE } from '../../data/tools/productive-isa-guide.js';
 import {
   getDbFromLocals,
@@ -65,10 +66,9 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
   jsonLd={jsonLd}
 >
   <div data-tool-page-id="productive-isa" class="mx-auto w-full max-w-[1080px] space-y-10">
-    <!-- Tier 1: Interactive Calculator -->
+    <!-- Tier 1: Interactive Calculator (SSR + progressive enhancement) -->
     <section aria-label="2027 생산적금융 ISA 비교기">
       <ProductiveIsaCalculator
-        client:load
         initialInput={initialQueryInput}
         shareUrl={canonicalUrl}
         hasSharedParams={hasSharedParams}
@@ -202,4 +202,5 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
       </section>
     )}
   </div>
+  <Q1ProgressiveScript />
 </BaseLayout>

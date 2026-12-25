@@ -21,8 +21,8 @@ export function parseBoundedInt(
 ): number | undefined {
   if (raw === null) return undefined;
   const trimmed = raw.trim();
-  if (!trimmed || !/^\d{1,7}$/.test(trimmed)) return undefined;
-  const parsed = Number(trimmed);
+  if (!trimmed || !/^(?:\d{1,7}|\d{1,3}(?:,\d{3})+)$/.test(trimmed)) return undefined;
+  const parsed = Number(trimmed.replace(/,/g, ''));
   if (!Number.isFinite(parsed)) return undefined;
   return Math.min(max, Math.max(min, Math.round(parsed)));
 }

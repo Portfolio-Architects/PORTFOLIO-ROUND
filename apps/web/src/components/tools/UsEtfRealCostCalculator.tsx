@@ -14,13 +14,11 @@ import {
   type UsEtfProviderId,
   type UsEtfRealCostInput,
 } from '../../lib/tools/us-etf-real-cost.js';
+import { ToolManField, ToolRangeField, ToolSegButtons } from './Q1ToolFields.js';
 import { ToolQuickShareBar } from './ToolQuickShareBar.js';
 import {
   resolveShareOrigin,
-  ToolManField,
   ToolPresetNotice,
-  ToolRangeField,
-  ToolSegButtons,
   useToolOutboundClickTracking,
   useToolShareLifecycle,
 } from './ToolSharedUi.js';
@@ -87,35 +85,62 @@ export function UsEtfRealCostCalculator({
   };
 
   return (
-    <div data-testid="us-etf-real-cost-calculator" className="space-y-5">
-      {noticeOpen && (
-        <ToolPresetNotice
-          onReset={handleReset}
-          label={hasSharedParams ? '공유된 조건이 자동 입력됐습니다.' : '선택한 조건이 자동 입력됐습니다.'}
-        />
-      )}
+    <div
+      data-testid="us-etf-real-cost-calculator"
+      data-q1-tool-root="us-etf-real-cost"
+      data-q1-surface="us_etf_real_cost"
+      data-q1-has-shared={hasSharedParams ? '1' : '0'}
+      className="space-y-5"
+    >
+      <div data-q1-sync="preset-notice">
+        {noticeOpen && (
+          <ToolPresetNotice
+            onReset={handleReset}
+            resetHref="/tools/us-etf-real-cost"
+            label={hasSharedParams ? '공유된 조건이 자동 입력됐습니다.' : '선택한 조건이 자동 입력됐습니다.'}
+          />
+        )}
+      </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.12fr)_minmax(0,0.88fr)] lg:items-start lg:gap-8">
         <form
+          method="GET"
+          action="/tools/us-etf-real-cost"
+          data-q1-form="1"
           onSubmit={(e) => e.preventDefault()}
           aria-label="국내상장 미국 ETF 실부담비용 입력 조건"
           className="round-anchor-card min-w-0 space-y-5 p-4.5 sm:space-y-6 sm:p-6"
         >
+          <input type="hidden" name="index" value={indexId} />
+          <input type="hidden" name="provider" value={providerId} />
+          <input type="hidden" name="bracket" value={salaryBracket} />
+
           <fieldset className="space-y-2.5">
             <legend className="text-xs font-bold text-[var(--ink-primary)]">
               비교할 미국 대표 지수
             </legend>
-            <ToolSegButtons
-              options={INDEX_OPTIONS}
-              value={indexId}
-              testIdPrefix="etf-index-"
-              onSelect={(next) => {
-                recordFirstInteract('mode_switch');
-                trackToolOptionSelect({ toolId: 'us-etf-real-cost', optionGroup: 'etf_index', optionValue: next });
-                setIndexId(next);
-                setProviderId(US_ETF_INDEX_SPECS[next].defaultProvider);
-              }}
-            />
+            <div data-q1-sync="etf-index-seg">
+              <ToolSegButtons
+                options={INDEX_OPTIONS}
+                value={indexId}
+                testIdPrefix="etf-index-"
+                optionAttrs={(opt) => ({
+                  'data-q1-set': JSON.stringify({
+                    index: opt.value,
+                    provider: US_ETF_INDEX_SPECS[opt.value].defaultProvider,
+                  }),
+                  'data-q1-trigger': 'mode_switch',
+                  'data-q1-track-group': 'etf_index',
+                  'data-q1-track-value': opt.value,
+                })}
+                onSelect={(next) => {
+                  recordFirstInteract('mode_switch');
+                  trackToolOptionSelect({ toolId: 'us-etf-real-cost', optionGroup: 'etf_index', optionValue: next });
+                  setIndexId(next);
+                  setProviderId(US_ETF_INDEX_SPECS[next].defaultProvider);
+                }}
+              />
+            </div>
           </fieldset>
 
           <fieldset className="space-y-2">
@@ -123,19 +148,25 @@ export function UsEtfRealCostCalculator({
               <legend className="text-xs font-bold text-[var(--ink-primary)]">
                 총급여 구간 (계좌별 세후 비교용)
               </legend>
-              <span className="text-[11px] font-semibold text-[var(--accent-ink)]">
+              <span data-q1-sync="etf-bracket-label" className="text-[11px] font-semibold text-[var(--accent-ink)]">
                 {SALARY_BRACKET_RULES[salaryBracket].isaTypeLabel}
               </span>
             </div>
-            <ToolSegButtons
-              options={SALARY_OPTIONS}
-              value={salaryBracket}
-              testIdPrefix="etf-bracket-"
-              onSelect={(next) => {
-                recordFirstInteract('salary_bracket');
-                setSalaryBracket(next);
-              }}
-            />
+            <div data-q1-sync="etf-bracket-seg">
+              <ToolSegButtons
+                options={SALARY_OPTIONS}
+                value={salaryBracket}
+                testIdPrefix="etf-bracket-"
+                optionAttrs={(opt) => ({
+                  'data-q1-set': JSON.stringify({ bracket: opt.value }),
+                  'data-q1-trigger': 'salary_bracket',
+                })}
+                onSelect={(next) => {
+                  recordFirstInteract('salary_bracket');
+                  setSalaryBracket(next);
+                }}
+              />
+            </div>
           </fieldset>
 
           <fieldset className="grid grid-cols-1 gap-4 border-t border-[var(--border-hairline)] pt-5 sm:grid-cols-2">
@@ -143,6 +174,8 @@ export function UsEtfRealCostCalculator({
             <div className="space-y-2">
               <ToolRangeField
                 id="etf-monthly-slider"
+                mirrorField="monthly"
+                labelTemplate="월 {val}만 원"
                 label="월 투자 금액"
                 valueLabel={`월 ${monthlyMan.toLocaleString('ko-KR')}만 원`}
                 min={10}
@@ -157,6 +190,7 @@ export function UsEtfRealCostCalculator({
               />
               <ToolManField
                 id="etf-monthly-input"
+                name="monthly"
                 testId="etf-monthly-input"
                 label="월 적립액 직접 입력"
                 value={monthlyMan}
@@ -173,6 +207,9 @@ export function UsEtfRealCostCalculator({
             <div className="space-y-1.5">
               <ToolRangeField
                 id="etf-years-slider"
+                name="years"
+                labelTemplate="{val}년"
+                valueLabelSyncKey="etf-years-label"
                 testId="etf-years-slider"
                 label="투자 기간"
                 valueLabel={`${horizonYears}년 (원금 ${formatKrwKorean(result.totalPrincipalKrw)})`}
@@ -185,7 +222,7 @@ export function UsEtfRealCostCalculator({
                   setHorizonYears(v);
                 }}
               />
-              <p className="text-[11px] text-[var(--ink-muted)]">
+              <p data-q1-sync="etf-return-note" className="text-[11px] text-[var(--ink-muted)]">
                 가정 수익률 주가 {result.indexSpec.annualPriceReturnPct}% · 배당 {result.indexSpec.annualDividendYieldPct}%
               </p>
             </div>
@@ -200,6 +237,7 @@ export function UsEtfRealCostCalculator({
             </div>
 
             <div
+              data-q1-sync="etf-provider-table"
               tabIndex={0}
               role="region"
               aria-label="운용사별 ETF 실부담비용률 비교표"
@@ -225,6 +263,8 @@ export function UsEtfRealCostCalculator({
                           <button
                             type="button"
                             data-testid={`etf-provider-${row.providerId}`}
+                            data-q1-set={JSON.stringify({ provider: row.providerId })}
+                            data-q1-trigger="strategy_select"
                             aria-pressed={isSelected}
                             onClick={() => {
                               recordFirstInteract('strategy_select');
@@ -257,10 +297,22 @@ export function UsEtfRealCostCalculator({
               </table>
             </div>
           </div>
+
+          <noscript>
+            <div className="pt-1">
+              <button
+                type="submit"
+                className="w-full cursor-pointer rounded-[4px] bg-[var(--ink-primary)] px-4 py-2 text-xs font-semibold text-[var(--surface-content)]"
+              >
+                조건 적용
+              </button>
+            </div>
+          </noscript>
         </form>
 
         <aside
           data-testid="us-etf-real-cost-result"
+          data-q1-sync="result-aside"
           aria-live="polite"
           className="round-anchor-card min-w-0 space-y-5 p-4.5 sm:space-y-6 sm:p-6"
         >

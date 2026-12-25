@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import type { FC, ReactElement } from 'react';
 import { describe, expect, it } from 'vitest';
 import {
   buildTaxSavingAccountsShareUrl,
@@ -247,5 +248,63 @@ describe('Condition-preserving URL serialization, restoration & 1-click share pa
     expect(accountsAstro).toContain('hasSharedCondition');
     expect(accountsAstro).not.toContain("initialSharedBenchmark || Astro.url.searchParams.get('sh') === '1'");
     expect(dividendAstro).toContain('hasSharedParams={hasSharedParams}');
+  });
+
+  it('supports comma-formatted numeric form GET params and Q1 SSR progressive-enhancement markers', async () => {
+    const [{ createElement }, { renderToStaticMarkup }, { UsEtfRealCostCalculator }, { ProductiveIsaCalculator }, { Dependent1mCheckCalculator }, q1Client, urlState] =
+      await Promise.all([
+        import('react'),
+        import('react-dom/server'),
+        import('../src/components/tools/UsEtfRealCostCalculator.js'),
+        import('../src/components/tools/ProductiveIsaCalculator.js'),
+        import('../src/components/tools/Dependent1mCheckCalculator.js'),
+        import('../src/lib/tools/q1-progressive-client.js'),
+        import('../src/lib/tools/url-state.js'),
+      ]);
+
+    expect(urlState.parseBoundedInt('5,000', 0, 30_000)).toBe(5_000);
+    expect(urlState.parseBoundedInt('1,200,000', 0, 2_000_000)).toBe(1_200_000);
+    expect(urlState.parseBoundedInt('5,00', 0, 30_000)).toBeUndefined();
+    expect(urlState.parseBoundedInt('abc', 0, 30_000)).toBeUndefined();
+
+    expect(q1Client.formatRangeTemplate('연 {val}만 원', 2400)).toBe('연 2,400만 원');
+    expect(q1Client.formatRangeTemplate('미국 {val}% · 국내 {inv100}%', 60)).toBe('미국 60% · 국내 40%');
+    expect(q1Client.formatRangeTemplate('연 {val1}%', 4.5)).toBe('연 4.5%');
+    expect(q1Client.parseNumericFieldValue('1,800만', 10, 500)).toBe(500);
+    expect(q1Client.parseNumericFieldValue('', 0, 500)).toBe(0);
+
+    const renderQ1 = <P extends Record<string, unknown>>(
+      Comp: (props?: P) => ReactElement,
+      props: P,
+    ) => renderToStaticMarkup(createElement(Comp as FC<P>, props));
+
+    const etfHtml = renderQ1(UsEtfRealCostCalculator, { shareUrl: `${ORIGIN}/tools/us-etf-real-cost` });
+    expect(etfHtml).toContain('data-q1-tool-root="us-etf-real-cost"');
+    expect(etfHtml).toContain('action="/tools/us-etf-real-cost"');
+    expect(etfHtml).toContain('name="monthly"');
+    expect(etfHtml).toContain('name="years"');
+    expect(etfHtml).toContain('data-q1-share-bar="1"');
+    expect(etfHtml).toContain('data-q1-sync="result-aside"');
+
+    const pisaHtml = renderQ1(ProductiveIsaCalculator, { shareUrl: `${ORIGIN}/tools/productive-isa` });
+    expect(pisaHtml).toContain('data-q1-tool-root="productive-isa"');
+    expect(pisaHtml).toContain('action="/tools/productive-isa"');
+    expect(pisaHtml).toContain('name="age"');
+    expect(pisaHtml).toContain('name="fin_tax"');
+    expect(pisaHtml).toContain('data-q1-share-bar="1"');
+
+    const depHtml = renderQ1(Dependent1mCheckCalculator, { shareUrl: `${ORIGIN}/tools/dependent-1m-check` });
+    expect(depHtml).toContain('data-q1-tool-root="dependent-1m-check"');
+    expect(depHtml).toContain('action="/tools/dependent-1m-check"');
+    expect(depHtml).toContain('name="gain"');
+    expect(depHtml).toContain('name="bracket"');
+    expect(depHtml).toContain('data-q1-share-bar="1"');
+
+    const pagesDir = path.resolve(import.meta.dirname, '../src/pages/tools');
+    for (const file of ['us-etf-real-cost.astro', 'productive-isa.astro', 'dependent-1m-check.astro']) {
+      const src = fs.readFileSync(path.join(pagesDir, file), 'utf-8');
+      expect(src).toContain('<Q1ProgressiveScript />');
+      expect(src).not.toContain('client:load');
+    }
   });
 });

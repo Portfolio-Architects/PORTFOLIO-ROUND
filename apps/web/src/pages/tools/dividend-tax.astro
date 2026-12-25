@@ -3,6 +3,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import AdSlot from '../../components/AdSlot.astro';
 import { DividendTaxCalculator } from '../../components/tools/DividendTaxCalculator.tsx';
 import ToolCompletionStrip from '../../components/tools/ToolCompletionStrip.astro';
+import Q1ProgressiveScript from '../../components/tools/Q1ProgressiveScript.astro';
 import { DIVIDEND_TAX_GUIDE } from '../../data/tools/dividend-tax-guide.js';
 import {
   getDbFromLocals,
@@ -74,10 +75,9 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
   jsonLd={jsonLd}
 >
   <div data-tool-page-id="dividend-tax" class="mx-auto w-full max-w-[1080px] space-y-10">
-    <!-- Tier 1: Interactive Calculator (Zero AdSlots inside manipulation zone) -->
+    <!-- Tier 1: Interactive Calculator (SSR + progressive enhancement, Zero AdSlots inside manipulation zone) -->
     <section aria-label="배당소득세 금융소득종합과세 건보료 계산기">
       <DividendTaxCalculator
-        client:load
         initialInput={initialQueryInput}
         shareUrl={canonicalUrl}
         initialSharedSummary={initialSharedSummary}
@@ -213,4 +213,5 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
       </section>
     )}
   </div>
+  <Q1ProgressiveScript />
 </BaseLayout>

@@ -13,12 +13,11 @@ import {
 } from '../../lib/tools/dependent-1m-check.js';
 import { formatKrwKorean } from '../../lib/tools/format-krw.js';
 import { DEPENDENT_INCOME_LIMIT_KRW } from '../../lib/tools/us-stock-tax.js';
+import { ToolManField, ToolSegButtons } from './Q1ToolFields.js';
 import { ToolQuickShareBar } from './ToolQuickShareBar.js';
 import {
   resolveShareOrigin,
-  ToolManField,
   ToolPresetNotice,
-  ToolSegButtons,
   useToolOutboundClickTracking,
   useToolShareLifecycle,
 } from './ToolSharedUi.js';
@@ -117,84 +116,130 @@ export function Dependent1mCheckCalculator({
   const gaugePct = Math.min(100, Math.round((result.countedTotalIncomeKrw / DEPENDENT_INCOME_LIMIT_KRW) * 100));
 
   return (
-    <div data-testid="dependent-1m-check-calculator" className="space-y-5">
-      {noticeOpen && (
-        <ToolPresetNotice
-          onReset={() => {
-            setNoticeOpen(false);
-            applyInput(DEFAULT_INPUT);
-          }}
-          label={hasSharedParams ? '공유된 조건이 자동 입력됐습니다.' : '선택한 조건이 자동 입력됐습니다.'}
-        />
-      )}
+    <div
+      data-testid="dependent-1m-check-calculator"
+      data-q1-tool-root="dependent-1m-check"
+      data-q1-surface="dependent_1m_check"
+      data-q1-has-shared={hasSharedParams ? '1' : '0'}
+      className="space-y-5"
+    >
+      <div data-q1-sync="preset-notice">
+        {noticeOpen && (
+          <ToolPresetNotice
+            onReset={() => {
+              setNoticeOpen(false);
+              applyInput(DEFAULT_INPUT);
+            }}
+            resetHref="/tools/dependent-1m-check"
+            label={hasSharedParams ? '공유된 조건이 자동 입력됐습니다.' : '선택한 조건이 자동 입력됐습니다.'}
+          />
+        )}
+      </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] lg:items-start lg:gap-8">
         <form
+          method="GET"
+          action="/tools/dependent-1m-check"
+          data-q1-form="1"
           onSubmit={(e) => e.preventDefault()}
           aria-label="연말정산 부양가족 100만 원 소득 판정 입력"
           className="round-anchor-card min-w-0 space-y-5 p-4.5 sm:space-y-6 sm:p-6"
         >
+          <input type="hidden" name="rel" value={relation} />
+
           <div role="group" aria-label="대표 판정 시나리오" className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
-            {PRESETS.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                data-testid={`dep-preset-${p.id}`}
-                onClick={() => {
-                  recordFirstInteract('preset');
-                  trackToolOptionSelect({ toolId: 'dependent-1m-check', optionGroup: 'preset', optionValue: p.id });
-                  setNoticeOpen(false);
-                  applyInput(p.input);
-                }}
-                className="cursor-pointer rounded-[4px] border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2.5 py-2 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--accent-border)] hover:text-[var(--accent-ink)]"
-              >
-                {p.label}
-              </button>
-            ))}
+            {PRESETS.map((p) => {
+              const norm = normalizeDependent1mCheckInput(p.input);
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  data-testid={`dep-preset-${p.id}`}
+                  data-q1-set={JSON.stringify({
+                    rel: norm.relation,
+                    child_count: String(norm.childCount),
+                    gain: String(norm.gainMan),
+                    loss: String(norm.lossMan),
+                    div: String(norm.dividendMan),
+                    other: String(norm.otherIncomeMan),
+                    bracket: String(norm.marginalRatePct),
+                    medical: String(norm.medicalMan),
+                    tuition: String(norm.tuitionMan),
+                  })}
+                  data-q1-trigger="preset"
+                  data-q1-track-group="preset"
+                  data-q1-track-value={p.id}
+                  onClick={() => {
+                    recordFirstInteract('preset');
+                    trackToolOptionSelect({ toolId: 'dependent-1m-check', optionGroup: 'preset', optionValue: p.id });
+                    setNoticeOpen(false);
+                    applyInput(p.input);
+                  }}
+                  className="cursor-pointer rounded-[4px] border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-2.5 py-2 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--accent-border)] hover:text-[var(--accent-ink)]"
+                >
+                  {p.label}
+                </button>
+              );
+            })}
           </div>
 
           <fieldset className="space-y-3 border-t border-[var(--border-hairline)] pt-4">
             <legend className="font-editorial-serif text-[15px] font-bold text-[var(--ink-primary)]">부양가족 관계와 본인 세율</legend>
-            <ToolSegButtons
-              options={RELATION_OPTIONS}
-              value={relation}
-              testIdPrefix="dep-rel-"
-              onSelect={(next) => {
-                recordFirstInteract('mode_switch');
-                setRelation(next);
-              }}
-            />
+            <div data-q1-sync="dep-rel-seg">
+              <ToolSegButtons
+                options={RELATION_OPTIONS}
+                value={relation}
+                testIdPrefix="dep-rel-"
+                optionAttrs={(opt) => ({
+                  'data-q1-set': JSON.stringify({ rel: opt.value }),
+                  'data-q1-trigger': 'mode_switch',
+                })}
+                onSelect={(next) => {
+                  recordFirstInteract('mode_switch');
+                  setRelation(next);
+                }}
+              />
+            </div>
 
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-              {relation === 'child' && (
-                <div>
-                  <label htmlFor="dep-child-count" className="mb-1.5 block text-xs font-semibold text-[var(--ink-primary)]">
-                    공제 대상 자녀 수 (만 8~20세)
-                  </label>
-                  <select
-                    id="dep-child-count"
-                    data-testid="dep-child-count"
-                    value={childCount}
-                    onChange={(e) => {
-                      recordFirstInteract('input');
-                      setChildCount(Number(e.target.value));
-                    }}
-                    className="w-full rounded-[4px] border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-sm font-semibold text-[var(--ink-primary)]"
-                  >
-                    {[1, 2, 3, 4, 5].map((n) => (
-                      <option key={n} value={n}>{n}명</option>
-                    ))}
-                  </select>
-                </div>
-              )}
+              <div
+                data-q1-show-when-field="rel"
+                data-q1-show-when-value="child"
+                className={relation === 'child' ? '' : 'hidden'}
+              >
+                <label htmlFor="dep-child-count" className="mb-1.5 block text-xs font-semibold text-[var(--ink-primary)]">
+                  공제 대상 자녀 수 (만 8~20세)
+                </label>
+                <select
+                  id="dep-child-count"
+                  name="child_count"
+                  data-testid="dep-child-count"
+                  value={childCount}
+                  onChange={(e) => {
+                    recordFirstInteract('input');
+                    setChildCount(Number(e.target.value));
+                  }}
+                  className="w-full rounded-[4px] border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-1.5 text-sm font-semibold text-[var(--ink-primary)]"
+                >
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <option key={n} value={n}>{n}명</option>
+                  ))}
+                </select>
+              </div>
 
-              <div className={relation === 'child' ? '' : 'sm:col-span-2'}>
+              <div
+                data-q1-span-when-not-field="rel"
+                data-q1-span-when-not-value="child"
+                className={relation === 'child' ? '' : 'sm:col-span-2'}
+              >
                 <label htmlFor="dep-bracket" className="mb-1.5 block text-xs font-semibold text-[var(--ink-primary)]">
                   본인 한계세율 (지방소득세 포함)
                 </label>
                 <select
                   id="dep-bracket"
+                  name="bracket"
                   data-testid="dep-bracket-select"
+                  data-q1-trigger="salary_bracket"
                   value={marginalRatePct}
                   onChange={(e) => {
                     recordFirstInteract('salary_bracket');
@@ -215,10 +260,10 @@ export function Dependent1mCheckCalculator({
           <fieldset className="space-y-3 border-t border-[var(--border-hairline)] pt-5">
             <legend className="font-editorial-serif text-[15px] font-bold text-[var(--ink-primary)]">부양가족 연간 소득 (결제일 기준)</legend>
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-              <ToolManField id="dep-gain" testId="dep-gain-input" label="해외주식 양도차익" value={gainMan} maxVal={50_000} onChange={(v) => { recordFirstInteract('input'); setGainMan(v); }} />
-              <ToolManField id="dep-loss" testId="dep-loss-input" label="해외주식 양도손실" value={lossMan} maxVal={50_000} onChange={(v) => { recordFirstInteract('input'); setLossMan(v); }} />
-              <ToolManField id="dep-div" testId="dep-div-input" label="이자·배당 금융소득" value={dividendMan} maxVal={20_000} onChange={(v) => { recordFirstInteract('input'); setDividendMan(v); }} />
-              <ToolManField id="dep-other" testId="dep-other-input" label="기타 종합소득금액" value={otherIncomeMan} maxVal={20_000} onChange={(v) => { recordFirstInteract('input'); setOtherIncomeMan(v); }} />
+              <ToolManField id="dep-gain" name="gain" testId="dep-gain-input" label="해외주식 양도차익" value={gainMan} maxVal={50_000} onChange={(v) => { recordFirstInteract('input'); setGainMan(v); }} />
+              <ToolManField id="dep-loss" name="loss" testId="dep-loss-input" label="해외주식 양도손실" value={lossMan} maxVal={50_000} onChange={(v) => { recordFirstInteract('input'); setLossMan(v); }} />
+              <ToolManField id="dep-div" name="div" testId="dep-div-input" label="이자·배당 금융소득" value={dividendMan} maxVal={20_000} onChange={(v) => { recordFirstInteract('input'); setDividendMan(v); }} />
+              <ToolManField id="dep-other" name="other" testId="dep-other-input" label="기타 종합소득금액" value={otherIncomeMan} maxVal={20_000} onChange={(v) => { recordFirstInteract('input'); setOtherIncomeMan(v); }} />
             </div>
             <p className="text-[11px] text-[var(--ink-muted)]">
               이자·배당 합계 2,000만 원 이하는 분리과세 종결로 100만 원 판정에서 자동 제외됩니다.
@@ -228,14 +273,26 @@ export function Dependent1mCheckCalculator({
           <fieldset className="space-y-3 border-t border-[var(--border-hairline)] pt-5">
             <legend className="font-editorial-serif text-[15px] font-bold text-[var(--ink-primary)]">탈락 시에도 남는 예외 공제 (선택)</legend>
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-              <ToolManField id="dep-medical" testId="dep-medical-input" label="해당 가족 의료비 지출" value={medicalMan} maxVal={10_000} onChange={(v) => { recordFirstInteract('input'); setMedicalMan(v); }} />
-              <ToolManField id="dep-tuition" testId="dep-tuition-input" label="대학생 등록금 (연 900만 한도)" value={tuitionMan} maxVal={5_000} onChange={(v) => { recordFirstInteract('input'); setTuitionMan(v); }} />
+              <ToolManField id="dep-medical" name="medical" testId="dep-medical-input" label="해당 가족 의료비 지출" value={medicalMan} maxVal={10_000} onChange={(v) => { recordFirstInteract('input'); setMedicalMan(v); }} />
+              <ToolManField id="dep-tuition" name="tuition" testId="dep-tuition-input" label="대학생 등록금 (연 900만 한도)" value={tuitionMan} maxVal={5_000} onChange={(v) => { recordFirstInteract('input'); setTuitionMan(v); }} />
             </div>
           </fieldset>
+
+          <noscript>
+            <div className="pt-1">
+              <button
+                type="submit"
+                className="w-full cursor-pointer rounded-[4px] bg-[var(--ink-primary)] px-4 py-2 text-xs font-semibold text-[var(--surface-content)]"
+              >
+                조건 적용
+              </button>
+            </div>
+          </noscript>
         </form>
 
         <aside
           data-testid="dependent-1m-check-result"
+          data-q1-sync="result-aside"
           aria-live="polite"
           className="round-anchor-card min-w-0 space-y-5 p-4.5 sm:space-y-6 sm:p-6"
         >

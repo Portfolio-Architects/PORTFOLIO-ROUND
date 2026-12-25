@@ -3,6 +3,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import AdSlot from '../../components/AdSlot.astro';
 import { Dependent1mCheckCalculator } from '../../components/tools/Dependent1mCheckCalculator.tsx';
 import ToolCompletionStrip from '../../components/tools/ToolCompletionStrip.astro';
+import Q1ProgressiveScript from '../../components/tools/Q1ProgressiveScript.astro';
 import { DEPENDENT_1M_CHECK_GUIDE } from '../../data/tools/dependent-1m-check-guide.js';
 import {
   getDbFromLocals,
@@ -65,10 +66,9 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
   jsonLd={jsonLd}
 >
   <div data-tool-page-id="dependent-1m-check" class="mx-auto w-full max-w-[1080px] space-y-10">
-    <!-- Tier 1: Interactive Calculator -->
+    <!-- Tier 1: Interactive Calculator (SSR + progressive enhancement) -->
     <section aria-label="연말정산 부양가족 100만 원 소득 판정기">
       <Dependent1mCheckCalculator
-        client:load
         initialInput={initialQueryInput}
         shareUrl={canonicalUrl}
         hasSharedParams={hasSharedParams}
@@ -202,4 +202,5 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
       </section>
     )}
   </div>
+  <Q1ProgressiveScript />
 </BaseLayout>

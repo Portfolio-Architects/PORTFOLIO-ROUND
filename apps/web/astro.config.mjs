@@ -241,18 +241,20 @@ function roundClientChunkCoalescing() {
           ) {
             return 'home-dashboard';
           }
-          // 6. Calculator suite chunk (/tools/us-stock-tax, /tools/tax-saving-accounts, /tools/dividend-tax + shared result shell)
+          // 6. Calculator suite chunk (existing interactive /tools/* React islands + shared result/share shell)
           if (
             clean.includes('/src/components/tools/UsStock') ||
             clean.includes('/src/components/tools/TaxSaving') ||
-            clean.includes('/src/components/tools/DividendTax') ||
+            clean.endsWith('/src/components/tools/ToolQuickShareBar.tsx') ||
             clean.endsWith('/src/components/tools/ToolResultPanel.tsx') ||
             clean.endsWith('/src/components/tools/ToolSharedBenchmarkBanner.tsx') ||
             clean.endsWith('/src/components/tools/ToolSharedUi.tsx') ||
             clean.endsWith('/src/lib/tools/us-stock-tax.ts') ||
             clean.endsWith('/src/lib/tools/us-stock-tax-reverse.ts') ||
             clean.endsWith('/src/lib/tools/tax-saving-accounts.ts') ||
-            clean.endsWith('/src/lib/tools/dividend-tax.ts') ||
+            clean.endsWith('/src/lib/tools/url-state.ts') ||
+            clean.endsWith('/src/lib/tools/quick-share-runner.ts') ||
+            clean.endsWith('/src/lib/tools/q1-progressive-client.ts') ||
             clean.endsWith('/src/lib/tools/numeric-input.ts') ||
             clean.endsWith('/src/lib/tools/tool-client-helpers.ts') ||
             clean.endsWith('/src/lib/tools/ranking-stats.ts') ||
@@ -269,8 +271,8 @@ function roundClientChunkCoalescing() {
 
 /**
  * Coalesces non-React SSR server library & data modules into a single acyclic Worker
- * chunk and applies whitespace+syntax-only minification (preserving all identifier names
- * for clean Cloudflare Worker stack traces) to eliminate unminified SSR overhead.
+ * chunk and applies esbuild minification with keepNames: true (preserving function and
+ * class names for Cloudflare Worker stack traces) to keep Worker bundle size within budget.
  */
 function roundWorkerChunkCoalescing() {
   let isSsrBuild = false;
@@ -301,7 +303,8 @@ function roundWorkerChunkCoalescing() {
           }
           if (
             clean.includes('/src/lib/') ||
-            clean.includes('/src/data/tools/')
+            clean.includes('/src/data/tools/') ||
+            clean.includes('/src/data/scenarios/')
           ) {
             return 'market-sector-server';
           }
@@ -322,7 +325,8 @@ function roundWorkerChunkCoalescing() {
             loader: 'js',
             minifyWhitespace: true,
             minifySyntax: true,
-            minifyIdentifiers: false,
+            minifyIdentifiers: true,
+            keepNames: true,
             legalComments: 'none',
             target: 'es2022',
             format: 'esm',

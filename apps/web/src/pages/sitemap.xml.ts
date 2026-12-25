@@ -1,9 +1,12 @@
 import type { APIRoute } from 'astro';
 import { isFeatureEnabled } from '@second-order/shared';
 import {
+  DEPENDENT_1M_CHECK_CARD_META,
   DIVIDEND_TAX_CARD_META,
   INVESTOR_LIFE_CARD_META,
+  PRODUCTIVE_ISA_CARD_META,
   TAX_SAVING_ACCOUNTS_CARD_META,
+  US_ETF_REAL_COST_CARD_META,
   US_STOCK_TAX_CARD_META,
 } from '../data/tools/tool-card-meta.js';
 import {
@@ -13,10 +16,14 @@ import {
   setNoStoreHeaders,
   setPublicCacheHeaders,
 } from '../lib/db.js';
+import {
+  getScenarioCatalogLastModified,
+  listPublishedScenarios,
+} from '../lib/scenarios/catalog.js';
 import { resolveResearchSectorOgImage } from '../lib/share/og-meta.js';
 import { escapeXml } from '../lib/xml.js';
 
-const POLICY_PAGES_UPDATED_AT = '2026-12-20';
+const POLICY_PAGES_UPDATED_AT = '2026-12-25';
 const MAX_VALID_TIMESTAMP_MS = 4_102_444_800_000; // 2100-01-01T00:00:00Z
 
 const LONE_SURROGATE_RE =
@@ -142,11 +149,27 @@ export const GET: APIRoute = async ({ locals, url }) => {
   const usTaxLastmod = toIsoDate(US_STOCK_TAX_CARD_META.updatedAt);
   const accountsLastmod = toIsoDate(TAX_SAVING_ACCOUNTS_CARD_META.updatedAt);
   const dividendTaxLastmod = toIsoDate(DIVIDEND_TAX_CARD_META.updatedAt);
-  const toolsHubLastmod = maxIsoDate([usTaxLastmod, accountsLastmod, dividendTaxLastmod, policyLastmod]);
+  const etfRealCostLastmod = toIsoDate(US_ETF_REAL_COST_CARD_META.updatedAt);
+  const productiveIsaLastmod = toIsoDate(PRODUCTIVE_ISA_CARD_META.updatedAt);
+  const dependent1mLastmod = toIsoDate(DEPENDENT_1M_CHECK_CARD_META.updatedAt);
+  const scenariosLastmod = toIsoDate(getScenarioCatalogLastModified());
+  const toolsHubLastmod = maxIsoDate([
+    usTaxLastmod,
+    accountsLastmod,
+    dividendTaxLastmod,
+    etfRealCostLastmod,
+    productiveIsaLastmod,
+    dependent1mLastmod,
+    scenariosLastmod,
+    policyLastmod,
+  ]);
   const investorLifeLastmod = toIsoDate(INVESTOR_LIFE_CARD_META.updatedAt);
   const latestContentLastmod =
-    maxIsoDate([...briefingRows.map((r) => r.lastmod), ...columnRows.map((r) => r.lastmod)]) ??
-    policyLastmod;
+    maxIsoDate([
+      ...briefingRows.map((r) => r.lastmod),
+      ...columnRows.map((r) => r.lastmod),
+      toolsHubLastmod,
+    ]) ?? policyLastmod;
 
   const entries: SitemapEntry[] = [
     {
@@ -155,7 +178,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
       priority: '1.0',
       image: {
         loc: `${siteOrigin}/og/home.png`,
-        title: '라운드 미국 섹터 자금 흐름과 연결 기업 리서치',
+        title: '라운드 주식 절세 계산기와 미국 섹터 리서치',
       },
     },
     {
@@ -203,6 +226,51 @@ export const GET: APIRoute = async ({ locals, url }) => {
         title: DIVIDEND_TAX_CARD_META.title,
       },
     },
+    {
+      loc: `${siteOrigin}/tools/us-etf-real-cost`,
+      lastmod: etfRealCostLastmod,
+      priority: '0.9',
+      image: {
+        loc: `${siteOrigin}/og/tools-tax-saving-accounts.png`,
+        title: US_ETF_REAL_COST_CARD_META.title,
+      },
+    },
+    {
+      loc: `${siteOrigin}/tools/productive-isa`,
+      lastmod: productiveIsaLastmod,
+      priority: '0.9',
+      image: {
+        loc: `${siteOrigin}/og/tools-tax-saving-accounts.png`,
+        title: PRODUCTIVE_ISA_CARD_META.title,
+      },
+    },
+    {
+      loc: `${siteOrigin}/tools/dependent-1m-check`,
+      lastmod: dependent1mLastmod,
+      priority: '0.9',
+      image: {
+        loc: `${siteOrigin}/og/tools-us-stock-tax.png`,
+        title: DEPENDENT_1M_CHECK_CARD_META.title,
+      },
+    },
+    {
+      loc: `${siteOrigin}/tools/scenarios`,
+      lastmod: scenariosLastmod,
+      priority: '0.85',
+      image: {
+        loc: `${siteOrigin}/og/tools.png`,
+        title: '라운드 상황별 세금 계좌 시나리오',
+      },
+    },
+    ...listPublishedScenarios().map((scenario) => ({
+      loc: `${siteOrigin}${scenario.canonicalPath}`,
+      lastmod: toIsoDate(scenario.asOf) ?? scenariosLastmod,
+      priority: '0.85',
+      image: {
+        loc: `${siteOrigin}/og/tools.png`,
+        title: sanitizeImageTitle(scenario.title),
+      },
+    })),
     {
       loc: `${siteOrigin}/research`,
       lastmod: latestContentLastmod,

@@ -209,7 +209,10 @@ describe('Phase 2 technical SEO, JSON-LD enrichment, RSS completeness & 404/craw
     const homePage = fs.readFileSync(path.join(WEB_SRC_DIR, 'pages', 'index.astro'), 'utf8');
     expect(homePage).toContain('mastheadTitleAsH1={true}');
     expect(homePage).toContain("robotsContent={initialQuery ? 'noindex, follow' : undefined}");
-    expect(homePage).toContain('{US_STOCK_TAX_CARD_META.subtitle}');
+    expect(homePage).toContain('US_STOCK_TAX_CARD_META.subtitle');
+    expect(homePage).toContain('US_ETF_REAL_COST_CARD_META.subtitle');
+    expect(homePage).toContain('PRODUCTIVE_ISA_CARD_META.subtitle');
+    expect(homePage).toContain('DEPENDENT_1M_CHECK_CARD_META.subtitle');
 
     const homeDash = fs.readFileSync(path.join(WEB_SRC_DIR, 'components', 'HomeDashboard.tsx'), 'utf8');
     expect(homeDash).not.toContain('<h1');
@@ -235,7 +238,7 @@ describe('Phase 2 technical SEO, JSON-LD enrichment, RSS completeness & 404/craw
 
     const toolsIndex = fs.readFileSync(path.join(WEB_SRC_DIR, 'pages', 'tools', 'index.astro'), 'utf8');
     expect(toolsIndex).toContain(
-      "const seoTitle = '2026 주식 절세 계산기 모음 (양도세, ISA, 배당 건보료)';",
+      "const seoTitle = '2026 주식 절세 계산기 모음 (ETF 비용, ISA, 양도세, 건보료)';",
     );
     expect(toolsIndex).toContain('data-testid="tools-research-bridge"');
     expect(toolsIndex).toContain('href="/research"');
@@ -303,6 +306,11 @@ describe('Phase 2 technical SEO, JSON-LD enrichment, RSS completeness & 404/craw
       expect(llmsText).toContain('https://roundfolio.net/tools/us-stock-tax');
       expect(llmsText).toContain('https://roundfolio.net/tools/tax-saving-accounts');
       expect(llmsText).toContain('https://roundfolio.net/tools/dividend-tax');
+      expect(llmsText).toContain('https://roundfolio.net/tools/us-etf-real-cost');
+      expect(llmsText).toContain('https://roundfolio.net/tools/productive-isa');
+      expect(llmsText).toContain('https://roundfolio.net/tools/dependent-1m-check');
+      expect(llmsText).toContain('https://roundfolio.net/tools/scenarios');
+      expect(llmsText).toContain('https://roundfolio.net/tools/scenarios/us-stock-tax-gain-10m');
       expect(llmsText).toContain('https://roundfolio.net/investor-life');
       expect(llmsText).toContain('https://roundfolio.net/briefings/');
       expect(llmsText).toContain('https://roundfolio.net/sitemap.xml');
@@ -328,6 +336,13 @@ describe('Phase 2 technical SEO, JSON-LD enrichment, RSS completeness & 404/craw
       );
       expect(sitemapXml).toMatch(
         /<loc>https:\/\/roundfolio\.net\/tools\/dividend-tax<\/loc><lastmod>[^<]+<\/lastmod><priority>0\.9<\/priority><image:image>/,
+      );
+      expect(sitemapXml).toContain('<loc>https://roundfolio.net/tools/us-etf-real-cost</loc>');
+      expect(sitemapXml).toContain('<loc>https://roundfolio.net/tools/productive-isa</loc>');
+      expect(sitemapXml).toContain('<loc>https://roundfolio.net/tools/dependent-1m-check</loc>');
+      expect(sitemapXml).toContain('<loc>https://roundfolio.net/tools/scenarios</loc>');
+      expect(sitemapXml).toContain(
+        '<loc>https://roundfolio.net/tools/scenarios/us-stock-tax-gain-10m</loc>',
       );
     } finally {
       db.close();
