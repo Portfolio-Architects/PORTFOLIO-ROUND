@@ -7,6 +7,7 @@ import { GA4_IGNORE_STORAGE_KEY, isValidGa4MeasurementId } from '@second-order/s
 import {
   buildGa4InlineBootstrapScript,
   isNonProductionAnalyticsHost,
+  normalizeGaIgnoreValue,
 } from '../src/lib/analytics.js';
 import {
   CLIENT_GA4_IGNORE_STORAGE_KEY,
@@ -202,6 +203,49 @@ describe('GA4 measurement ID validation & self-visit exclusion bootstrap', () =>
     });
     expect(reEnabled.store.has(GA4_IGNORE_STORAGE_KEY)).toBe(false);
     expect(reEnabled.replacedUrls).toEqual(['/']);
+    expect(reEnabled.appendedScripts).toHaveLength(1);
+    expect(reEnabled.windowMock['ga-disable-G-NBZVEWQKMW']).toBeUndefined();
+  });
+
+  it('normalizes trailing backticks, whitespace, and punctuation on ?ga_ignore= and blocks GA4 even when storage throws', () => {
+    expect(normalizeGaIgnoreValue('1')).toBe('opt_out');
+    expect(normalizeGaIgnoreValue('1`')).toBe('opt_out');
+    expect(normalizeGaIgnoreValue('  TRUE. ')).toBe('opt_out');
+    expect(normalizeGaIgnoreValue('0')).toBe('opt_in');
+    expect(normalizeGaIgnoreValue('0`')).toBe('opt_in');
+    expect(normalizeGaIgnoreValue(' false) ')).toBe('opt_in');
+    expect(normalizeGaIgnoreValue('invalid')).toBeNull();
+    expect(normalizeGaIgnoreValue(null)).toBeNull();
+
+    const script = buildGa4InlineBootstrapScript('G-NBZVEWQKMW')!;
+
+    for (const href of [
+      'https://roundfolio.net/?ga_ignore=1%60',
+      'https://roundfolio.net/?ga_ignore=1`',
+      'https://roundfolio.net/tools/us-stock-tax?ga_ignore=%20TRUE.',
+    ]) {
+      const res = runBootstrapInSandbox(script, { href });
+      expect(res.store.get(GA4_IGNORE_STORAGE_KEY)).toBe('1');
+      expect(res.appendedScripts).toEqual([]);
+      expect(res.windowMock['ga-disable-G-NBZVEWQKMW']).toBe(true);
+    }
+
+    // Even when localStorage is blocked/throws (headless crawlers, strict privacy mode),
+    // ?ga_ignore=1 (including trailing backtick) must still suppress GA4 for the current pageview.
+    const blockedStorage = runBootstrapInSandbox(script, {
+      href: 'https://roundfolio.net/?ga_ignore=1%60',
+      throwOnStorage: true,
+    });
+    expect(blockedStorage.appendedScripts).toEqual([]);
+    expect(blockedStorage.windowMock['ga-disable-G-NBZVEWQKMW']).toBe(true);
+    expect(blockedStorage.replacedUrls).toEqual(['/']);
+
+    // Trailing backtick on ?ga_ignore=0 still cleanly re-enables GA4.
+    const reEnabled = runBootstrapInSandbox(script, {
+      href: 'https://roundfolio.net/?ga_ignore=0%60',
+      initialStorage: { [GA4_IGNORE_STORAGE_KEY]: '1' },
+    });
+    expect(reEnabled.store.has(GA4_IGNORE_STORAGE_KEY)).toBe(false);
     expect(reEnabled.appendedScripts).toHaveLength(1);
     expect(reEnabled.windowMock['ga-disable-G-NBZVEWQKMW']).toBeUndefined();
   });

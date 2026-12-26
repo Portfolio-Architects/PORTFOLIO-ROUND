@@ -22,6 +22,7 @@ import {
   classifyGa4TechRowAnomalies,
   collectRoundGa4Summary,
   discoverGa4Properties,
+  isGaIgnoreProbeLandingPage,
   runGa4Report,
   selectPreferredGa4Property,
 } from '../../../scripts/analytics/ga4-client.js';
@@ -805,6 +806,81 @@ describe('google remote analytics (GA4 + Search Console)', () => {
         engagedSessions: 1,
         screenPageViews: 2,
         userEngagementDurationSec: 60,
+      }),
+    ).toEqual([]);
+
+    // 1b. ga_ignore_probe and low-dwell non-KR missing OS/browser bots are caught even when engagedSessions > 0
+    for (const probeLanding of [
+      '/?ga_ignore=1`',
+      '/?ga_ignore=1%60',
+      '/?ga_ignore=1',
+      '/research?foo=1&ga_ignore=true#top',
+      '/?ga_ignore=0%60',
+    ]) {
+      expect(isGaIgnoreProbeLandingPage(probeLanding)).toBe(true);
+    }
+    for (const safeGaIgnoreLanding of [
+      '/',
+      '/?ga_ignore=0',
+      '/?ga_ignore=false',
+      '/?not_ga_ignore=1',
+      '/briefings/ga_ignore-guide',
+      '/?foo=1#?ga_ignore=1',
+    ]) {
+      expect(isGaIgnoreProbeLandingPage(safeGaIgnoreLanding)).toBe(false);
+    }
+
+    // Dec 25 Council Bluffs bot pattern: (not set)/(not set) OS+browser + /?ga_ignore=1` + 1.5s/sess
+    expect(
+      classifyGa4TechRowAnomalies({
+        country: 'United States',
+        deviceCategory: 'desktop',
+        operatingSystem: '(not set)',
+        browser: '(not set)',
+        screenResolution: '1536x864',
+        language: 'English',
+        landingPage: '/?ga_ignore=1`',
+        activeUsers: 2,
+        sessions: 2,
+        engagedSessions: 2,
+        screenPageViews: 4,
+        userEngagementDurationSec: 3,
+      }),
+    ).toEqual(['ga_ignore_probe', 'missing_client_metadata']);
+
+    // Same non-KR (not set)/(not set) low-dwell engaged bot even on plain `/`
+    expect(
+      classifyGa4TechRowAnomalies({
+        country: 'United States',
+        deviceCategory: 'desktop',
+        operatingSystem: '(not set)',
+        browser: '(not set)',
+        screenResolution: '1920x1080',
+        language: 'English',
+        landingPage: '/',
+        activeUsers: 1,
+        sessions: 1,
+        engagedSessions: 1,
+        screenPageViews: 2,
+        userEngagementDurationSec: 1,
+      }),
+    ).toEqual(['missing_client_metadata']);
+
+    // False-positive guard: non-KR privacy browser with genuine reading dwell (>5s/sess) stays human-likely
+    expect(
+      classifyGa4TechRowAnomalies({
+        country: 'United States',
+        deviceCategory: 'desktop',
+        operatingSystem: '(not set)',
+        browser: '(not set)',
+        screenResolution: '1920x1080',
+        language: 'English',
+        landingPage: '/',
+        activeUsers: 1,
+        sessions: 1,
+        engagedSessions: 1,
+        screenPageViews: 2,
+        userEngagementDurationSec: 45,
       }),
     ).toEqual([]);
 
@@ -1889,6 +1965,7 @@ describe('google remote analytics (GA4 + Search Console)', () => {
               mobile_desktop_resolution: 0,
               headless_viewport: 0,
               gtm_probe: 0,
+              ga_ignore_probe: 0,
               missing_client_metadata: 0,
               non_kr_zero_engagement: 0,
             },

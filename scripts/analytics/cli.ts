@@ -162,6 +162,7 @@ const ANOMALY_REASON_LABELS: Record<Ga4BotAnomalyReason, string> = {
   mobile_desktop_resolution: 'mobile_ua_desktop_res',
   headless_viewport: 'headless_viewport',
   gtm_probe: 'gtm_probe',
+  ga_ignore_probe: 'ga_ignore_probe',
   missing_client_metadata: 'missing_os_browser',
   non_kr_zero_engagement: 'non_kr_zero_engage',
 };
@@ -264,7 +265,10 @@ export function formatHumanReport(result: RemoteAnalyticsResult): string {
           const reasonText = reasons
             .map((r) => ANOMALY_REASON_LABELS[r] ?? r)
             .join(', ');
-          const landingNote = a.landingPage && reasons.includes('gtm_probe') ? ` ${a.landingPage}` : '';
+          const landingNote =
+            a.landingPage && (reasons.includes('gtm_probe') || reasons.includes('ga_ignore_probe'))
+              ? ` ${a.landingPage}`
+              : '';
           const engagedNote = a.engagedSessions > 0 ? `, ${a.engagedSessions} engaged` : '';
           lines.push(
             `  - ${a.country} | ${a.deviceCategory} ${a.operatingSystem}/${a.browser} | ${a.screenResolution}${landingNote}: ${a.sessions} sessions (${a.userEngagementDurationSec}s${engagedNote}) [${reasonText}]`,

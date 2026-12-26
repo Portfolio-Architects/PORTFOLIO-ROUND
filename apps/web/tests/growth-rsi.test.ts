@@ -187,6 +187,7 @@ function makeAnalytics(opts: {
             mobile_desktop_resolution: 0,
             headless_viewport: 0,
             gtm_probe: 0,
+            ga_ignore_probe: 0,
             missing_client_metadata: 0,
             non_kr_zero_engagement: 0,
           },

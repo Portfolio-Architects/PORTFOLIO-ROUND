@@ -19,6 +19,7 @@ export type Ga4BotAnomalyReason =
   | 'mobile_desktop_resolution'
   | 'headless_viewport'
   | 'gtm_probe'
+  | 'ga_ignore_probe'
   | 'missing_client_metadata'
   | 'non_kr_zero_engagement';
 
@@ -96,16 +97,53 @@ export interface Ga4EventGroupSummary {
 
 const HEADLESS_VIEWPORT_SET = new Set<string>(['800x600', '1600x1200', '1600x1333']);
 const GTM_PROBE_QUERY_RE = /[?&]gtm_latency(?:=|&|$)/i;
+const GA_IGNORE_EDGE_PUNCT_RE = /^[\s`'"<>()[\]{}]+|[\s`'"<>()[\]{}.,;!?]+$/g;
+
+function extractLandingQueryPart(landingPage: string | undefined): string {
+  if (typeof landingPage !== 'string') return '';
+  const trimmed = landingPage.trim();
+  if (!trimmed || trimmed === '(not set)') return '';
+  const queryStart = trimmed.indexOf('?');
+  if (queryStart < 0) return '';
+  const hashStart = trimmed.indexOf('#', queryStart);
+  return hashStart >= 0 ? trimmed.slice(queryStart, hashStart) : trimmed.slice(queryStart);
+}
 
 export function isGtmProbeLandingPage(landingPage: string | undefined): boolean {
-  if (typeof landingPage !== 'string') return false;
-  const trimmed = landingPage.trim();
-  if (!trimmed || trimmed === '(not set)') return false;
-  const queryStart = trimmed.indexOf('?');
-  if (queryStart < 0) return false;
-  const hashStart = trimmed.indexOf('#', queryStart);
-  const queryPart = hashStart >= 0 ? trimmed.slice(queryStart, hashStart) : trimmed.slice(queryStart);
+  const queryPart = extractLandingQueryPart(landingPage);
+  if (!queryPart) return false;
   return GTM_PROBE_QUERY_RE.test(queryPart);
+}
+
+function safeDecodeQueryComponent(raw: string): string {
+  try {
+    return decodeURIComponent(raw.replace(/\+/g, ' '));
+  } catch {
+    return raw;
+  }
+}
+
+export function isGaIgnoreProbeLandingPage(landingPage: string | undefined): boolean {
+  const queryPart = extractLandingQueryPart(landingPage);
+  if (!queryPart) return false;
+  const rawParams = queryPart.slice(1).split('&');
+  for (const segment of rawParams) {
+    if (!segment) continue;
+    const eqIndex = segment.indexOf('=');
+    const rawKey = eqIndex >= 0 ? segment.slice(0, eqIndex) : segment;
+    const key = safeDecodeQueryComponent(rawKey).trim().toLowerCase();
+    if (key !== 'ga_ignore') continue;
+    const rawVal = eqIndex >= 0 ? segment.slice(eqIndex + 1) : '';
+    const decodedVal = safeDecodeQueryComponent(rawVal);
+    const cleaned = decodedVal.trim().replace(GA_IGNORE_EDGE_PUNCT_RE, '').toLowerCase();
+    // Explicit opt-in (?ga_ignore=0 / false without trailing garbage) is legitimate owner re-enable.
+    if (cleaned === '0' || cleaned === 'false') {
+      if (decodedVal.trim().toLowerCase() !== cleaned) return true;
+      continue;
+    }
+    return true;
+  }
+  return false;
 }
 
 function parseResolution(raw: string): { width: number; height: number } | null {
@@ -156,15 +194,18 @@ export function classifyGa4TechRowAnomalies(row: Ga4TechSegmentRow): Ga4BotAnoma
   if (isGtmProbeLandingPage(landingPage)) {
     reasons.push('gtm_probe');
   }
+  if (isGaIgnoreProbeLandingPage(landingPage)) {
+    reasons.push('ga_ignore_probe');
+  }
 
-  // Soft heuristics remain gated on 0 engaged sessions to avoid false positives on real visitors.
+  const missingOs = !operatingSystem || operatingSystem === '(not set)';
+  const missingBrowser = !browser || browser === '(not set)';
+
+  // Soft heuristics remain gated to avoid false positives on real privacy-browser visitors:
+  // - 0 engaged sessions: missing either OS or browser metadata, or non-KR near-zero engagement.
+  // - >0 engaged sessions: non-KR/non-Korean traffic missing BOTH OS and browser with <=5s/session dwell.
   if (engagedSessions === 0) {
-    if (
-      !operatingSystem ||
-      operatingSystem === '(not set)' ||
-      !browser ||
-      browser === '(not set)'
-    ) {
+    if (missingOs || missingBrowser) {
       reasons.push('missing_client_metadata');
     }
     if (
@@ -174,6 +215,14 @@ export function classifyGa4TechRowAnomalies(row: Ga4TechSegmentRow): Ga4BotAnoma
     ) {
       reasons.push('non_kr_zero_engagement');
     }
+  } else if (
+    missingOs &&
+    missingBrowser &&
+    country !== 'South Korea' &&
+    language !== 'Korean' &&
+    engagementSec <= sessions * 5
+  ) {
+    reasons.push('missing_client_metadata');
   }
 
   return reasons;
@@ -201,6 +250,7 @@ export function buildGa4TrafficQualityAnalysis(
     mobile_desktop_resolution: 0,
     headless_viewport: 0,
     gtm_probe: 0,
+    ga_ignore_probe: 0,
     missing_client_metadata: 0,
     non_kr_zero_engagement: 0,
   };
