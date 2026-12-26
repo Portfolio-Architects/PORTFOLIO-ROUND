@@ -14,6 +14,12 @@ interface Props {
 const { placement = 'top', context = null, toolId } = Astro.props;
 const showTop = placement === 'top' && Boolean(context);
 const nextLinks = placement === 'next' && toolId ? getToolNextCheckLinks(toolId) : null;
+const verdictToneClass =
+  context?.instantVerdictTone === 'benefit'
+    ? 'text-[var(--semantic-benefit)]'
+    : context?.instantVerdictTone === 'pressure'
+      ? 'text-[var(--semantic-pressure)]'
+      : 'text-[var(--ink-primary)]';
 ---
 
 {showTop && context && (
@@ -23,12 +29,22 @@ const nextLinks = placement === 'next' && toolId ? getToolNextCheckLinks(toolId)
     data-landing-source={context.isThreads ? 'threads' : context.isSharedCondition ? 'shared' : 'preset'}
     class="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-y border-[var(--border-hairline)] py-2 text-xs text-[var(--ink-secondary)]"
   >
-    <p class="min-w-0 break-keep">
-      {context.leadLabel && (
-        <strong class="mr-1.5 font-semibold text-[var(--accent-ink)]">{context.leadLabel}</strong>
+    <div class="min-w-0 flex-1 break-keep">
+      {context.instantVerdict && (
+        <p
+          data-testid="tool-social-landing-verdict"
+          class={`text-sm font-bold leading-snug tracking-[-0.01em] tabular-num ${verdictToneClass}`}
+        >
+          {context.instantVerdict}
+        </p>
       )}
-      <span>{context.message}</span>
-    </p>
+      <p class={context.instantVerdict ? 'mt-0.5' : undefined}>
+        {context.leadLabel && (
+          <strong class="mr-1.5 font-semibold text-[var(--accent-ink)]">{context.leadLabel}</strong>
+        )}
+        <span>{context.message}</span>
+      </p>
+    </div>
     {context.resetHref && (
       <a
         href={context.resetHref}
