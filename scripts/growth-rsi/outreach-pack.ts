@@ -16,24 +16,44 @@ import {
   buildWeek3StockCafePacks,
   resolveOutreachRotationSlot,
 } from './outreach-pack-rotations.js';
+import {
+  ALL_THREADS_CARD_SLUGS,
+  buildThreadsPacksForWeek,
+  formatThreadsPacksMarkdown,
+  PERSONAL_SOCIAL_HANDLE_RE,
+  RAW_MARKDOWN_HANGUL_PARTICLE_RE,
+  THREADS_CARD_HUB_MAP,
+  validateThreadsPacks,
+  type GeneratedWeeklyOutreachPack,
+  type ThreadsCardSlug,
+  type ThreadsPostPack,
+  type WeeklyOutreachPackWithThreads,
+} from './outreach-pack-threads.js';
 import { normalizeProdBaseUrl } from './prod-growth-probe.js';
 import type {
   BridgeBlogDraft,
   OutreachComplianceItem,
   OutreachPackValidationResult,
   StockCafeTopicPack,
-  WeeklyOutreachPack,
 } from './types.js';
+
+export { ALL_THREADS_CARD_SLUGS, THREADS_CARD_HUB_MAP };
+export type { GeneratedWeeklyOutreachPack, ThreadsCardSlug, ThreadsPostPack, WeeklyOutreachPackWithThreads };
 
 const FORBIDDEN_TRACK_B_URL_RE = /(?:https?:\/\/|roundfolio\.net|\bwww\.)/i;
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const REQUIRED_COMPLIANCE_IDS = [
+  'off_duty_hours_only',
+  'no_civil_servant_identity',
+  'exclude_workplace_tag_channels',
+] as const;
 
 function buildComplianceChecklist(asOfDate: string): readonly OutreachComplianceItem[] {
   return [
     {
       id: 'off_duty_hours_only',
       label: '근무 외 시간 실행 확인',
-      detail: '초안 수정, 블로그 게시, 주식 카페 답변은 모두 출근 전·점심시간·퇴근 후 또는 주말에만 진행한다.',
+      detail: '초안 수정, 블로그 게시, 주식 카페 답변, 쓰레드 게시는 모두 출근 전·점심시간·퇴근 후 또는 주말에만 진행한다.',
       required: true,
     },
     {
@@ -373,7 +393,7 @@ export function generateWeeklyOutreachPack(options: {
   weekNumber?: number;
   generatedDate?: string;
   prodUrl?: string;
-} = {}): WeeklyOutreachPack {
+} = {}): GeneratedWeeklyOutreachPack {
   const rawWeek = options.weekNumber ?? 1;
   const weekNumber =
     typeof rawWeek === 'number' && Number.isFinite(rawWeek)
@@ -398,31 +418,39 @@ export function generateWeeklyOutreachPack(options: {
     excludedChannels: EXCLUDED_CHANNELS,
     bridgeBlogDrafts: buildBridgeBlogDraftsForWeek(prodUrl, weekCode, weekNumber),
     stockCafePacks: buildStockCafePacksForWeek(prodUrl, weekCode, weekNumber),
+    threadsPacks: buildThreadsPacksForWeek(prodUrl, weekCode, weekNumber),
     feedbackLoop: {
       recordMaturationCommands: [
         `npm run rsi:growth -- --record-maturation --share-note "${weekCode} 기존 블로그 브리지 3편 게시" --outreach-log "${weekCode}_bridge_blog"`,
         `npm run rsi:growth -- --record-maturation --share-note "${weekCode} 주식 카페 가치 우선 정리글 게시" --outreach-log "${weekCode}_stock_cafe"`,
+        `npm run rsi:growth -- --record-maturation --share-note "${weekCode} 쓰레드 2부작 2세트 게시" --outreach-log "${weekCode}_threads"`,
       ],
       ga4CheckCommands: ['npm run analytics:remote -- --days 7', 'npm run rsi:growth -- --days 7'],
       metricsToReview: [
         'GA4 7일 평균 한국 실유저 DAU (koreaHuman7dAvgDau, 봇 제외)',
         '네이버 검색 유입 (naverSearchBreakdown PC vs 모바일 세션·참여율)',
-        '외부 브리지 블로그와 주식 카페 유입 (outreachBreakdown.bridge_blog vs stock_cafe)',
+        '외부 브리지 블로그, 주식 카페, 쓰레드 유입 (outreachBreakdown.bridge_blog, stock_cafe, threads)',
         '도구 상호작용 및 공유 이벤트 (toolInteractionEvents, shareEvents)',
       ],
       nextWeekOptimizationRule:
-        '다음 주 실행팩에서는 이번 주 참여 세션과 도구 실행 전환이 가장 높았던 주제와 카페 포맷 비중을 확대하고, 노출 대비 클릭이 낮은 키워드의 표와 제목을 교체한다.',
+        '다음 주 실행팩에서는 이번 주 참여 세션과 도구 실행 전환이 가장 높았던 주제와 채널 비중을 확대하고, 노출 대비 클릭이 낮은 키워드의 표와 제목을 교체한다.',
     },
   };
 }
 
-function scanWritingQuality(field: string, text: string, errors: string[]): void {
+function scanWritingQuality(field: string, text: string, errors: string[], checkRawBoldParticle = false): void {
   for (const phrase of FORBIDDEN_AI_PHRASES) {
     if (text.includes(phrase)) errors.push(`[${field}] 금지된 AI 표현 포함: "${phrase}"`);
   }
   if (hasClicheOrReportJargon(text)) errors.push(`[${field}] 보고서 상투어 또는 칼럼 클리셰 감지`);
   if (hasPreviewOrTranslationSlop(text)) errors.push(`[${field}] 목차 예고체 또는 영어 번역투 감지`);
   if (hasSoliloquyOrSummaryConnector(text)) errors.push(`[${field}] 마무리 독백 어미 또는 요약 접속사 감지`);
+  if (checkRawBoldParticle && RAW_MARKDOWN_HANGUL_PARTICLE_RE.test(text)) {
+    errors.push(`[${field}] 조사 인접 원시 마크다운 강조 기호 감지`);
+  }
+  if (PERSONAL_SOCIAL_HANDLE_RE.test(text)) {
+    errors.push(`[${field}] 개인 SNS 계정 핸들 노출 금지 (브랜드는 roundfolio.net만 사용)`);
+  }
 }
 
 function checkHeadingsClean(field: string, markdown: string, errors: string[]): void {
@@ -432,17 +460,30 @@ function checkHeadingsClean(field: string, markdown: string, errors: string[]): 
   }
 }
 
-export function validateWeeklyOutreachPack(pack: WeeklyOutreachPack): OutreachPackValidationResult {
+export function validateWeeklyOutreachPack(
+  pack: WeeklyOutreachPackWithThreads,
+  options: { allowLegacyWithoutThreads?: boolean } = {},
+): OutreachPackValidationResult {
   const errors: string[] = [];
   if (pack.complianceChecklist.length < 5) errors.push('복무 안전 사전 점검 체크리스트는 최소 5개 항목이 필요합니다.');
+  const complianceIds = new Set(pack.complianceChecklist.map((item) => item.id));
+  for (const reqId of REQUIRED_COMPLIANCE_IDS) {
+    if (!complianceIds.has(reqId)) errors.push(`필수 복무 안전 점검 항목 누락: ${reqId}`);
+  }
+  for (const item of pack.complianceChecklist) {
+    if (PERSONAL_SOCIAL_HANDLE_RE.test(`${item.label} ${item.detail}`)) {
+      errors.push(`[compliance:${item.id}] 개인 SNS 계정 핸들 노출 금지`);
+    }
+  }
   if (!pack.excludedChannels.some((ch) => ch.includes('블라인드'))) errors.push('제외 채널 목록에 블라인드가 포함되어야 합니다.');
   if (pack.bridgeBlogDrafts.length < 3) errors.push('기존 운영 블로그 브리지 리라이트 초안은 최소 3편이 필요합니다.');
   if (pack.stockCafePacks.length < 3) errors.push('주식 카페 답변 정리팩은 최소 3개 주제가 필요합니다.');
+  const checkSlotBoldParticle = resolveOutreachRotationSlot(pack.weekNumber) !== 1;
 
   for (const draft of pack.bridgeBlogDrafts) {
     if (hasDecorativePunctuation(draft.title)) errors.push(`[blog:${draft.slug}] 제목 장식 기호 감지: ${draft.title}`);
-    scanWritingQuality(`blog:${draft.slug}:title`, draft.title, errors);
-    scanWritingQuality(`blog:${draft.slug}:body`, draft.bodyMarkdown, errors);
+    scanWritingQuality(`blog:${draft.slug}:title`, draft.title, errors, true);
+    scanWritingQuality(`blog:${draft.slug}:body`, draft.bodyMarkdown, errors, checkSlotBoldParticle);
     checkHeadingsClean(`blog:${draft.slug}`, draft.bodyMarkdown, errors);
     if (!draft.utmUrl.includes('utm_source=bridge_blog') || !draft.utmUrl.includes(`utm_campaign=${pack.weekCode}_`)) {
       errors.push(`[blog:${draft.slug}] bridge_blog UTM 파라미터 누락`);
@@ -457,8 +498,8 @@ export function validateWeeklyOutreachPack(pack: WeeklyOutreachPack): OutreachPa
     }
     const a = cafe.trackALinkAllowed;
     if (hasDecorativePunctuation(a.title)) errors.push(`[cafeA:${cafe.slug}] 제목 장식 기호 감지: ${a.title}`);
-    scanWritingQuality(`cafeA:${cafe.slug}:title`, a.title, errors);
-    scanWritingQuality(`cafeA:${cafe.slug}:body`, a.bodyMarkdown, errors);
+    scanWritingQuality(`cafeA:${cafe.slug}:title`, a.title, errors, true);
+    scanWritingQuality(`cafeA:${cafe.slug}:body`, a.bodyMarkdown, errors, checkSlotBoldParticle);
     checkHeadingsClean(`cafeA:${cafe.slug}`, a.bodyMarkdown, errors);
     if (!a.utmUrl.includes('utm_source=stock_cafe') || !a.utmUrl.includes(`utm_campaign=${pack.weekCode}_`)) {
       errors.push(`[cafeA:${cafe.slug}] stock_cafe UTM 파라미터 누락`);
@@ -467,8 +508,8 @@ export function validateWeeklyOutreachPack(pack: WeeklyOutreachPack): OutreachPa
 
     const b = cafe.trackBNoLink;
     if (hasDecorativePunctuation(b.title)) errors.push(`[cafeB:${cafe.slug}] 제목 장식 기호 감지: ${b.title}`);
-    scanWritingQuality(`cafeB:${cafe.slug}:title`, b.title, errors);
-    scanWritingQuality(`cafeB:${cafe.slug}:body`, b.bodyMarkdown, errors);
+    scanWritingQuality(`cafeB:${cafe.slug}:title`, b.title, errors, true);
+    scanWritingQuality(`cafeB:${cafe.slug}:body`, b.bodyMarkdown, errors, checkSlotBoldParticle);
     checkHeadingsClean(`cafeB:${cafe.slug}`, b.bodyMarkdown, errors);
     if (!b.bodyMarkdown.includes('|---|')) errors.push(`[cafeB:${cafe.slug}] 비교표 누락`);
     for (const s of [b.title, b.bodyMarkdown, ...b.searchKeywords]) {
@@ -476,10 +517,14 @@ export function validateWeeklyOutreachPack(pack: WeeklyOutreachPack): OutreachPa
     }
   }
 
+  if (!(options.allowLegacyWithoutThreads && pack.threadsPacks === undefined)) {
+    validateThreadsPacks(pack.threadsPacks, pack.weekCode, pack.prodUrl, errors);
+  }
+
   return { ok: errors.length === 0, errors };
 }
 
-export function formatWeeklyOutreachPackMarkdown(pack: WeeklyOutreachPack): string {
+export function formatWeeklyOutreachPackMarkdown(pack: WeeklyOutreachPackWithThreads): string {
   const lines: string[] = [
     `# 라운드 주간 바깥작업 실행팩 ${pack.weekCode.toUpperCase()}`,
     '',
@@ -538,8 +583,12 @@ export function formatWeeklyOutreachPackMarkdown(pack: WeeklyOutreachPack): stri
       '',
     );
   }
+  const hasThreads = Array.isArray(pack.threadsPacks) && pack.threadsPacks.length > 0;
+  if (hasThreads) {
+    lines.push(...formatThreadsPacksMarkdown(pack.threadsPacks!));
+  }
   lines.push(
-    '## 4. 다음 주 환류 체크포인트',
+    `## ${hasThreads ? '5' : '4'}. 다음 주 환류 체크포인트`,
     '',
     '### 실행 기록 저장 명령',
     '',
@@ -583,7 +632,7 @@ export function writeWeeklyOutreachPack(options: {
   prodUrl?: string;
   outPath?: string;
 }): {
-  pack: WeeklyOutreachPack;
+  pack: GeneratedWeeklyOutreachPack;
   mdPath: string;
   jsonPath: string;
   validation: OutreachPackValidationResult;

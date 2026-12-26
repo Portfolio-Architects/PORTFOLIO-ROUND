@@ -37,27 +37,19 @@ import {
   recordMaturationUpdate,
 } from '../../../scripts/growth-rsi/maturation.js';
 import {
+  ALL_THREADS_CARD_SLUGS,
   formatWeeklyOutreachPackMarkdown,
   generateWeeklyOutreachPack,
+  THREADS_CARD_HUB_MAP,
   validateWeeklyOutreachPack,
   writeWeeklyOutreachPack,
+  type GeneratedWeeklyOutreachPack,
+  type WeeklyOutreachPackWithThreads,
 } from '../../../scripts/growth-rsi/outreach-pack.js';
 import { CORE_PUBLIC_ROUTES } from '../../../scripts/growth-rsi/prod-growth-probe.js';
-import {
-  createGrowthHistoryEntry,
-  formatGrowthConsoleSummary,
-  formatGrowthReportMarkdown,
-} from '../../../scripts/growth-rsi/reporter.js';
-import {
-  findExpiredStatuteWatchItems,
-  GROWTH_EXPANSION_BACKLOG,
-  listExpansionBacklogByWave,
-} from '../../../scripts/growth-rsi/roadmap-catalog.js';
-import type {
-  EngineeringGuardSnapshot,
-  ProdGrowthProbeResult,
-  WeeklyOutreachPack,
-} from '../../../scripts/growth-rsi/types.js';
+import { createGrowthHistoryEntry, formatGrowthConsoleSummary, formatGrowthReportMarkdown } from '../../../scripts/growth-rsi/reporter.js';
+import { findExpiredStatuteWatchItems, GROWTH_EXPANSION_BACKLOG, listExpansionBacklogByWave } from '../../../scripts/growth-rsi/roadmap-catalog.js';
+import type { EngineeringGuardSnapshot, ProdGrowthProbeResult, WeeklyOutreachPack } from '../../../scripts/growth-rsi/types.js';
 import { FORBIDDEN_AI_PHRASES } from '../src/lib/investor-life/quality-rules/constants.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -76,12 +68,8 @@ function makeTrafficQuality(overrides: Partial<Ga4TrafficQualityDiagnostics> = {
     humanLikelySessions: 200,
     humanLikelyEngagedRate: 0.75,
     reasonCounts: {
-      mobile_desktop_resolution: 0,
-      headless_viewport: 0,
-      gtm_probe: 0,
-      ga_ignore_probe: 0,
-      missing_client_metadata: 0,
-      non_kr_zero_engagement: 0,
+      mobile_desktop_resolution: 0, headless_viewport: 0, gtm_probe: 0,
+      ga_ignore_probe: 0, missing_client_metadata: 0, non_kr_zero_engagement: 0,
     },
     topAnomalies: [],
     ...overrides,
@@ -90,75 +78,35 @@ function makeTrafficQuality(overrides: Partial<Ga4TrafficQualityDiagnostics> = {
 
 function makePassingGuard(): EngineeringGuardSnapshot {
   return {
-    available: true,
-    generatedAt: '2026-12-25T00:00:00Z',
-    ageDays: 0,
-    totalScore: 100,
-    clientJsGzipKb: 422.4,
-    workerGzipKb: 630.3,
-    totalSuppressions: 0,
-    budgetBreaches: [],
-    passed: true,
-    reasons: [],
+    available: true, generatedAt: '2026-12-25T00:00:00Z', ageDays: 0, totalScore: 100,
+    clientJsGzipKb: 422.4, workerGzipKb: 630.3, totalSuppressions: 0,
+    budgetBreaches: [], passed: true, reasons: [],
   };
 }
 
 function makeLiveProbe(overrides: Partial<ProdGrowthProbeResult> = {}): ProdGrowthProbeResult {
   const slugs = Array.from({ length: 22 }, (_, i) => `guide-${i + 1}`);
   return {
-    mode: 'live',
-    prodUrl: 'https://roundfolio.net',
-    checkedAt: '2026-12-25T09:00:00Z',
-    coreRoutes: CORE_PUBLIC_ROUTES.map((p) => ({
-      path: p,
-      status: 200,
-      ok: true,
-      hasCanonical: true,
-      hasJsonLd: true,
-    })),
-    sitemapOk: true,
-    sitemapHasStaticLastmod: true,
-    rssOk: true,
-    rssHasLastBuildDate: true,
-    robotsOk: true,
-    aboutHasMailto: true,
-    aboutCoversCoreTools: true,
-    privacyOk: true,
-    hasNaverMeta: true,
-    hasAdsenseMeta: true,
-    adsTxtStatus: 200,
-    adminBlocked404: true,
-    ingestBlocked401: true,
+    mode: 'live', prodUrl: 'https://roundfolio.net', checkedAt: '2026-12-25T09:00:00Z',
+    coreRoutes: CORE_PUBLIC_ROUTES.map((p) => ({ path: p, status: 200, ok: true, hasCanonical: true, hasJsonLd: true })),
+    sitemapOk: true, sitemapHasStaticLastmod: true, rssOk: true, rssHasLastBuildDate: true, robotsOk: true,
+    aboutHasMailto: true, aboutCoversCoreTools: true, privacyOk: true, hasNaverMeta: true, hasAdsenseMeta: true,
+    adsTxtStatus: 200, adminBlocked404: true, ingestBlocked401: true,
     publishedSlugs: slugs,
     publishedAudits: slugs.map((slug) => ({
-      slug,
-      url: `https://roundfolio.net/briefings/${slug}`,
-      status: 200,
-      ok: true,
-      readableCharCount: 2300,
-      meets1500Chars: true,
-      hasArticleJsonLd: true,
-      hasArticleImage: true,
-      hasContextualHubs: true,
-      hasRawMarkdownLeak: false,
-      rawMarkdownMatches: [],
-      publishedAt: '2026-12-01T00:00:00Z',
+      slug, url: `https://roundfolio.net/briefings/${slug}`, status: 200, ok: true,
+      readableCharCount: 2300, meets1500Chars: true, hasArticleJsonLd: true, hasArticleImage: true,
+      hasContextualHubs: true, hasRawMarkdownLeak: false, rawMarkdownMatches: [], publishedAt: '2026-12-01T00:00:00Z',
     })),
-    draftBriefings: [],
-    draftStateSource: 'api',
+    draftBriefings: [], draftStateSource: 'api',
     ...overrides,
   };
 }
 
 function makeV2Analytics(): RemoteAnalyticsResult {
   const krOv = {
-    activeUsers: 160,
-    sessions: 190,
-    screenPageViews: 390,
-    engagedSessions: 135,
-    engagementRate: 0.7105,
-    averageSessionDurationSec: 130,
-    userEngagementDurationSec: 14500,
+    activeUsers: 160, sessions: 190, screenPageViews: 390, engagedSessions: 135,
+    engagementRate: 0.7105, averageSessionDurationSec: 130, userEngagementDurationSec: 14500,
   };
   return {
     authIdentity: 'test@example.com',
@@ -661,9 +609,14 @@ describe('GA4 v2 attribution, 7d rolling Korea DAU, growth-rsi v2 & weekly outre
     expect(fs.existsSync(week1MdPath)).toBe(true);
     expect(fs.existsSync(week1JsonPath)).toBe(true);
     const committedPack = JSON.parse(fs.readFileSync(week1JsonPath, 'utf-8')) as WeeklyOutreachPack;
-    const committedVal = validateWeeklyOutreachPack(committedPack);
+    expect(validateWeeklyOutreachPack(committedPack).ok).toBe(false);
+    const committedVal = validateWeeklyOutreachPack(committedPack, { allowLegacyWithoutThreads: true });
     expect(committedVal.ok, committedVal.errors.join('\n')).toBe(true);
-    expect(pack).toEqual(committedPack);
+    expect(pack.bridgeBlogDrafts).toEqual(committedPack.bridgeBlogDrafts);
+    expect(pack.stockCafePacks).toEqual(committedPack.stockCafePacks);
+    expect(pack.excludedChannels).toEqual(committedPack.excludedChannels);
+    expect(pack.complianceChecklist.map((c) => c.id)).toEqual(committedPack.complianceChecklist.map((c) => c.id));
+    expect(pack.threadsPacks).toHaveLength(2);
   });
 
   it('rotates Week 2/3+ outreach packs with distinct hubs/UTMs, strict AGENTS.md + Track B zero-URL compliance, persisted W02 artifacts, and <=760-line files', () => {
@@ -676,27 +629,18 @@ describe('GA4 v2 attribution, 7d rolling Korea DAU, growth-rsi v2 & weekly outre
     expect(w2.weekCode).toBe('w02');
     expect(w2.complianceChecklist).toHaveLength(5);
     expect(w2.excludedChannels).toEqual(['블라인드 (Blind)', '직장·공무원 인증 게시판', '소속 기관 내부망 및 업무 메신저']);
-    expect(w2.bridgeBlogDrafts.map((d) => d.hubPath)).toEqual([
-      '/tools/us-stock-tax',
-      '/tools/dividend-tax',
-      '/tools/tax-saving-accounts',
-    ]);
+    expect(w2.bridgeBlogDrafts.map((d) => d.hubPath)).toEqual(['/tools/us-stock-tax', '/tools/dividend-tax', '/tools/tax-saving-accounts']);
     expect(w2.bridgeBlogDrafts.map((d) => d.hubPath)).not.toEqual(w1.bridgeBlogDrafts.map((d) => d.hubPath));
     expect(w2.bridgeBlogDrafts.map((d) => new URL(d.utmUrl).searchParams.get('utm_campaign'))).toEqual([
-      'w02_us_stock_tax_250m',
-      'w02_dividend_tax_nhis',
-      'w02_pension_irp_isa',
+      'w02_us_stock_tax_250m', 'w02_dividend_tax_nhis', 'w02_pension_irp_isa',
     ]);
     expect(w1.bridgeBlogDrafts.every((d) => d.utmUrl.includes('utm_campaign=w01_'))).toBe(true);
     expect(w2.bridgeBlogDrafts[0]?.utmUrl).toContain('mode=reverse&limit=basic_250m&intent=profit_cap&realized=0');
     expect(w2.bridgeBlogDrafts[1]?.utmUrl).toContain('kr=600&us=1600&int=0&other=0&ins=dependent');
     expect(w2.bridgeBlogDrafts[2]?.utmUrl).toContain('preset=sp500&monthly=50&years=15&strategy=combo_optimal');
     expect(w2.stockCafePacks.map((c) => new URL(c.trackALinkAllowed.utmUrl).searchParams.get('utm_source'))).toEqual([
-      'stock_cafe',
-      'stock_cafe',
-      'stock_cafe',
+      'stock_cafe', 'stock_cafe', 'stock_cafe',
     ]);
-
     expect(w3.bridgeBlogDrafts.map((d) => new URL(d.utmUrl).pathname)).toEqual([
       '/tools/scenarios/us-stock-tax-fifo-vs-moving-average',
       '/tools/scenarios/us-etf-sp500-real-cost-5-providers',
@@ -709,6 +653,7 @@ describe('GA4 v2 attribution, 7d rolling Korea DAU, growth-rsi v2 & weekly outre
       const res = validateWeeklyOutreachPack(candidate);
       expect(res.ok, `${candidate.weekCode}: ${res.errors.join('\n')}`).toBe(true);
       const md = formatWeeklyOutreachPackMarkdown(candidate);
+      expect(md).toContain('## 4. 채널 3. 쓰레드 2부작 실행팩');
       expect(md).not.toContain('—');
       if (candidate.weekNumber !== 4) {
         expect(/(?:\)|%)\*\*[가-힣]/.test(md), `${candidate.weekCode} raw ** near Hangul particle`).toBe(false);
@@ -729,10 +674,9 @@ describe('GA4 v2 attribution, 7d rolling Korea DAU, growth-rsi v2 & weekly outre
 
     const week2MdPath = path.join(REPO_ROOT, 'editorial', 'growth-reports', 'outreach', 'week-02-pack.md');
     const week2JsonPath = path.join(REPO_ROOT, 'editorial', 'growth-reports', 'outreach', 'week-02-pack.json');
-    expect(fs.existsSync(week2MdPath)).toBe(true);
-    expect(fs.existsSync(week2JsonPath)).toBe(true);
-    const committedW2 = JSON.parse(fs.readFileSync(week2JsonPath, 'utf-8')) as WeeklyOutreachPack;
+    const committedW2 = JSON.parse(fs.readFileSync(week2JsonPath, 'utf-8')) as GeneratedWeeklyOutreachPack;
     expect(committedW2).toEqual(w2);
+    expect(committedW2.threadsPacks.map((t) => t.slug)).toEqual(['01-us-stock-tax-250m', '02-tax-saving-accounts-900m']);
     expect(validateWeeklyOutreachPack(committedW2).ok).toBe(true);
     expect(fs.readFileSync(week2MdPath, 'utf-8')).toBe(formatWeeklyOutreachPackMarkdown(committedW2));
 
@@ -740,6 +684,59 @@ describe('GA4 v2 attribution, 7d rolling Korea DAU, growth-rsi v2 & weekly outre
       fs.readFileSync(path.join(REPO_ROOT, relPath), 'utf-8').split(/\r?\n/).length;
     expect(lineCountOf('scripts/growth-rsi/outreach-pack.ts')).toBeLessThanOrEqual(760);
     expect(lineCountOf('scripts/growth-rsi/outreach-pack-rotations.ts')).toBeLessThan(400);
+    expect(lineCountOf('scripts/growth-rsi/outreach-pack-threads.ts')).toBeLessThanOrEqual(500);
     expect(lineCountOf('apps/web/tests/growth-rsi-v2-outreach.test.ts')).toBeLessThanOrEqual(760);
+  });
+
+  it('covers all 6 tax calculators in Channel 3 Threads 3-week rotation and enforces URL-free Post 1/2, UTM Reply 2/2, card paths, AGENTS.md style, and privacy/compliance gates', () => {
+    const weeks = [1, 2, 3, 4, 5].map((weekNumber) =>
+      generateWeeklyOutreachPack({ weekNumber, generatedDate: '2026-12-26', prodUrl: 'https://roundfolio.net' }),
+    );
+    const [w1, w2, w3, w4, w5] = weeks as [
+      GeneratedWeeklyOutreachPack,
+      GeneratedWeeklyOutreachPack,
+      GeneratedWeeklyOutreachPack,
+      GeneratedWeeklyOutreachPack,
+      GeneratedWeeklyOutreachPack,
+    ];
+    const cycleItems = [...w1.threadsPacks, ...w2.threadsPacks, ...w3.threadsPacks];
+    expect(w1.threadsPacks).toHaveLength(2);
+    expect(w2.threadsPacks).toHaveLength(2);
+    expect(w3.threadsPacks).toHaveLength(2);
+    expect([...cycleItems.map((t) => t.slug)].sort()).toEqual([...ALL_THREADS_CARD_SLUGS].sort());
+    expect(w4.threadsPacks.map((t) => t.slug)).toEqual(w1.threadsPacks.map((t) => t.slug));
+    expect(w5.threadsPacks.map((t) => t.slug)).toEqual(w2.threadsPacks.map((t) => t.slug));
+
+    for (const pack of [w1, w2, w3]) {
+      for (const item of pack.threadsPacks) {
+        expect(item.hubPath).toBe(THREADS_CARD_HUB_MAP[item.slug]);
+        expect(item.post1Main.attachedCards.aspect4x3Path).toBe(`editorial/growth-reports/threads/cards/${item.slug}-4x3.png`);
+        expect(item.post1Main.attachedCards.aspect4x5Path).toBe(`editorial/growth-reports/threads/cards/${item.slug}-4x5.png`);
+        expect(/(?:https?:\/\/|\bwww\.|roundfolio\.net)/i.test(item.post1Main.bodyText)).toBe(false);
+        expect(item.post1Main.bodyText.length).toBeLessThanOrEqual(500);
+        const u = new URL(item.post2Reply.utmUrl);
+        expect(u.hostname).toBe('roundfolio.net');
+        expect(u.pathname).toBe(item.hubPath);
+        expect(u.searchParams.get('utm_source')).toBe('threads');
+        expect(u.searchParams.get('utm_medium')).toBe('post');
+        expect(u.searchParams.get('utm_campaign')).toBe(`${pack.weekCode}_${item.slug}`);
+        expect([...u.searchParams.keys()].some((k) => !k.startsWith('utm_'))).toBe(true);
+        expect(item.post2Reply.replyText).toContain(item.post2Reply.utmUrl);
+        expect(item.post2Reply.replyText.length).toBeLessThanOrEqual(500);
+      }
+    }
+
+    const poisonFirst = (patch: (t: GeneratedWeeklyOutreachPack['threadsPacks'][number]) => GeneratedWeeklyOutreachPack['threadsPacks'][number]): WeeklyOutreachPackWithThreads => ({
+      ...w2,
+      threadsPacks: [patch(w2.threadsPacks[0]!), w2.threadsPacks[1]!],
+    });
+    expect(validateWeeklyOutreachPack(poisonFirst((t) => ({ ...t, post1Main: { ...t.post1Main, bodyText: `${t.post1Main.bodyText}\nhttps://roundfolio.net/tools/us-stock-tax` } }))).ok).toBe(false);
+    expect(validateWeeklyOutreachPack(poisonFirst((t) => ({ ...t, post1Main: { ...t.post1Main, bodyText: `${t.post1Main.bodyText}\nroundfolio.net` } }))).ok).toBe(false);
+    expect(validateWeeklyOutreachPack(poisonFirst((t) => ({ ...t, post2Reply: { ...t.post2Reply, utmUrl: t.post2Reply.utmUrl.replace('utm_source=threads', 'utm_source=blog') } }))).ok).toBe(false);
+    expect(validateWeeklyOutreachPack(poisonFirst((t) => ({ ...t, post1Main: { ...t.post1Main, attachedCards: { ...t.post1Main.attachedCards, aspect4x3Path: 'wrong/card.png' } } }))).ok).toBe(false);
+    expect(validateWeeklyOutreachPack(poisonFirst((t) => ({ ...t, post1Main: { ...t.post1Main, bodyText: `${t.post1Main.bodyText}\n결국 게임의 룰이 달라졌다` } }))).ok).toBe(false);
+    expect(validateWeeklyOutreachPack(poisonFirst((t) => ({ ...t, post1Main: { ...t.post1Main, bodyText: `${t.post1Main.bodyText}\n(22%)**이 적용된다` } }))).ok).toBe(false);
+    expect(validateWeeklyOutreachPack(poisonFirst((t) => ({ ...t, post1Main: { ...t.post1Main, bodyText: `${t.post1Main.bodyText}\n@personal_handle` } }))).ok).toBe(false);
+    expect(validateWeeklyOutreachPack({ ...w2, complianceChecklist: w2.complianceChecklist.filter((c) => c.id !== 'no_civil_servant_identity') }).ok).toBe(false);
   });
 });

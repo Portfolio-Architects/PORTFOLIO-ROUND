@@ -5,6 +5,7 @@ import AdSlot from '../../components/AdSlot.astro';
 import { DividendTaxCalculator } from '../../components/tools/DividendTaxCalculator.tsx';
 import ToolCompletionStrip from '../../components/tools/ToolCompletionStrip.astro';
 import ToolCompanionDiscovery from '../../components/tools/ToolCompanionDiscovery.astro';
+import ToolSocialLandingBanner from '../../components/tools/ToolSocialLandingBanner.astro';
 import Q1ProgressiveScript from '../../components/tools/Q1ProgressiveScript.astro';
 import { DIVIDEND_TAX_GUIDE } from '../../data/tools/dividend-tax-guide.js';
 import {
@@ -23,6 +24,7 @@ import {
   parseDividendTaxQuery,
   parseDividendTaxShare,
 } from '../../lib/tools/dividend-tax.js';
+import { resolveSocialLandingContext } from '../../lib/tools/tool-deeplink-presets.js';
 
 const sp = Astro.url.searchParams;
 const isProgressiveSync =
@@ -54,6 +56,13 @@ if (isProgressiveSync) {
   return new Response(fragmentHtml, { status: 200, headers });
 }
 
+const socialLanding = resolveSocialLandingContext({
+  toolId: 'dividend-tax',
+  searchParams: sp,
+  referer: Astro.request.headers.get('referer'),
+  hasActivePreset: initialQueryInput !== null,
+  hasSharedBenchmark: initialSharedSummary !== null,
+});
 const part1 = renderSafeMarkdown(DIVIDEND_TAX_GUIDE.part1Markdown, { cacheStatic: true });
 const part2 = renderSafeMarkdown(DIVIDEND_TAX_GUIDE.part2Markdown, { cacheStatic: true });
 const companionDiscovery = getToolCompanionDiscovery('dividend-tax');
@@ -86,7 +95,11 @@ const jsonLd = buildToolPageJsonLd({
 });
 const fullPageData = { texts, relatedBriefings, sectorsByCode, sharedOgMeta, jsonLd };
 
-setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 300 });
+if (socialLanding?.matchedByRefererOnly) {
+  setNoStoreHeaders(Astro.response.headers);
+} else {
+  setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 300 });
+}
 ---
 
 <BaseLayout
@@ -108,14 +121,16 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
     <div data-tool-page-id="dividend-tax" class="mx-auto w-full max-w-[1160px] space-y-10">
       <!-- Tier 1: Interactive Calculator (SSR + progressive enhancement, Zero AdSlots inside manipulation zone) -->
       <section aria-label="배당소득세 금융소득종합과세 건보료 계산기">
+        <ToolSocialLandingBanner placement="top" context={socialLanding} />
         <DividendTaxCalculator
           initialInput={initialQueryInput}
           shareUrl={canonicalUrl}
           initialSharedSummary={initialSharedSummary}
           hasPresetQuery={initialQueryInput !== null}
           hasSharedParams={hasSharedParams}
-          suppressNotice={false}
+          suppressNotice={Boolean(socialLanding)}
         />
+        <ToolSocialLandingBanner placement="next" toolId="dividend-tax" />
       </section>
 
       <nav

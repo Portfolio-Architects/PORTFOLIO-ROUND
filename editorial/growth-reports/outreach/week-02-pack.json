@@ -10,7 +10,7 @@
     {
       "id": "off_duty_hours_only",
       "label": "근무 외 시간 실행 확인",
-      "detail": "초안 수정, 블로그 게시, 주식 카페 답변은 모두 출근 전·점심시간·퇴근 후 또는 주말에만 진행한다.",
+      "detail": "초안 수정, 블로그 게시, 주식 카페 답변, 쓰레드 게시는 모두 출근 전·점심시간·퇴근 후 또는 주말에만 진행한다.",
       "required": true
     },
     {
@@ -185,10 +185,59 @@
       }
     }
   ],
+  "threadsPacks": [
+    {
+      "id": "threads-01-01-us-stock-tax-250m",
+      "slug": "01-us-stock-tax-250m",
+      "hubPath": "/tools/us-stock-tax",
+      "topicLabel": "해외주식 양도세 250만 원 공제와 12월 30일 손익통산 마감",
+      "asOfDate": "2026-12-26",
+      "officialSource": "국세청 및 소득세법 제118조의2",
+      "presetSummary": "수익 1,000만 원, 평가손실 500만 원 손익통산과 연말·연초 분할 매도 조건",
+      "post1Main": {
+        "hookLine": "미국주식 1,000만 원 벌고 12월 31일에 손절하면 올해 양도세 110만 원 못 줄입니다.",
+        "bodyText": "미국주식 1,000만 원 벌고 12월 31일에 손절하면 올해 양도세 110만 원 못 줄입니다.\n\n과세 연도는 주문일이 아니라 대금이 계좌에 들어오는 1영업일 결제일 기준입니다. 12월 31일 한국 증시 휴장이 겹쳐 2026년 귀속 매도는 한국시간 12월 30일 오전까지 마쳐야 합니다.\n\n- 1,000만 원 수익만 확정하면 세금 165만 원\n- 평가손실 500만 원 종목을 마감 전 상계하면 세금 55만 원 (110만 원 절감)\n- 한국 세법에는 30일 재매수 제한이 없어 손절 직후 재매수 가능\n\n구간별 22% 세금과 손익통산 비교표는 카드에 담았습니다.\n기준 국세청·소득세법 제118조의2 (2026-12-26)",
+        "attachedCards": {
+          "aspect4x3Path": "editorial/growth-reports/threads/cards/01-us-stock-tax-250m-4x3.png",
+          "aspect4x5Path": "editorial/growth-reports/threads/cards/01-us-stock-tax-250m-4x5.png",
+          "recommendedRatio": "4:5"
+        }
+      },
+      "post2Reply": {
+        "ctaText": "내 수익과 평가손실 금액을 넣으면 예상 양도세와 250만 원 한도 내 매도 주수가 바로 계산됩니다.",
+        "utmUrl": "https://roundfolio.net/tools/us-stock-tax?gain=1000&loss=500&tlh=1&split=1&utm_source=threads&utm_medium=post&utm_campaign=w02_01-us-stock-tax-250m",
+        "replyText": "내 수익과 평가손실 금액을 넣으면 예상 양도세와 250만 원 한도 내 매도 주수가 바로 계산됩니다.\nhttps://roundfolio.net/tools/us-stock-tax?gain=1000&loss=500&tlh=1&split=1&utm_source=threads&utm_medium=post&utm_campaign=w02_01-us-stock-tax-250m"
+      }
+    },
+    {
+      "id": "threads-02-02-tax-saving-accounts-900m",
+      "slug": "02-tax-saving-accounts-900m",
+      "hubPath": "/tools/tax-saving-accounts",
+      "topicLabel": "연금저축 600만 원과 IRP 300만 원 세액공제 순서와 ISA 비교",
+      "asOfDate": "2026-12-26",
+      "officialSource": "국세청 및 기획재정부 2026 세법개정",
+      "presetSummary": "S&P500 적립, 월 50만 원, 15년, 연금과 ISA 절세 조합 조건",
+      "post1Main": {
+        "hookLine": "연말정산 900만 원 세액공제, IRP부터 채우면 나중에 인출과 비중이 묶입니다.",
+        "bodyText": "연말정산 900만 원 세액공제, IRP부터 채우면 나중에 인출과 비중이 묶입니다.\n\n주식형 ETF를 100% 담을 수 있고 부분 인출이 가능한 연금저축 600만 원을 먼저 채운 뒤, 나머지 300만 원을 IRP에 넣는 순서가 유리합니다.\n\n- 총급여 5,500만 원 이하 16.5% (900만 원 납입 시 최대 148만 5,000원 환급)\n- 총급여 5,500만 원 초과 13.2% (최대 118만 8,000원 환급)\n- 총급여 5,000만~5,500만 구간은 연금 16.5%지만 ISA는 서민형이 아닌 일반형 200만 원 적용\n\n세 계좌 한도와 환급 구간 비교표는 카드에 담았습니다.\n기준 국세청·기획재정부 2026 세법개정 (2026-12-26)",
+        "attachedCards": {
+          "aspect4x3Path": "editorial/growth-reports/threads/cards/02-tax-saving-accounts-900m-4x3.png",
+          "aspect4x5Path": "editorial/growth-reports/threads/cards/02-tax-saving-accounts-900m-4x5.png",
+          "recommendedRatio": "4:5"
+        }
+      },
+      "post2Reply": {
+        "ctaText": "내 급여 구간과 월 적립금을 넣으면 미국 직투와 ISA, 연금저축 15년 세후 잔고를 한 번에 비교할 수 있습니다.",
+        "utmUrl": "https://roundfolio.net/tools/tax-saving-accounts?preset=sp500&monthly=50&years=15&strategy=combo_optimal&utm_source=threads&utm_medium=post&utm_campaign=w02_02-tax-saving-accounts-900m",
+        "replyText": "내 급여 구간과 월 적립금을 넣으면 미국 직투와 ISA, 연금저축 15년 세후 잔고를 한 번에 비교할 수 있습니다.\nhttps://roundfolio.net/tools/tax-saving-accounts?preset=sp500&monthly=50&years=15&strategy=combo_optimal&utm_source=threads&utm_medium=post&utm_campaign=w02_02-tax-saving-accounts-900m"
+      }
+    }
+  ],
   "feedbackLoop": {
     "recordMaturationCommands": [
       "npm run rsi:growth -- --record-maturation --share-note \"w02 기존 블로그 브리지 3편 게시\" --outreach-log \"w02_bridge_blog\"",
-      "npm run rsi:growth -- --record-maturation --share-note \"w02 주식 카페 가치 우선 정리글 게시\" --outreach-log \"w02_stock_cafe\""
+      "npm run rsi:growth -- --record-maturation --share-note \"w02 주식 카페 가치 우선 정리글 게시\" --outreach-log \"w02_stock_cafe\"",
+      "npm run rsi:growth -- --record-maturation --share-note \"w02 쓰레드 2부작 2세트 게시\" --outreach-log \"w02_threads\""
     ],
     "ga4CheckCommands": [
       "npm run analytics:remote -- --days 7",
@@ -197,9 +246,9 @@
     "metricsToReview": [
       "GA4 7일 평균 한국 실유저 DAU (koreaHuman7dAvgDau, 봇 제외)",
       "네이버 검색 유입 (naverSearchBreakdown PC vs 모바일 세션·참여율)",
-      "외부 브리지 블로그와 주식 카페 유입 (outreachBreakdown.bridge_blog vs stock_cafe)",
+      "외부 브리지 블로그, 주식 카페, 쓰레드 유입 (outreachBreakdown.bridge_blog, stock_cafe, threads)",
       "도구 상호작용 및 공유 이벤트 (toolInteractionEvents, shareEvents)"
     ],
-    "nextWeekOptimizationRule": "다음 주 실행팩에서는 이번 주 참여 세션과 도구 실행 전환이 가장 높았던 주제와 카페 포맷 비중을 확대하고, 노출 대비 클릭이 낮은 키워드의 표와 제목을 교체한다."
+    "nextWeekOptimizationRule": "다음 주 실행팩에서는 이번 주 참여 세션과 도구 실행 전환이 가장 높았던 주제와 채널 비중을 확대하고, 노출 대비 클릭이 낮은 키워드의 표와 제목을 교체한다."
   }
 }

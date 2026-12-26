@@ -3,6 +3,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import AdSlot from '../../components/AdSlot.astro';
 import { UsEtfRealCostCalculator } from '../../components/tools/UsEtfRealCostCalculator.tsx';
 import ToolCompletionStrip from '../../components/tools/ToolCompletionStrip.astro';
+import ToolSocialLandingBanner from '../../components/tools/ToolSocialLandingBanner.astro';
 import Q1ProgressiveScript from '../../components/tools/Q1ProgressiveScript.astro';
 import { US_ETF_REAL_COST_GUIDE } from '../../data/tools/us-etf-real-cost-guide.js';
 import {
@@ -15,6 +16,7 @@ import {
 import { renderSafeMarkdown } from '../../lib/markdown.js';
 import { fetchToolFaqBriefingsForCalculator } from '../../lib/queries/tools.js';
 import { buildToolPageJsonLd } from '../../lib/seo/json-ld.js';
+import { resolveSocialLandingContext } from '../../lib/tools/tool-deeplink-presets.js';
 import { parseUsEtfRealCostQuery } from '../../lib/tools/us-etf-real-cost.js';
 
 const sp = Astro.url.searchParams;
@@ -23,6 +25,14 @@ const isProgressiveSync =
   Astro.request.headers.get('x-requested-with') === 'round-q1-sync';
 const initialQueryInput = parseUsEtfRealCostQuery(sp);
 const hasSharedParams = Boolean(sp.get('sh') === '1' && initialQueryInput);
+const socialLanding = isProgressiveSync
+  ? null
+  : resolveSocialLandingContext({
+      toolId: 'us-etf-real-cost',
+      searchParams: sp,
+      referer: Astro.request.headers.get('referer'),
+      hasActivePreset: initialQueryInput !== null,
+    });
 const siteOrigin = resolveSiteOrigin(Astro.locals.runtime?.env?.PUBLIC_SITE_URL, Astro.url);
 const canonicalUrl = `${siteOrigin}/tools/us-etf-real-cost`;
 
@@ -59,7 +69,7 @@ const fullPageData = isProgressiveSync
       return { texts, relatedBriefings, sectorsByCode, jsonLd };
     })();
 
-if (isProgressiveSync) {
+if (isProgressiveSync || socialLanding?.matchedByRefererOnly) {
   setNoStoreHeaders(Astro.response.headers);
 } else {
   setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 300 });
@@ -92,12 +102,14 @@ if (isProgressiveSync) {
     <div data-tool-page-id="us-etf-real-cost" class="mx-auto w-full max-w-[1080px] space-y-10">
       <!-- Tier 1: Interactive Calculator (SSR + progressive enhancement) -->
       <section aria-label="국내상장 미국 ETF 실부담비용 비교기">
+        <ToolSocialLandingBanner placement="top" context={socialLanding} />
         <UsEtfRealCostCalculator
           initialInput={initialQueryInput}
           shareUrl={canonicalUrl}
           hasSharedParams={hasSharedParams}
-          suppressNotice={false}
+          suppressNotice={Boolean(socialLanding)}
         />
+        <ToolSocialLandingBanner placement="next" toolId="us-etf-real-cost" />
       </section>
 
       <nav

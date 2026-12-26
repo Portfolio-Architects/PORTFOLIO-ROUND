@@ -1,14 +1,22 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { DEPENDENT_1M_CHECK_GUIDE } from '../src/data/tools/dependent-1m-check-guide.js';
+import { PRODUCTIVE_ISA_GUIDE } from '../src/data/tools/productive-isa-guide.js';
+import { US_ETF_REAL_COST_GUIDE } from '../src/data/tools/us-etf-real-cost-guide.js';
 import { getInteractiveHubCard, INTERACTIVE_HUB_CARDS } from '../src/lib/seo/internal-links.js';
 import { parseDependent1mCheckQuery } from '../src/lib/tools/dependent-1m-check.js';
 import { parseDividendTaxQuery } from '../src/lib/tools/dividend-tax.js';
 import { parseProductiveIsaQuery } from '../src/lib/tools/productive-isa.js';
 import {
   getCuratedBriefingHubOrder,
+  getToolNextCheckLinks,
   listMappedBriefingHubPresetSlugs,
   parseTaxSavingAccountsPresetQuery,
   parseUsStockTaxPresetQuery,
   resolveBriefingHubDeepLink,
+  resolveSocialLandingContext,
+  type SocialLandingToolId,
 } from '../src/lib/tools/tool-deeplink-presets.js';
 import { parseUsEtfRealCostQuery } from '../src/lib/tools/us-etf-real-cost.js';
 
@@ -216,4 +224,169 @@ describe('tool-deeplink-presets', () => {
       });
     });
   });
+
+  describe('resolveSocialLandingContext & getToolNextCheckLinks (6 tax calculators)', () => {
+    const ALL_TOOL_IDS: readonly SocialLandingToolId[] = [
+      'us-stock-tax',
+      'tax-saving-accounts',
+      'dividend-tax',
+      'us-etf-real-cost',
+      'productive-isa',
+      'dependent-1m-check',
+    ];
+
+    it('returns null on clean direct/organic visits and non-Threads benchmark links', () => {
+      for (const toolId of ALL_TOOL_IDS) {
+        expect(resolveSocialLandingContext({ toolId, searchParams: new URLSearchParams() })).toBeNull();
+        expect(
+          resolveSocialLandingContext({
+            toolId,
+            searchParams: new URLSearchParams('utm_source=google&utm_medium=organic'),
+          }),
+        ).toBeNull();
+        expect(
+          resolveSocialLandingContext({
+            toolId,
+            searchParams: new URLSearchParams('sh=1&g=S&d=100&st=tlh_split'),
+            hasActivePreset: false,
+            hasSharedBenchmark: true,
+          }),
+        ).toBeNull();
+      }
+      // Dividend privacy scorecard URL (`ins` + `ct` + `br` + `sh=1`) must not false-trigger as a preset
+      expect(
+        resolveSocialLandingContext({
+          toolId: 'dividend-tax',
+          searchParams: new URLSearchParams('sh=1&ins=employee&ct=1&cl=1&ld=0&tr=194&br=228&hd=0'),
+        }),
+      ).toBeNull();
+    });
+
+    it('detects Threads utm_source variants, Threads referer, and tool-specific preset queries cleanly', () => {
+      const threadsPreset = resolveSocialLandingContext({
+        toolId: 'us-stock-tax',
+        searchParams: new URLSearchParams('utm_source=threads&gain=1000&loss=500&tlh=1'),
+      });
+      expect(threadsPreset).toMatchObject({
+        isThreads: true,
+        hasPreset: true,
+        matchedByRefererOnly: false,
+        leadLabel: '쓰레드 예시',
+        resetHref: '/tools/us-stock-tax',
+      });
+      expect(threadsPreset?.message).toContain('수익 1,000만 원, 손실 500만 원');
+
+      const threadsNetOnly = resolveSocialLandingContext({
+        toolId: 'dividend-tax',
+        searchParams: new URLSearchParams('utm_source=threads.net'),
+      });
+      expect(threadsNetOnly).toMatchObject({
+        isThreads: true,
+        hasPreset: false,
+        matchedByRefererOnly: false,
+        resetHref: null,
+      });
+
+      const threadsComOnly = resolveSocialLandingContext({
+        toolId: 'productive-isa',
+        searchParams: new URLSearchParams('utm_source=threads.com&age=29&salary=5500'),
+      });
+      expect(threadsComOnly?.isThreads).toBe(true);
+      expect(threadsComOnly?.hasPreset).toBe(true);
+      expect(threadsComOnly?.message).toContain('만 29세, 연봉 5,500만 원');
+      expect(threadsComOnly?.resetHref).toBe('/tools/productive-isa');
+
+      const refererOnly = resolveSocialLandingContext({
+        toolId: 'dependent-1m-check',
+        searchParams: new URLSearchParams(),
+        referer: 'https://www.threads.net/@someone/post/abc',
+      });
+      expect(refererOnly).toMatchObject({
+        isThreads: true,
+        hasPreset: false,
+        matchedByRefererOnly: true,
+        resetHref: null,
+      });
+
+      const sharedPreset = resolveSocialLandingContext({
+        toolId: 'us-etf-real-cost',
+        searchParams: new URLSearchParams('index=sp500&monthly=50&years=15&sh=1'),
+      });
+      expect(sharedPreset).toMatchObject({
+        isThreads: false,
+        hasPreset: true,
+        isSharedCondition: true,
+        leadLabel: '공유된 조건',
+        resetHref: '/tools/us-etf-real-cost',
+      });
+      expect(sharedPreset?.message).toContain('S&P500, 월 50만 원, 15년');
+
+      const depPreset = resolveSocialLandingContext({
+        toolId: 'dependent-1m-check',
+        searchParams: new URLSearchParams('rel=child&gain=180'),
+      });
+      expect(depPreset?.message).toContain('자녀 해외주식 차익 180만 원');
+      expect(depPreset?.resetHref).toBe('/tools/dependent-1m-check');
+    });
+
+    it('provides 2 distinct canonical next-tax-check links for every calculator with clean Korean labels', () => {
+      for (const toolId of ALL_TOOL_IDS) {
+        const links = getToolNextCheckLinks(toolId);
+        expect(links).toHaveLength(2);
+        const ids = links.map((l) => l.id);
+        expect(new Set(ids).size).toBe(2);
+        expect(ids).not.toContain(toolId);
+        for (const link of links) {
+          expect(link.href).toBe(`/tools/${link.id}`);
+          expect(link.label).not.toMatch(/[—:·'‘’]|\*\*|==/);
+        }
+      }
+      expect(getToolNextCheckLinks('us-stock-tax').map((l) => l.id)).toEqual([
+        'dependent-1m-check',
+        'tax-saving-accounts',
+      ]);
+      expect(getToolNextCheckLinks('dividend-tax').map((l) => l.id)).toEqual([
+        'tax-saving-accounts',
+        'productive-isa',
+      ]);
+    });
+
+    it('wires pure-SSR ToolSocialLandingBanner across all 6 /tools/*.astro pages with clean OG metadata and zero prohibited UI classes', () => {
+      const webRoot = path.resolve(import.meta.dirname, '..');
+      const bannerSrc = fs.readFileSync(
+        path.join(webRoot, 'src/components/tools/ToolSocialLandingBanner.astro'),
+        'utf-8',
+      );
+      expect(bannerSrc).toContain('data-testid="tool-social-landing-banner"');
+      expect(bannerSrc).toContain('data-testid="tool-next-tax-checks"');
+      expect(bannerSrc).toContain('기본값 초기화');
+      expect(bannerSrc).toContain('다음 절세 체크');
+      expect(bannerSrc).not.toContain('<script');
+      expect(bannerSrc).not.toContain('backdrop-blur');
+      expect(bannerSrc).not.toContain('rounded-2xl');
+      expect(bannerSrc).not.toMatch(/border-l-\[3px\]|border-l-4/);
+
+      const astroCfg = fs.readFileSync(path.join(webRoot, 'astro.config.mjs'), 'utf-8');
+      expect(astroCfg).toContain('/src/components/tools/ToolSocialLandingBanner.astro');
+
+      for (const toolId of ALL_TOOL_IDS) {
+        const pageSrc = fs.readFileSync(path.join(webRoot, `src/pages/tools/${toolId}.astro`), 'utf-8');
+        expect(pageSrc.split(/\r?\n/).length, `${toolId}.astro line cap`).toBeLessThan(700);
+        expect(pageSrc).toContain('ToolSocialLandingBanner');
+        expect(pageSrc).toContain('resolveSocialLandingContext');
+        expect(pageSrc).toContain('placement="top"');
+        expect(pageSrc).toContain(`placement="next" toolId="${toolId}"`);
+        expect(pageSrc).not.toContain('backdrop-blur');
+        expect(pageSrc).not.toContain('rounded-2xl');
+        expect(pageSrc).not.toMatch(/border-l-\[3px\]|border-l-4/);
+      }
+
+      // Verify Q1 guide SEO/OG titles & descriptions stay free of decorative punctuation
+      for (const guide of [US_ETF_REAL_COST_GUIDE, PRODUCTIVE_ISA_GUIDE, DEPENDENT_1M_CHECK_GUIDE]) {
+        expect(guide.seoTitle).not.toMatch(/[—:·'‘’]|\*\*|==/);
+        expect(guide.seoDescription).not.toMatch(/[—:·'‘’]|\*\*|==/);
+      }
+    });
+  });
 });
+

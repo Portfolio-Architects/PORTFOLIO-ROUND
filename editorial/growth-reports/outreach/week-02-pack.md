@@ -6,7 +6,7 @@
 
 ## 1. 복무 안전 사전 점검 체크리스트
 
-- [ ] **근무 외 시간 실행 확인** (초안 수정, 블로그 게시, 주식 카페 답변은 모두 출근 전·점심시간·퇴근 후 또는 주말에만 진행한다.)
+- [ ] **근무 외 시간 실행 확인** (초안 수정, 블로그 게시, 주식 카페 답변, 쓰레드 게시는 모두 출근 전·점심시간·퇴근 후 또는 주말에만 진행한다.)
 - [ ] **현직 공무원 신분과 직무 정보 미노출** (본문·프로필·댓글 어디에도 공무원 신분, 소속 기관, 내부 업무 사례, 허위 금융 전문가 직함을 적지 않는다.)
 - [ ] **기존 운영 블로그 과거 글과 프로필 1회 사전 점검** (기존 네이버 블로그·티스토리의 프로필 소개, 닉네임, 과거 게시물에 직무·기관 흔적이 남아 있지 않은지 1회 확인한다.)
 - [ ] **블라인드 등 직장 태그 채널 영구 제외** (소속·직장이 자동 표기되는 블라인드, 직장 인증 커뮤니티, 기관 내부망에는 사이트 링크와 홍보 글을 일절 올리지 않는다.)
@@ -237,12 +237,79 @@
 
 본인 급여 구간과 월 적립금, 15년 만기 조건별 세후 실수령액을 비교하려면 검색창에 "라운드 연금저축 ISA 비교 계산기"를 검색해 바로 시뮬레이션해 보실 수 있습니다.
 
-## 4. 다음 주 환류 체크포인트
+## 4. 채널 3. 쓰레드 2부작 실행팩
+
+쓰레드 도달 저하를 피하기 위해 본글(1/2)에는 링크와 도메인을 0건으로 두고 정보 카드만 첨부하며, 게시 직후 첫 답글(2/2)에 1~2줄 안내와 UTM 프리셋 링크를 분리해 올린다.
+
+### 세트 1. 해외주식 양도세 250만 원 공제와 12월 30일 손익통산 마감
+
+- **연결 허브:** `/tools/us-stock-tax` (기준일 2026-12-26, 국세청 및 소득세법 제118조의2)
+- **카드 슬러그:** `01-us-stock-tax-250m`
+- **첨부 카드 4:5 (모바일 권장):** `editorial/growth-reports/threads/cards/01-us-stock-tax-250m-4x5.png`
+- **첨부 카드 4:3 (가로형):** `editorial/growth-reports/threads/cards/01-us-stock-tax-250m-4x3.png`
+- **조건 프리셋:** 수익 1,000만 원, 평가손실 500만 원 손익통산과 연말·연초 분할 매도 조건
+- **추적 링크:** https://roundfolio.net/tools/us-stock-tax?gain=1000&loss=500&tlh=1&split=1&utm_source=threads&utm_medium=post&utm_campaign=w02_01-us-stock-tax-250m
+
+#### 본글 (1/2) 링크 0건
+
+```text
+미국주식 1,000만 원 벌고 12월 31일에 손절하면 올해 양도세 110만 원 못 줄입니다.
+
+과세 연도는 주문일이 아니라 대금이 계좌에 들어오는 1영업일 결제일 기준입니다. 12월 31일 한국 증시 휴장이 겹쳐 2026년 귀속 매도는 한국시간 12월 30일 오전까지 마쳐야 합니다.
+
+- 1,000만 원 수익만 확정하면 세금 165만 원
+- 평가손실 500만 원 종목을 마감 전 상계하면 세금 55만 원 (110만 원 절감)
+- 한국 세법에는 30일 재매수 제한이 없어 손절 직후 재매수 가능
+
+구간별 22% 세금과 손익통산 비교표는 카드에 담았습니다.
+기준 국세청·소득세법 제118조의2 (2026-12-26)
+```
+
+#### 첫 답글 (2/2) UTM 프리셋 링크
+
+```text
+내 수익과 평가손실 금액을 넣으면 예상 양도세와 250만 원 한도 내 매도 주수가 바로 계산됩니다.
+https://roundfolio.net/tools/us-stock-tax?gain=1000&loss=500&tlh=1&split=1&utm_source=threads&utm_medium=post&utm_campaign=w02_01-us-stock-tax-250m
+```
+
+### 세트 2. 연금저축 600만 원과 IRP 300만 원 세액공제 순서와 ISA 비교
+
+- **연결 허브:** `/tools/tax-saving-accounts` (기준일 2026-12-26, 국세청 및 기획재정부 2026 세법개정)
+- **카드 슬러그:** `02-tax-saving-accounts-900m`
+- **첨부 카드 4:5 (모바일 권장):** `editorial/growth-reports/threads/cards/02-tax-saving-accounts-900m-4x5.png`
+- **첨부 카드 4:3 (가로형):** `editorial/growth-reports/threads/cards/02-tax-saving-accounts-900m-4x3.png`
+- **조건 프리셋:** S&P500 적립, 월 50만 원, 15년, 연금과 ISA 절세 조합 조건
+- **추적 링크:** https://roundfolio.net/tools/tax-saving-accounts?preset=sp500&monthly=50&years=15&strategy=combo_optimal&utm_source=threads&utm_medium=post&utm_campaign=w02_02-tax-saving-accounts-900m
+
+#### 본글 (1/2) 링크 0건
+
+```text
+연말정산 900만 원 세액공제, IRP부터 채우면 나중에 인출과 비중이 묶입니다.
+
+주식형 ETF를 100% 담을 수 있고 부분 인출이 가능한 연금저축 600만 원을 먼저 채운 뒤, 나머지 300만 원을 IRP에 넣는 순서가 유리합니다.
+
+- 총급여 5,500만 원 이하 16.5% (900만 원 납입 시 최대 148만 5,000원 환급)
+- 총급여 5,500만 원 초과 13.2% (최대 118만 8,000원 환급)
+- 총급여 5,000만~5,500만 구간은 연금 16.5%지만 ISA는 서민형이 아닌 일반형 200만 원 적용
+
+세 계좌 한도와 환급 구간 비교표는 카드에 담았습니다.
+기준 국세청·기획재정부 2026 세법개정 (2026-12-26)
+```
+
+#### 첫 답글 (2/2) UTM 프리셋 링크
+
+```text
+내 급여 구간과 월 적립금을 넣으면 미국 직투와 ISA, 연금저축 15년 세후 잔고를 한 번에 비교할 수 있습니다.
+https://roundfolio.net/tools/tax-saving-accounts?preset=sp500&monthly=50&years=15&strategy=combo_optimal&utm_source=threads&utm_medium=post&utm_campaign=w02_02-tax-saving-accounts-900m
+```
+
+## 5. 다음 주 환류 체크포인트
 
 ### 실행 기록 저장 명령
 
 - `npm run rsi:growth -- --record-maturation --share-note "w02 기존 블로그 브리지 3편 게시" --outreach-log "w02_bridge_blog"`
 - `npm run rsi:growth -- --record-maturation --share-note "w02 주식 카페 가치 우선 정리글 게시" --outreach-log "w02_stock_cafe"`
+- `npm run rsi:growth -- --record-maturation --share-note "w02 쓰레드 2부작 2세트 게시" --outreach-log "w02_threads"`
 
 ### GA4 UTM과 리퍼러 성과 점검 명령
 
@@ -253,7 +320,7 @@
 
 - GA4 7일 평균 한국 실유저 DAU (koreaHuman7dAvgDau, 봇 제외)
 - 네이버 검색 유입 (naverSearchBreakdown PC vs 모바일 세션·참여율)
-- 외부 브리지 블로그와 주식 카페 유입 (outreachBreakdown.bridge_blog vs stock_cafe)
+- 외부 브리지 블로그, 주식 카페, 쓰레드 유입 (outreachBreakdown.bridge_blog, stock_cafe, threads)
 - 도구 상호작용 및 공유 이벤트 (toolInteractionEvents, shareEvents)
 
-- **다음 주 최적화 원칙:** 다음 주 실행팩에서는 이번 주 참여 세션과 도구 실행 전환이 가장 높았던 주제와 카페 포맷 비중을 확대하고, 노출 대비 클릭이 낮은 키워드의 표와 제목을 교체한다.
+- **다음 주 최적화 원칙:** 다음 주 실행팩에서는 이번 주 참여 세션과 도구 실행 전환이 가장 높았던 주제와 채널 비중을 확대하고, 노출 대비 클릭이 낮은 키워드의 표와 제목을 교체한다.

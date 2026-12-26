@@ -322,6 +322,7 @@ function roundWorkerChunkCoalescing() {
           if (
             clean.endsWith('/src/components/tools/ToolCompanionDiscovery.astro') ||
             clean.endsWith('/src/components/tools/ToolCompletionStrip.astro') ||
+            clean.endsWith('/src/components/tools/ToolSocialLandingBanner.astro') ||
             clean.endsWith('/src/components/tools/ToolSharedBenchmarkBanner.tsx') ||
             clean.endsWith('/src/components/tools/Q1ToolFields.tsx') ||
             clean.endsWith('/src/components/tools/Q1ProgressiveScript.astro')

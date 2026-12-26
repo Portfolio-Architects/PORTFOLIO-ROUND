@@ -236,13 +236,19 @@ export function selectGrowthBottlenecks(input: {
 
   const checkWeeklyOutreach = Boolean(input.requireWeeklyOutreachLog ?? dauObjective);
   if (checkWeeklyOutreach && !hasRecentOutreachLog(adsenseMaturation?.state, nowMs, 7)) {
+    const outCh = dauObjective?.channels.externalOutreach;
+    const channelNote =
+      outCh && outCh.totalSessions !== null
+        ? `, 최근 유입 블로그 ${outCh.bridgeBlogSessions ?? 0} / 카페 ${outCh.stockCafeSessions ?? 0} / 스레드 ${outCh.threadsSessions ?? 0}`
+        : '';
     const daysNote = dauObjective ? ` (DAU 100 마감 D-${dauObjective.daysRemaining})` : '';
     bottlenecks.push({
       id: 'p3_outreach_pack_missing',
       priority: 'P3',
       title: '주간 바깥작업 실행 기록 미등록',
-      evidence: `최근 7일 내 기존 블로그 브리지와 주식 카페 게시 로그 0건${daysNote}`,
-      action: '주간 바깥작업 실행팩 생성 후 근무 외 시간에 게시하고 --record-maturation --share-note로 기록',
+      evidence: `최근 7일 내 네이버 블로그, 주식 카페, 스레드(Threads) 게시 로그 0건${channelNote}${daysNote}`,
+      action:
+        '주간 바깥작업 실행팩(네이버 블로그, 주식 카페, 스레드) 게시 후 --record-maturation --share-note로 기록',
       command: 'npm run rsi:growth -- --outreach-pack',
     });
   }

@@ -80,11 +80,12 @@ export interface Ga4NaverSearchBreakdown extends Ga4AttributionMetrics {
   matchedReferrers: string[];
 }
 
-export type Ga4OutreachChannel = 'bridge_blog' | 'stock_cafe' | 'other_external';
+export type Ga4OutreachChannel = 'bridge_blog' | 'stock_cafe' | 'threads' | 'other_external';
 
 export interface Ga4OutreachBreakdown {
   bridge_blog: Ga4AttributionMetrics;
   stock_cafe: Ga4AttributionMetrics;
+  threads: Ga4AttributionMetrics;
   other_external: Ga4AttributionMetrics;
   total: Ga4AttributionMetrics;
 }
@@ -482,6 +483,7 @@ const SEARCH_ENGINE_EXACT_HOSTS = new Set<string>([
 ]);
 
 const GOOGLE_SEARCH_HOST_RE = /^(?:[a-z0-9-]+\.)*google\.[a-z.]{2,}$/;
+const THREADS_HOST_RE = /^(?:[a-z0-9-]+\.)*threads\.(?:net|com)$/;
 
 export function isSearchEngineHost(host: string): boolean {
   if (!host) return false;
@@ -492,29 +494,34 @@ export function classifyOutreachChannelFromHost(
   host: string,
   siteDomain = 'roundfolio.net',
 ): Ga4OutreachChannel | null {
-  if (!host) return null;
+  if (typeof host !== 'string') return null;
+  const h = host.trim().toLowerCase().replace(/\.+$/, '');
+  if (!h) return null;
   const domainLower = siteDomain.trim().toLowerCase();
-  if (domainLower && (host === domainLower || host.endsWith(`.${domainLower}`))) return null;
+  if (domainLower && (h === domainLower || h.endsWith(`.${domainLower}`))) return null;
   if (
-    host === 'blog.naver.com' ||
-    host === 'm.blog.naver.com' ||
-    host === 'tistory.com' ||
-    host.endsWith('.tistory.com')
+    h === 'blog.naver.com' ||
+    h === 'm.blog.naver.com' ||
+    h === 'tistory.com' ||
+    h.endsWith('.tistory.com')
   ) {
     return 'bridge_blog';
   }
-  if (host === 'cafe.naver.com' || host === 'm.cafe.naver.com') {
+  if (h === 'cafe.naver.com' || h === 'm.cafe.naver.com') {
     return 'stock_cafe';
   }
-  if (isSearchEngineHost(host)) return null;
+  if (THREADS_HOST_RE.test(h)) {
+    return 'threads';
+  }
+  if (isSearchEngineHost(h)) return null;
   return 'other_external';
 }
 
 export function classifyOutreachChannelFromSource(
   source: string,
-): 'bridge_blog' | 'stock_cafe' | null {
+): 'bridge_blog' | 'stock_cafe' | 'threads' | null {
   if (typeof source !== 'string') return null;
-  const s = source.trim().toLowerCase();
+  const s = source.trim().toLowerCase().replace(/\.+$/, '');
   if (!s) return null;
   if (
     s === 'bridge_blog' ||
@@ -534,6 +541,9 @@ export function classifyOutreachChannelFromSource(
     s === 'm.cafe.naver.com'
   ) {
     return 'stock_cafe';
+  }
+  if (s === 'threads' || s === 'barcelona' || THREADS_HOST_RE.test(s)) {
+    return 'threads';
   }
   return null;
 }
@@ -604,6 +614,7 @@ export function buildOutreachBreakdown(
 ): Ga4OutreachBreakdown {
   const refBridge = emptyAttributionMetrics();
   const refCafe = emptyAttributionMetrics();
+  const refThreads = emptyAttributionMetrics();
   const otherExternal = emptyAttributionMetrics();
 
   for (const row of Array.isArray(koreaReferrers) ? koreaReferrers : []) {
@@ -612,23 +623,27 @@ export function buildOutreachBreakdown(
     const channel = classifyOutreachChannelFromHost(host, siteDomain);
     if (channel === 'bridge_blog') addAttributionMetrics(refBridge, row);
     else if (channel === 'stock_cafe') addAttributionMetrics(refCafe, row);
+    else if (channel === 'threads') addAttributionMetrics(refThreads, row);
     else if (channel === 'other_external') addAttributionMetrics(otherExternal, row);
   }
 
   const srcBridge = emptyAttributionMetrics();
   const srcCafe = emptyAttributionMetrics();
+  const srcThreads = emptyAttributionMetrics();
   for (const row of Array.isArray(sources) ? sources : []) {
     if (!row) continue;
     const channel = classifyOutreachChannelFromSource(row.source);
     if (channel === 'bridge_blog') addAttributionMetrics(srcBridge, row);
     else if (channel === 'stock_cafe') addAttributionMetrics(srcCafe, row);
+    else if (channel === 'threads') addAttributionMetrics(srcThreads, row);
   }
 
   const bridge_blog = srcBridge.sessions >= refBridge.sessions ? srcBridge : refBridge;
   const stock_cafe = srcCafe.sessions >= refCafe.sessions ? srcCafe : refCafe;
-  const total = sumAttributionMetrics(bridge_blog, stock_cafe, otherExternal);
+  const threads = srcThreads.sessions >= refThreads.sessions ? srcThreads : refThreads;
+  const total = sumAttributionMetrics(bridge_blog, stock_cafe, threads, otherExternal);
 
-  return { bridge_blog, stock_cafe, other_external: otherExternal, total };
+  return { bridge_blog, stock_cafe, threads, other_external: otherExternal, total };
 }
 
 export function summarizeToolAndShareEvents(
