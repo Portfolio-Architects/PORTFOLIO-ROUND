@@ -16,8 +16,12 @@ import {
   setNoStoreHeaders,
   setPublicCacheHeaders,
 } from '../lib/db.js';
-import { getScenarioCatalogLastModified } from '../lib/scenarios/catalog.js';
-import { resolveResearchSectorOgImage } from '../lib/share/og-meta.js';
+import {
+  getScenarioCatalogLastModified,
+  getScenarioCategoryMeta,
+  listPublishedScenarios,
+} from '../lib/scenarios/catalog.js';
+import { resolveResearchSectorOgImage, resolveToolOgImage } from '../lib/share/og-meta.js';
 import { escapeXml } from '../lib/xml.js';
 
 const FALLBACK_BUILD_ISO = '2026-12-20T00:00:00.000Z';
@@ -143,6 +147,8 @@ export const GET: APIRoute = async ({ locals, url }) => {
     });
   }
 
+  const publishedScenarios = listPublishedScenarios();
+
   const evergreenHubs: ReadonlyArray<{
     path: string;
     title: string;
@@ -178,8 +184,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
     {
       path: '/tools/scenarios',
       title: '상황별 투자 세금 계산 시나리오',
-      description:
-        '해외주식 양도세 구간, 선입선출과 이동평균, 미국 ETF 5사 실부담, 생산적금융 ISA와 배당 건보료 경계선 12가지 실전 계산 시나리오 모음입니다.',
+      description: `해외주식 양도세 구간, 선입선출과 이동평균, 미국 ETF 5사 실부담, 생산적금융 ISA와 배당 건보료 경계선 ${publishedScenarios.length}가지 실전 계산 시나리오 모음입니다.`,
       category: '투자 계산기',
       updatedAt: getScenarioCatalogLastModified(),
       ogPath: '/og/tools.png',
@@ -228,6 +233,37 @@ export const GET: APIRoute = async ({ locals, url }) => {
       pubDateRfc: new Date(pubDateMs).toUTCString(),
       category: hub.category,
       description: hub.description,
+      imageUrl,
+      imageType: detectImageMimeType(imageUrl),
+    });
+  }
+
+  const seenScenarioPaths = new Set<string>();
+  for (const scenario of publishedScenarios) {
+    const canonicalPath =
+      typeof scenario.canonicalPath === 'string' ? scenario.canonicalPath.trim() : '';
+    if (!canonicalPath.startsWith('/tools/scenarios/') || seenScenarioPaths.has(canonicalPath)) {
+      continue;
+    }
+    seenScenarioPaths.add(canonicalPath);
+    const categoryMeta = getScenarioCategoryMeta(scenario.category);
+    const calculatorPath = scenario.calculatorHref.split(/[?#]/, 1)[0] ?? '';
+    const calculatorOgPath = resolveToolOgImage(calculatorPath);
+    const ogPath =
+      calculatorOgPath !== '/og/tools.png'
+        ? calculatorOgPath
+        : resolveToolOgImage(categoryMeta.primaryToolHref);
+    const imageUrl = toAbsoluteImageUrl(siteOrigin, ogPath);
+    const pubDateMs = resolveSafeTimestampMs(scenario.asOf);
+    const description = extractExcerpt(scenario.summary, '', scenario.seoDescription, 360);
+
+    entries.push({
+      title: scenario.title,
+      link: `${siteOrigin}${canonicalPath}`,
+      pubDateMs,
+      pubDateRfc: new Date(pubDateMs).toUTCString(),
+      category: categoryMeta.shortLabel,
+      description,
       imageUrl,
       imageType: detectImageMimeType(imageUrl),
     });

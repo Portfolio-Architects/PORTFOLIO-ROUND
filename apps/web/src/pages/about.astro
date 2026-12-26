@@ -1,12 +1,21 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import {
+  DEPENDENT_1M_CHECK_CARD_META,
+  DIVIDEND_TAX_CARD_META,
+  PRODUCTIVE_ISA_CARD_META,
+  TAX_SAVING_ACCOUNTS_CARD_META,
+  US_ETF_REAL_COST_CARD_META,
+  US_STOCK_TAX_CARD_META,
+} from '../data/tools/tool-card-meta.js';
+import {
   getDbFromLocals,
   loadSiteContext,
   resolveSiteOrigin,
   setPublicCacheHeaders,
 } from '../lib/db.js';
 import { isSafeEmail, renderSafeMarkdown } from '../lib/markdown.js';
+import { listPublishedScenarios } from '../lib/scenarios/catalog.js';
 import { buildWebPageJsonLd } from '../lib/seo/json-ld.js';
 
 const db = getDbFromLocals(Astro.locals);
@@ -18,6 +27,19 @@ const aboutSeoDescription = `${brandName}의 실용 절세 계산기·세금 가
 const contactEmail = (texts['about.contact_email'] ?? '').trim();
 const hasValidContactEmail = isSafeEmail(contactEmail);
 const { html } = renderSafeMarkdown(texts['about.body_markdown'] || '');
+
+const publishedScenarioCount = listPublishedScenarios().length;
+const inlineLinkClass =
+  'underline decoration-[var(--border-strong)] underline-offset-4 transition-colors hover:text-[var(--accent-ink)] hover:decoration-current';
+const calculatorLinks = [
+  { href: '/tools/us-stock-tax', label: US_STOCK_TAX_CARD_META.title },
+  { href: '/tools/tax-saving-accounts', label: TAX_SAVING_ACCOUNTS_CARD_META.title },
+  { href: '/tools/dividend-tax', label: DIVIDEND_TAX_CARD_META.title },
+  { href: '/tools/us-etf-real-cost', label: US_ETF_REAL_COST_CARD_META.title },
+  { href: '/tools/productive-isa', label: PRODUCTIVE_ISA_CARD_META.title },
+  { href: '/tools/dependent-1m-check', label: DEPENDENT_1M_CHECK_CARD_META.title },
+  { href: '/tools/scenarios', label: `상황별 세금 시나리오 ${publishedScenarioCount}가지` },
+] as const;
 
 const siteOrigin = resolveSiteOrigin(Astro.locals.runtime?.env?.PUBLIC_SITE_URL, Astro.url);
 const aboutJsonLd = buildWebPageJsonLd({
@@ -68,14 +90,35 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 36
       </h2>
       <ul class="mt-2.5 list-disc space-y-1.5 pl-5">
         <li>
-          <strong class="text-[var(--ink-primary)]">실용 계산기와 세금·계좌 가이드(/tools, /tools/scenarios):</strong>{' '}
+          <strong class="text-[var(--ink-primary)]">
+            <a href="/tools" class={inlineLinkClass}>실용 계산기</a>와{' '}
+            <a href="/tools/scenarios" class={inlineLinkClass}>세금·계좌 시나리오</a>:
+          </strong>{' '}
           국세청·소득세법·금융투자협회·국민건강보험공단·국민연금공단 등 1차 공식 출처와 결정론적 수치 검산 단위 테스트, 고유성 검증 게이트를 통과한 기준으로 자동 반영하며 운영자가 실서버에서 사후 검수·정정합니다.
         </li>
         <li>
-          <strong class="text-[var(--ink-primary)]">산업·종목 리서치 노트(/research):</strong>{' '}
+          <strong class="text-[var(--ink-primary)]">
+            <a href="/research" class={inlineLinkClass}>산업·종목 리서치 노트</a>:
+          </strong>{' '}
           미국·한국 산업 밸류체인과 거시·기업 가설 노트는 운영자가 직접 작성·검토 후 발행하며, 본문 하단에 반대 시나리오와 체크포인트를 함께 기록합니다.
         </li>
       </ul>
+      <nav
+        aria-label="제공 중인 계산기와 시나리오"
+        data-testid="about-calculator-directory"
+        class="mt-5 border-t border-[var(--border-hairline)] pt-4 text-[13px] leading-[1.6]"
+      >
+        <p class="font-semibold text-[var(--ink-primary)]">계산기 바로가기</p>
+        <ul class="mt-2 flex flex-wrap gap-x-4 gap-y-1.5">
+          {calculatorLinks.map((item) => (
+            <li>
+              <a href={item.href} class={`text-[var(--ink-secondary)] ${inlineLinkClass}`}>
+                {item.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
     </section>
 
     <section class="border-t border-[var(--border-strong)] pt-6 text-[14px] leading-[1.75] text-[var(--ink-secondary)]">
