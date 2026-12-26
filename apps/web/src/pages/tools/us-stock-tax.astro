@@ -87,13 +87,24 @@ const sharedOgMeta = initialSharedBenchmark
     : null;
 const referenceYear = new Date(Date.now() + 9 * 60 * 60 * 1000).getUTCFullYear();
 
+const afterHoursCutoffFaq = {
+  question: '연말 양도세 매도 마감 시간은 정규장과 애프터마켓이 다른가요?',
+  answer:
+    '미국 주식 양도세 귀속 연도는 체결 후 1영업일(T+1) 결제일 기준이므로, 2026년 귀속 매도는 미국 정규장 마감(한국 시간 12월 30일 오전 6시)까지 체결되는 것이 기본 기준입니다. 다만 애프터마켓이나 프리마켓, 국내 증권사별 전산과 환전 처리 마감 시각은 증권사마다 오전 중 별도 기준을 두는 경우가 있어, 정규장 종료 이후 거래할 때는 이용 중인 증권사의 연말 해외주식 결제 마감 공지를 반드시 확인해야 합니다.',
+} as const;
+const pageFaqs = [
+  ...US_STOCK_TAX_GUIDE.faqs.slice(0, 2),
+  afterHoursCutoffFaq,
+  ...US_STOCK_TAX_GUIDE.faqs.slice(2),
+];
+
 const jsonLd = buildToolPageJsonLd({
   siteOrigin,
   canonicalUrl,
   name: seoTitle,
   description: seoDescription,
   dateModified: US_STOCK_TAX_GUIDE.updatedAt,
-  faqs: US_STOCK_TAX_GUIDE.faqs,
+  faqs: pageFaqs,
   brandName: texts['brand.name'] || '라운드',
   breadcrumbs: [
     { name: '홈', path: '/' },
@@ -197,7 +208,7 @@ if (socialLanding?.matchedByRefererOnly) {
             자주 묻는 질문
           </h2>
           <div class="mt-4 divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]">
-            {US_STOCK_TAX_GUIDE.faqs.map((faq, idx) => (
+            {pageFaqs.map((faq, idx) => (
               <details open={idx < 2} class="group py-3.5 sm:py-4">
                 <summary class="flex cursor-pointer list-none items-center justify-between gap-3 text-[15px] font-bold leading-[1.5] text-[var(--ink-primary)] [&::-webkit-details-marker]:hidden">
                   <span class="break-keep">{faq.question}</span>

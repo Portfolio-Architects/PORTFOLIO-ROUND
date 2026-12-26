@@ -2028,5 +2028,104 @@ describe('Cycle 1 CTR & 0-impression Q1 hub/scenario discovery (c1-ctr-links)', 
       expect(src, `${label} no AI callout left border`).not.toMatch(/border-l-\[3px\]|border-l-4/);
     }
   });
+
+  it('mounts ToolCompanionDiscovery on all 6 calculator Astro pages with verified 1-hop scenarios, distinct headings, and 0 KB JS on Q1 pages', () => {
+    const webToolsDir = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      '..',
+      'src',
+      'pages',
+      'tools',
+    );
+    const allCalculatorSpecs: ReadonlyArray<{
+      toolId: CalculatorHubId;
+      file: string;
+      isZeroClientJsQ1: boolean;
+      expectedCompanionHrefs: readonly string[];
+    }> = [
+      {
+        toolId: 'us-stock-tax',
+        file: 'us-stock-tax.astro',
+        isZeroClientJsQ1: false,
+        expectedCompanionHrefs: ['/tools/dependent-1m-check', '/tools/us-etf-real-cost', '/tools/dividend-tax'],
+      },
+      {
+        toolId: 'tax-saving-accounts',
+        file: 'tax-saving-accounts.astro',
+        isZeroClientJsQ1: false,
+        expectedCompanionHrefs: ['/tools/us-etf-real-cost', '/tools/productive-isa', '/tools/dividend-tax'],
+      },
+      {
+        toolId: 'dividend-tax',
+        file: 'dividend-tax.astro',
+        isZeroClientJsQ1: true,
+        expectedCompanionHrefs: ['/tools/us-etf-real-cost', '/tools/productive-isa', '/tools/dependent-1m-check'],
+      },
+      {
+        toolId: 'us-etf-real-cost',
+        file: 'us-etf-real-cost.astro',
+        isZeroClientJsQ1: true,
+        expectedCompanionHrefs: ['/tools/tax-saving-accounts', '/tools/productive-isa', '/tools/dividend-tax'],
+      },
+      {
+        toolId: 'productive-isa',
+        file: 'productive-isa.astro',
+        isZeroClientJsQ1: true,
+        expectedCompanionHrefs: ['/tools/tax-saving-accounts', '/tools/us-etf-real-cost', '/tools/dividend-tax'],
+      },
+      {
+        toolId: 'dependent-1m-check',
+        file: 'dependent-1m-check.astro',
+        isZeroClientJsQ1: true,
+        expectedCompanionHrefs: ['/tools/us-stock-tax', '/tools/dividend-tax', '/tools/tax-saving-accounts'],
+      },
+    ];
+
+    for (const spec of allCalculatorSpecs) {
+      const src = fs.readFileSync(path.join(webToolsDir, spec.file), 'utf-8');
+      expect(src.split(/\r?\n/).length, `${spec.file} line cap`).toBeLessThan(700);
+      expect(src, `${spec.file} ToolCompanionDiscovery import`).toContain(
+        "import ToolCompanionDiscovery from '../../components/tools/ToolCompanionDiscovery.astro';",
+      );
+      expect(src, `${spec.file} getToolCompanionDiscovery call`).toContain(
+        `getToolCompanionDiscovery('${spec.toolId}')`,
+      );
+      expect(src, `${spec.file} mounts ToolCompanionDiscovery`).toContain('<ToolCompanionDiscovery');
+      expect(src, `${spec.file} passes discovery prop`).toContain('discovery={companionDiscovery}');
+      expect(src, `${spec.file} links #tool-scenarios in jump nav`).toContain('href="#tool-scenarios"');
+
+      // Tier 2.5 placement right after #tool-guide and before #tool-next-tools
+      const guideIdx = src.indexOf('id="tool-guide"');
+      const discoveryIdx = src.indexOf('<ToolCompanionDiscovery');
+      const nextToolsIdx = src.indexOf('id="tool-next-tools"');
+      expect(guideIdx, `${spec.file} has #tool-guide`).toBeGreaterThan(-1);
+      expect(discoveryIdx, `${spec.file} mounts discovery after #tool-guide`).toBeGreaterThan(guideIdx);
+      expect(nextToolsIdx, `${spec.file} mounts discovery before #tool-next-tools`).toBeGreaterThan(discoveryIdx);
+
+      const headingMatch = src.match(/<ToolCompanionDiscovery[\s\S]*?heading="([^"]+)"/);
+      expect(headingMatch?.[1], `${spec.file} discovery heading`).toBeTruthy();
+      expect(headingMatch![1], `${spec.file} must not duplicate ToolSocialLandingBanner heading`).not.toBe(
+        '다음 절세 체크',
+      );
+      expect(headingMatch![1], `${spec.file} AGENTS.md clean heading`).not.toMatch(/[—:·'‘’]|\*\*|==/);
+
+      expect(src).not.toContain('backdrop-blur');
+      expect(src).not.toContain('rounded-2xl');
+      expect(src).not.toMatch(/border-l-\[3px\]|border-l-4/);
+      if (spec.isZeroClientJsQ1) {
+        expect(src, `${spec.file} must not hydrate React islands`).not.toMatch(/\bclient:/);
+        expect(src, `${spec.file} must not inline script tags`).not.toMatch(/<script\b/i);
+      }
+
+      const discovery = getToolCompanionDiscovery(spec.toolId);
+      expect(discovery.scenariosHubHref).toBe('/tools/scenarios');
+      expect(discovery.companionTools.map((t) => t.href)).toEqual(spec.expectedCompanionHrefs);
+      expect(discovery.scenarios.length).toBeGreaterThanOrEqual(4);
+      for (const scenario of discovery.scenarios) {
+        expect(getScenarioBySlug(scenario.slug), `${spec.toolId} scenario ${scenario.slug}`).not.toBeNull();
+      }
+    }
+  });
 });
+
 
