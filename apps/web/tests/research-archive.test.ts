@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { APIContext } from 'astro';
-import type { SectorCode } from '@second-order/shared';
+import type { SectorCode, SectorRecord } from '@second-order/shared';
 import { ResearchArchive } from '../src/components/ResearchArchive.js';
 import type { BriefingFeedItem } from '../src/lib/feed-filter.js';
 import { buildResearchArchiveView } from '../src/lib/research-archive.js';
@@ -579,5 +579,168 @@ describe('Standalone /research 2-tier archive view builder & sitemap integration
     expect(combinedFilterHtml).toContain('필터 초기화');
     expect(combinedFilterHtml).toContain('검색어만 지우기');
     expect(combinedFilterHtml).toContain('적용 조건');
+  });
+
+  it('declutters research cards with balanced 2-line wrapping, aligned headlines above parent links, quiet follow-up links, and single-row mobile controls (Cycle 11)', () => {
+    const sectors: SectorRecord[] = [
+      {
+        code: 'semiconductor_ai',
+        defaultLabel: '반도체·AI',
+        customLabel: null,
+        displayLabel: '반도체·AI',
+        colorHex: '#2B5CE6',
+        sortOrder: 1,
+      },
+      {
+        code: 'macro_shift',
+        defaultLabel: '거시·환율',
+        customLabel: null,
+        displayLabel: '거시·환율',
+        colorHex: '#545049',
+        sortOrder: 8,
+      },
+    ];
+    const fourCompanies = [
+      {
+        id: 'c-hyundai',
+        entityType: 'listed_stock' as const,
+        market: 'KR' as const,
+        ticker: '005380',
+        tvSymbol: 'KRX:005380',
+        nameKo: '현대차',
+        nameEn: 'Hyundai Motor',
+        impactDirection: 'benefit' as const,
+      },
+      {
+        id: 'c-semco',
+        entityType: 'listed_stock' as const,
+        market: 'KR' as const,
+        ticker: '009150',
+        tvSymbol: 'KRX:009150',
+        nameKo: '삼성전기',
+        nameEn: 'Samsung Electro-Mechanics',
+        impactDirection: 'benefit' as const,
+      },
+      {
+        id: 'c-nvda',
+        entityType: 'listed_stock' as const,
+        market: 'US' as const,
+        ticker: 'NVDA',
+        tvSymbol: 'NASDAQ:NVDA',
+        nameKo: '엔비디아',
+        nameEn: 'NVIDIA',
+        impactDirection: 'watch' as const,
+      },
+      {
+        id: 'c-tsm',
+        entityType: 'listed_stock' as const,
+        market: 'US' as const,
+        ticker: 'TSM',
+        tvSymbol: 'NYSE:TSM',
+        nameKo: 'TSMC',
+        nameEn: 'TSMC',
+        impactDirection: 'pressure' as const,
+      },
+    ];
+    const items: BriefingFeedItem[] = [
+      makeBriefing('p1', 'semiconductor_ai', 'AI 투자비 폭증과 현금흐름의 한계', {
+        editorialTrack: 'perspective',
+        coverImageUrl: '/illustrations/capex.webp',
+      }),
+      makeBriefing('f1', 'semiconductor_ai', '삼성전기 MLCC 단가 협상 이후 원가 변화', {
+        sourceName: 'Reuters',
+        sourceUrl: 'https://example.com/reuters',
+        parentBriefing: {
+          id: '2',
+          slug: 'slug-2',
+          title: '삼성전기, 애플 MLCC 단가 인하 요구 거절',
+          publishedAt: '2026-12-01T00:00:00.000Z',
+        },
+        followupBriefingCount: 2,
+        companies: fourCompanies,
+      }),
+      makeBriefing('m1', 'macro_shift', '원엔 환율 820원대 진입과 수출주 손익', {
+        companies: [fourCompanies[0]!],
+      }),
+    ];
+
+    const shelvesHtml = renderToStaticMarkup(
+      createElement(ResearchArchive, {
+        initialItems: items,
+        sectors,
+        texts: { title: '리서치', description: '', emptyState: '없음' },
+        adConfig: { enabled: false, label: '광고', adsenseClient: '', slotFeed: '' },
+        enableCompanyPages: true,
+        initialTopic: null,
+        initialQuery: '',
+      }),
+    );
+
+    // Balanced Korean headline & pretty 2-line excerpt wrapping
+    expect(shelvesHtml).toContain('text-balance break-keep line-clamp-2');
+    expect(shelvesHtml).toContain('line-clamp-2 text-pretty break-normal');
+    expect(shelvesHtml).toContain('sm:break-keep');
+
+    // Consistent top-left context labels even on 1:1 shelves (AI·반도체, 경제·환율)
+    expect(shelvesHtml).toContain('>반도체·AI<');
+    expect(shelvesHtml).toContain('>거시·환율<');
+
+    // Decluttered card chrome: no repetitive 전문 읽기, no verbose 출처:, no duplicate 이어지는 글 / 이전 글 labels
+    expect(shelvesHtml).not.toContain('전문 읽기');
+    expect(shelvesHtml).not.toContain('출처:');
+    expect(shelvesHtml).not.toContain('이어지는 글');
+    expect(shelvesHtml).not.toContain('이전 글');
+    expect(shelvesHtml).toContain('후속 <span class="font-mono-num">2</span>편');
+
+    // Follow-up parent link renders AFTER the card <h3> headline (aligned baseline across columns)
+    const cardStart = shelvesHtml.indexOf('data-research-card="slug-f1"');
+    const cardEnd = shelvesHtml.indexOf('</article>', cardStart);
+    const cardHtml = shelvesHtml.slice(cardStart, cardEnd);
+    const h3Idx = cardHtml.indexOf('<h3 ');
+    const parentIdx = cardHtml.indexOf('data-research-parent-link="slug-2"');
+    expect(h3Idx).toBeGreaterThan(-1);
+    expect(parentIdx).toBeGreaterThan(h3Idx);
+
+    // Single-row mobile quick-filters (overflow-x-auto) & hidden sm:inline-flex on redundant mobile 총 N편
+    const quickFiltersIdx = shelvesHtml.indexOf('data-testid="research-company-quick-filters"');
+    const quickFiltersTag = shelvesHtml.slice(
+      quickFiltersIdx,
+      shelvesHtml.indexOf('>', quickFiltersIdx) + 1,
+    );
+    expect(quickFiltersTag).toContain('overflow-x-auto');
+    expect(quickFiltersTag).toContain('flex-nowrap');
+    expect(shelvesHtml).toContain('hidden sm:inline-flex');
+
+    // Focused topic view also clamps excerpt to 2 lines, caps companies to 3 (+1), and drops 출처:
+    const focusedHtml = renderToStaticMarkup(
+      createElement(ResearchArchive, {
+        initialItems: items,
+        sectors,
+        texts: { title: '리서치', description: '', emptyState: '없음' },
+        adConfig: { enabled: false, label: '광고', adsenseClient: '', slotFeed: '' },
+        enableCompanyPages: true,
+        initialTopic: 'tech',
+        initialQuery: '',
+      }),
+    );
+    expect(focusedHtml).not.toContain('line-clamp-3');
+    expect(focusedHtml).not.toContain('출처:');
+    expect(focusedHtml).not.toContain('전문 읽기');
+    expect(focusedHtml).toContain('+1');
+
+    // Company directory preview titles use balanced 2-line wrapping
+    const companiesHtml = renderToStaticMarkup(
+      createElement(ResearchArchive, {
+        initialItems: items,
+        sectors,
+        texts: { title: '리서치', description: '', emptyState: '없음' },
+        adConfig: { enabled: false, label: '광고', adsenseClient: '', slotFeed: '' },
+        enableCompanyPages: true,
+        initialTopic: null,
+        initialQuery: '',
+        initialView: 'companies',
+      }),
+    );
+    expect(companiesHtml).toContain('text-balance break-keep line-clamp-2');
   });
 });

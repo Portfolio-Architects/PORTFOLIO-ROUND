@@ -46,12 +46,12 @@ const { discovery, heading, ariaLabel } = Astro.props;
             class="round-hairline-cell group block px-2 py-4 sm:p-4.5"
           >
             <div class="flex items-baseline justify-between gap-3">
-              <h3 class="font-editorial-serif break-keep text-[15px] font-bold leading-[1.42] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
+              <h3 class="font-editorial-serif line-clamp-2 text-balance break-keep text-[15px] font-bold leading-[1.42] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
                 {scenario.title}
               </h3>
               <span class="shrink-0 text-xs font-semibold text-[var(--accent-ink)]">보기</span>
             </div>
-            <p class="mt-1 break-keep text-[12.5px] leading-[1.6] text-[var(--ink-secondary)]">
+            <p class="mt-1 line-clamp-1 text-pretty text-[12.5px] leading-[1.6] text-[var(--ink-secondary)]">
               {scenario.summary}
             </p>
           </a>

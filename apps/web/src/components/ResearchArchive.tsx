@@ -181,7 +181,7 @@ export function ResearchArchive({
               <h2 className="font-editorial-serif text-[18px] font-bold leading-[1.35] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[19px]">
                 산업·기업 추적 노트
               </h2>
-              <span className="text-xs text-[var(--ink-muted)] sm:text-[13px]">
+              <span className="hidden text-xs text-[var(--ink-muted)] sm:inline sm:text-[13px]">
                 섹터별 밸류체인과 숫자 착시 점검
               </span>
             </div>
@@ -192,7 +192,7 @@ export function ResearchArchive({
           <div className="flex items-end justify-between gap-2 border-b border-[var(--border-ink)] sm:gap-4">
             <nav
               aria-label="리서치 주제 분류"
-              className="flex min-w-0 items-center gap-4 overflow-x-auto pr-6 [mask-image:linear-gradient(to_right,#000_0,#000_calc(100%-24px),transparent_100%)] [scrollbar-width:none] sm:gap-5 lg:pr-0 lg:[mask-image:none] [&::-webkit-scrollbar]:hidden"
+              className="flex min-w-0 flex-1 items-center gap-4 overflow-x-auto pr-6 [mask-image:linear-gradient(to_right,#000_0,#000_calc(100%-24px),transparent_100%)] [scrollbar-width:none] sm:gap-5 lg:pr-0 lg:[mask-image:none] [&::-webkit-scrollbar]:hidden"
             >
               <a
                 href={buildResearchHref(null, query)}
@@ -257,7 +257,7 @@ export function ResearchArchive({
                 );
               })}
             </nav>
-            <span className="inline-flex min-h-[40px] shrink-0 items-center text-xs font-medium text-[var(--ink-muted)]">
+            <span className="hidden sm:inline-flex min-h-[40px] shrink-0 items-center text-xs font-medium text-[var(--ink-muted)]">
               총{' '}
               <strong className="font-mono-num font-semibold text-[var(--ink-primary)]">
                 {view.totalCount}
@@ -269,9 +269,9 @@ export function ResearchArchive({
           {view.mode !== 'companies' && view.featuredCompanies.length > 0 && (
             <div
               data-testid="research-company-quick-filters"
-              className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 border-b border-[var(--border-hairline)] py-1 text-xs"
+              className="flex flex-nowrap items-center gap-x-2.5 gap-y-0.5 overflow-x-auto border-b border-[var(--border-hairline)] py-1 pr-5 text-xs [mask-image:linear-gradient(to_right,#000_0,#000_calc(100%-20px),transparent_100%)] [scrollbar-width:none] sm:flex-wrap sm:overflow-visible sm:pr-0 sm:[mask-image:none] [&::-webkit-scrollbar]:hidden"
             >
-              <span className="inline-flex min-h-[40px] shrink-0 items-center pr-1 font-semibold text-[var(--ink-muted)]">
+              <span className="inline-flex min-h-[40px] shrink-0 items-center whitespace-nowrap pr-1 font-semibold text-[var(--ink-muted)]">
                 주요 종목
               </span>
               {view.featuredCompanies.map((comp) => {
@@ -284,7 +284,7 @@ export function ResearchArchive({
                     data-research-company={comp.nameKo}
                     aria-current={isActive ? 'true' : undefined}
                     onClick={(event) => handleCompanyLinkClick(event, nextQuery)}
-                    className={`inline-flex min-h-[40px] items-center gap-1 px-1 transition-colors duration-150 ${
+                    className={`inline-flex min-h-[40px] shrink-0 items-center gap-1 whitespace-nowrap px-1 transition-colors duration-150 ${
                       isActive
                         ? 'font-bold text-[var(--accent-ink)] underline decoration-[var(--accent-ink)] underline-offset-4'
                         : 'font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
@@ -315,12 +315,12 @@ export function ResearchArchive({
                 {view.shelves.map((shelf, idx) => (
                   <Fragment key={shelf.topic.id}>
                     <section data-research-shelf={shelf.topic.id}>
-                      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-strong)] pb-2.5">
-                        <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+                      <div className="flex items-baseline justify-between gap-2 border-b border-[var(--border-strong)] pb-2.5">
+                        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1">
                           <h2 className="font-editorial-serif text-[18px] font-bold leading-[1.35] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[19px]">
                             {shelf.topic.label}
                           </h2>
-                          <span className="text-xs text-[var(--ink-muted)] sm:text-[13px]">
+                          <span className="hidden text-xs text-[var(--ink-muted)] sm:inline sm:text-[13px]">
                             {shelf.topic.description}
                           </span>
                         </div>
@@ -446,7 +446,7 @@ export function ResearchArchive({
                         {view.selectedTopicDef.label}
                       </h2>
                       {!query.trim() && (
-                        <span className="text-xs text-[var(--ink-muted)] sm:text-[13px]">
+                        <span className="hidden text-xs text-[var(--ink-muted)] sm:inline sm:text-[13px]">
                           {view.selectedTopicDef.description}
                         </span>
                       )}

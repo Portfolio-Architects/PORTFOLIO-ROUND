@@ -115,12 +115,12 @@ export function ResearchCompanyDirectory({
                       <li key={`${item.kind}:${item.id}`} className="py-2.5 first:pt-2.5 last:pb-0">
                         <a
                           href={itemHref(item)}
-                          className="group flex items-baseline justify-between gap-3"
+                          className="group flex items-start justify-between gap-3"
                         >
-                          <span className="min-w-0 break-keep text-[13.5px] font-medium leading-[1.55] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
+                          <span className="min-w-0 flex-1 text-balance break-keep line-clamp-2 text-[13.5px] font-medium leading-[1.55] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
                             {item.title}
                           </span>
-                          <span className="font-mono-num shrink-0 text-[11px] text-[var(--ink-muted)]">
+                          <span className="font-mono-num shrink-0 pt-[2px] text-[11px] leading-[1.55] text-[var(--ink-muted)]">
                             {formatKoreanDate(item.publishedAt)}
                           </span>
                         </a>

@@ -230,6 +230,72 @@ describe('6/6 calculator FAQ telemetry parity & /tools + /tools/scenarios funnel
     expect(src).not.toMatch(/border-l-\[3px\]|border-l-4/);
   });
 
+  it('renders #tools-scenarios and #tools-faq as default-collapsed native <details> accordions with accessible <summary> markup and polished ToolCompanionDiscovery clamping', () => {
+    const src = fs.readFileSync(path.join(TOOLS_PAGES_DIR, 'index.astro'), 'utf-8');
+    const scenariosStart = src.indexOf('id="tools-scenarios"');
+    const faqStart = src.indexOf('id="tools-faq"');
+    const bridgeStart = src.indexOf('data-testid="tools-research-bridge"');
+    expect(scenariosStart).toBeGreaterThan(-1);
+    expect(faqStart).toBeGreaterThan(scenariosStart);
+    expect(bridgeStart).toBeGreaterThan(faqStart);
+
+    const scenariosSlice = src.slice(scenariosStart, faqStart);
+    const faqSlice = src.slice(faqStart, bridgeStart);
+
+    // Both sections use native <details> without hardcoded open or exclusive name attributes
+    for (const [label, slice, expectedAttr] of [
+      ['#tools-scenarios', scenariosSlice, 'data-tools-scenario-category={category.id}'],
+      ['#tools-faq', faqSlice, 'data-tools-faq-bucket={bucket.id}'],
+    ] as const) {
+      const detailsOpenTags = slice.match(/<details\b[^>]*>/g) ?? [];
+      expect(detailsOpenTags.length, `${label} must render <details>`).toBeGreaterThan(0);
+      expect(detailsOpenTags.join('\n'), `${label} binds category/bucket attribute on <details>`).toContain(
+        expectedAttr,
+      );
+      for (const tag of detailsOpenTags) {
+        expect(tag, `${label} <details> must be collapsed by default`).not.toMatch(
+          /\bopen(?:\s*=|[\s>])/,
+        );
+        expect(tag, `${label} <details> must stay non-exclusive (no name attr)`).not.toMatch(
+          /\bname\s*=/,
+        );
+      }
+
+      const summaryBlocks = slice.match(/<summary\b[\s\S]*?<\/summary>/g) ?? [];
+      expect(summaryBlocks.length, `${label} must render <summary>`).toBeGreaterThan(0);
+      for (const summary of summaryBlocks) {
+        expect(summary, `${label} <summary> must not contain headings`).not.toMatch(/<h[1-6]\b/i);
+        expect(summary, `${label} <summary> must not nest interactive links`).not.toMatch(/<a\b/i);
+        expect(summary, `${label} chevron SVG must be aria-hidden`).toContain('aria-hidden="true"');
+        expect(summary, `${label} chevron rotates on group-open`).toContain('group-open:rotate-90');
+      }
+    }
+
+    // All 20 published scenarios remain SSR-rendered inside #tools-scenarios <details> with intact funnel attrs
+    expect(listPublishedScenarios()).toHaveLength(20);
+    expect(SCENARIO_CATEGORIES).toHaveLength(5);
+    expect(scenariosSlice).toContain('data-tools-hub-scenario={scenario.slug}');
+    expect(scenariosSlice).toContain('href={scenario.canonicalPath}');
+    expect(scenariosSlice).toContain('data-tool-next-from="tools-hub"');
+    expect(scenariosSlice).toContain('data-tool-next-to={`scenario:${scenario.slug}`}');
+    expect(scenariosSlice).toContain('data-tool-scenario-slug={scenario.slug}');
+    expect(scenariosSlice).toContain('data-tool-next-to={categoryToolId}');
+
+    // #tools-faq uses compact reading-time format with Hangul 분 outside font-mono-num
+    expect(faqSlice).not.toContain('읽는 시간');
+    expect(faqSlice).toContain('<span class="font-mono-num">{item.readingMinutes}</span>분');
+
+    // ToolCompanionDiscovery applies balanced 2-line title clamping and 1-line summary clamping
+    const companionSrc = fs.readFileSync(
+      path.join(WEB_ROOT, 'src/components/tools/ToolCompanionDiscovery.astro'),
+      'utf-8',
+    );
+    expect(companionSrc).toMatch(/<h3[^>]*line-clamp-2[^>]*text-balance[^>]*break-keep/);
+    expect(companionSrc).toMatch(/<p[^>]*line-clamp-1[^>]*text-pretty/);
+    expect(companionSrc).not.toMatch(/<script\b/i);
+    expect(companionSrc).not.toContain('rounded-2xl');
+  });
+
   it('wires /tools/scenarios/index.astro category headers, scenario deep links, and bottom calculator links with scenarios-hub telemetry', () => {
     const src = fs.readFileSync(path.join(TOOLS_PAGES_DIR, 'scenarios/index.astro'), 'utf-8');
 
