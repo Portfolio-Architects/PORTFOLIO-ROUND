@@ -409,7 +409,6 @@ export function HomeDashboard({
                 </button>
               )}
               <span className="text-xs text-[var(--ink-muted)]">
-                표시 중{' '}
                 <strong
                   data-testid="feed-visible-count"
                   className="font-mono-num font-semibold text-[var(--ink-primary)]"

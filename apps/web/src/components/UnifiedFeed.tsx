@@ -1,16 +1,11 @@
 import { Fragment } from 'react';
 import type { SectorCode, SectorRecord } from '@second-order/shared/client';
-import type {
-  BriefingFeedItem,
-  ColumnFeedItem,
-  UnifiedFeedItem,
-} from '../lib/feed-filter.js';
+import type { FeedCompanyChip, UnifiedFeedItem } from '../lib/feed-filter.js';
 import { AdSlotInline } from './AdSlotInline.js';
 import {
   FeedCoverThumb,
   FeedDateReadingMeta,
   FeedParentBriefingRow,
-  FeedSourceLink,
   formatKoreanDate,
   GroupedCompanyList,
   isValidInlineAdConfig,
@@ -36,6 +31,52 @@ interface UnifiedFeedProps {
   onResetFilters?: () => void;
 }
 
+const COMPANY_DIRECTION_BUCKETS = ['benefit', 'pressure', 'watch', 'other'] as const;
+
+function selectVisibleCompanies(
+  companies: readonly FeedCompanyChip[],
+  maxCount: number,
+): { visible: readonly FeedCompanyChip[]; hiddenCount: number } {
+  if (companies.length <= maxCount) {
+    return { visible: companies, hiddenCount: 0 };
+  }
+  const buckets: FeedCompanyChip[][] = COMPANY_DIRECTION_BUCKETS.map((dir) =>
+    dir === 'other'
+      ? companies.filter(
+          (c) =>
+            c.impactDirection !== 'benefit' &&
+            c.impactDirection !== 'pressure' &&
+            c.impactDirection !== 'watch',
+        )
+      : companies.filter((c) => c.impactDirection === dir),
+  ).filter((b) => b.length > 0);
+
+  const picked: FeedCompanyChip[] = [];
+  for (let round = 0; picked.length < maxCount; round += 1) {
+    let added = false;
+    for (const bucket of buckets) {
+      const chip = bucket[round];
+      if (chip && picked.length < maxCount) {
+        picked.push(chip);
+        added = true;
+      }
+    }
+    if (!added) break;
+  }
+
+  if (!picked.some((c) => c.entityType === 'contextual_entity')) {
+    const contextual = companies.find((c) => c.entityType === 'contextual_entity');
+    if (contextual && picked.length > 0) {
+      picked[picked.length - 1] = contextual;
+    }
+  }
+
+  return {
+    visible: picked,
+    hiddenCount: Math.max(0, companies.length - picked.length),
+  };
+}
+
 function resolveGridCardClass(
   isGridLayout: boolean,
   gridSpan?: 'full',
@@ -48,7 +89,7 @@ function resolveGridCardClass(
   return `flex h-full flex-col justify-between py-6 ${sidePad}`;
 }
 
-function ReportCard({
+function FeedCard({
   item,
   sector,
   enableCompanyPages,
@@ -59,7 +100,7 @@ function ReportCard({
   colSide,
   onSelectCompanyQuery,
 }: {
-  item: BriefingFeedItem;
+  item: UnifiedFeedItem;
   sector?: SectorRecord;
   enableCompanyPages: boolean;
   enableMap: boolean;
@@ -69,220 +110,141 @@ function ReportCard({
   colSide?: 'left' | 'right';
   onSelectCompanyQuery?: (term: string) => void;
 }) {
-  const briefingHref = `/briefings/${encodeURIComponent(item.slug)}`;
+  const isBriefing = item.kind === 'briefing';
+  const href = isBriefing
+    ? `/briefings/${encodeURIComponent(item.slug)}`
+    : `/columns/${encodeURIComponent(item.slug)}`;
+  const excerpt = isBriefing ? item.excerpt : item.summary;
   const isCompactGridCell = isGridLayout && gridSpan !== 'full' && Boolean(colSide);
-  return (
-    <article
-      data-feed-card="briefing"
-      data-featured-card={isFeatured ? 'true' : undefined}
-      data-sector-code={item.sectorCode}
-      data-thesis-status={item.thesisStatus}
-      data-grid-span={gridSpan}
-      data-grid-col={colSide}
-      className={resolveGridCardClass(isGridLayout, gridSpan, colSide)}
-    >
-      <div>
-      {/* Top Meta Line: Sector (left) + Published Date (right) */}
-      <div className="mb-2.5 flex items-baseline justify-between gap-3 text-xs leading-[1.4]">
-        <div className="flex min-w-0 items-baseline gap-2.5">
-          {item.isPinned && (
-            <span className="shrink-0 text-[11px] font-bold text-[var(--ink-primary)]">
-              고정
-            </span>
-          )}
-          {sector && (
-            <span className="truncate font-semibold text-[var(--accent-ink)]">
-              {sector.displayLabel}
-            </span>
-          )}
-          {item.parentBriefing && (
-            <>
-              <span aria-hidden="true" className="text-[var(--border-strong)]">
-                ·
-              </span>
-              <span className="shrink-0 font-medium text-[var(--ink-secondary)]">
-                이어지는 글
-              </span>
-            </>
-          )}
-        </div>
-
-        <FeedDateReadingMeta publishedAt={item.publishedAt} readingMinutes={item.readingMinutes} />
-      </div>
-
-      {/* Parent Briefing Breadcrumb (Quiet single-line editorial context for linked follow-up notes) */}
-      {item.parentBriefing && <FeedParentBriefingRow parent={item.parentBriefing} dataAttr="feed" />}
-
-      {/* Headline + 2~3 Line Concise Summary */}
-      <div className="flex flex-col gap-4 sm:flex-row">
-        <div className="min-w-0 flex-1">
-          <h3
-            className={`font-editorial-serif break-keep font-bold leading-[1.38] tracking-[-0.028em] text-[var(--ink-primary)] ${
-              isCompactGridCell ? 'text-[18px] sm:text-[19.5px]' : 'text-[18.5px] sm:text-[21px]'
-            }`}
-          >
-            <a
-              href={briefingHref}
-              className="transition-colors duration-150 hover:text-[var(--accent-ink)]"
-            >
-              {item.title}
-            </a>
-          </h3>
-          {item.excerpt && (
-            <p className="mt-2.5 max-w-[72ch] line-clamp-3 break-keep text-[13.5px] leading-[1.72] tracking-[-0.01em] text-[var(--ink-secondary)] sm:text-[14px]">
-              {item.excerpt}
-            </p>
-          )}
-        </div>
-        {item.coverImageUrl && (
-          <FeedCoverThumb
-            href={briefingHref}
-            src={item.coverImageUrl}
-            alt={item.title}
-            compact={isCompactGridCell}
-          />
-        )}
-      </div>
-      </div>
-
-      <div className={isCompactGridCell ? 'mt-3.5' : undefined}>
-      {/* Related Companies (Role-grouped inline editorial list) */}
-      <GroupedCompanyList
-        companies={item.companies}
-        enableCompanyPages={enableCompanyPages}
-        compact={isCompactGridCell}
-        onSelectQuery={onSelectCompanyQuery}
-      />
-
-      {/* Quiet Editorial Action Row */}
-      <div className="mt-3.5 flex flex-wrap items-baseline justify-between gap-3 text-xs">
-        <div className="flex flex-wrap items-baseline gap-4">
-          <a
-            href={briefingHref}
-            className="font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 transition-colors duration-150 hover:decoration-current"
-          >
-            전문 읽기
-          </a>
-          {(item.followupBriefingCount ?? 0) > 0 && (
-            <a
-              href={`${briefingHref}#followup-logs`}
-              data-feed-followup-count={item.followupBriefingCount}
-              className="font-medium text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)] hover:underline"
-            >
-              이어지는 글 <span className="font-mono-num">{item.followupBriefingCount}</span>편
-            </a>
-          )}
-          {enableMap && item.issueSlug && (
-            <a
-              href={`/map?issue=${encodeURIComponent(item.issueSlug)}`}
-              className="font-medium text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--ink-primary)] hover:underline"
-            >
-              연결 지도 열기
-            </a>
-          )}
-        </div>
-        {item.sourceName && item.sourceUrl && (
-          <FeedSourceLink sourceName={item.sourceName} sourceUrl={item.sourceUrl} />
-        )}
-      </div>
-      </div>
-    </article>
+  const { visible: visibleCompanies, hiddenCount: hiddenCompanyCount } = selectVisibleCompanies(
+    item.companies,
+    isCompactGridCell ? 3 : 4,
   );
-}
+  const parentBriefing = isBriefing ? item.parentBriefing : undefined;
+  const followupCount = isBriefing ? (item.followupBriefingCount ?? 0) : 0;
+  const mapIssueSlug = isBriefing && enableMap && item.issueSlug ? item.issueSlug : null;
+  const hasContextRow = Boolean(parentBriefing || followupCount > 0 || mapIssueSlug);
+  const hasBottomZone = visibleCompanies.length > 0 || hasContextRow;
 
-function ColumnCard({
-  item,
-  sector,
-  enableCompanyPages,
-  isGridLayout = false,
-  gridSpan,
-  colSide,
-  onSelectCompanyQuery,
-}: {
-  item: ColumnFeedItem;
-  sector?: SectorRecord;
-  enableCompanyPages: boolean;
-  isGridLayout?: boolean;
-  gridSpan?: 'full';
-  colSide?: 'left' | 'right';
-  onSelectCompanyQuery?: (term: string) => void;
-}) {
-  const columnHref = `/columns/${encodeURIComponent(item.slug)}`;
-  const isCompactGridCell = isGridLayout && gridSpan !== 'full' && Boolean(colSide);
   return (
     <article
-      data-feed-card="column"
+      data-feed-card={item.kind}
+      data-featured-card={isBriefing && isFeatured ? 'true' : undefined}
       data-sector-code={item.sectorCode}
+      data-thesis-status={isBriefing ? item.thesisStatus : undefined}
       data-grid-span={gridSpan}
       data-grid-col={colSide}
       className={resolveGridCardClass(isGridLayout, gridSpan, colSide)}
     >
       <div>
-      <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-xs leading-[1.4]">
-        <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-          {item.isPinned && (
-            <span className="text-[11px] font-bold text-[var(--ink-primary)]">
-              고정
-            </span>
-          )}
-          <span className="font-semibold text-[var(--semantic-watch)]">에디터 칼럼</span>
-          {sector && (
-            <span className="font-semibold text-[var(--accent-ink)]">
-              {sector.displayLabel}
+        {/* Layer 1: Top Meta — 1 crisp line (Pinned/Sector left, Date · Reading time right) */}
+        <div className="mb-2 flex items-baseline justify-between gap-3 text-xs leading-[1.4]">
+          <div className="flex min-w-0 items-baseline gap-2">
+            {item.isPinned && (
+              <span className="shrink-0 text-[11px] font-bold text-[var(--ink-primary)]">
+                고정
+              </span>
+            )}
+            {!isBriefing && (
+              <span className="shrink-0 font-semibold text-[var(--semantic-watch)]">에디터 칼럼</span>
+            )}
+            {sector && (
+              <span className="truncate font-semibold text-[var(--accent-ink)]">
+                {sector.displayLabel}
+              </span>
+            )}
+          </div>
+
+          {isBriefing ? (
+            <FeedDateReadingMeta
+              publishedAt={item.publishedAt}
+              readingMinutes={item.readingMinutes}
+            />
+          ) : (
+            <span className="font-mono-num shrink-0 whitespace-nowrap text-[11.5px] text-[var(--ink-muted)]">
+              {formatKoreanDate(item.publishedAt)}
             </span>
           )}
         </div>
-        <span className="font-mono-num text-xs text-[var(--ink-muted)]">
-          {formatKoreanDate(item.publishedAt)}
-        </span>
-      </div>
 
-      <div className="flex flex-col gap-4 sm:flex-row">
-        <div className="min-w-0 flex-1">
-          <h3
-            className={`font-editorial-serif break-keep font-bold leading-[1.38] tracking-[-0.028em] text-[var(--ink-primary)] ${
-              isCompactGridCell ? 'text-[18px] sm:text-[19.5px]' : 'text-[18.5px] sm:text-[21px]'
-            }`}
-          >
-            <a
-              href={columnHref}
-              className="transition-colors duration-150 hover:text-[var(--accent-ink)]"
+        {/* Layer 2 & 3: Balanced 2-Line Headline + Calm 2-Line Excerpt */}
+        <div className="group flex flex-col gap-4 sm:flex-row">
+          <div className="min-w-0 flex-1">
+            <h3
+              className={`font-editorial-serif text-balance break-keep line-clamp-2 font-bold leading-[1.4] tracking-[-0.026em] text-[var(--ink-primary)] ${
+                isCompactGridCell ? 'text-[17.5px] sm:text-[19px]' : 'text-[18.5px] sm:text-[21px]'
+              }`}
             >
-              {item.title}
-            </a>
-          </h3>
-          <p className="mt-2.5 max-w-[72ch] line-clamp-2 break-keep text-[13.5px] leading-[1.72] tracking-[-0.01em] text-[var(--ink-secondary)] sm:text-[14px]">
-            {item.summary}
-          </p>
+              <a
+                href={href}
+                className="transition-colors duration-150 hover:text-[var(--accent-ink)] group-hover:text-[var(--accent-ink)]"
+              >
+                {item.title}
+              </a>
+            </h3>
+            {excerpt && (
+              <p className="mt-2 max-w-[66ch] line-clamp-2 text-pretty break-normal text-[13.5px] leading-[1.65] tracking-[-0.01em] text-[var(--ink-secondary)] sm:break-keep">
+                {excerpt}
+              </p>
+            )}
+          </div>
+          {item.coverImageUrl && (
+            <FeedCoverThumb
+              href={href}
+              src={item.coverImageUrl}
+              alt={item.title}
+              compact={isCompactGridCell}
+            />
+          )}
         </div>
-        {item.coverImageUrl && (
-          <FeedCoverThumb
-            href={columnHref}
-            src={item.coverImageUrl}
-            alt={item.title}
-            compact={isCompactGridCell}
+      </div>
+
+      {/* Layer 4: Capped Company Strip + Whisper-Quiet Contextual Footer (omitted when empty) */}
+      {hasBottomZone && (
+        <div className="mt-3.5">
+          <GroupedCompanyList
+            companies={visibleCompanies}
+            hiddenCount={hiddenCompanyCount}
+            enableCompanyPages={enableCompanyPages}
+            compact={true}
+            onSelectQuery={onSelectCompanyQuery}
           />
-        )}
-      </div>
-      </div>
-
-      <div className={isCompactGridCell ? 'mt-3.5' : undefined}>
-      <GroupedCompanyList
-        companies={item.companies}
-        enableCompanyPages={enableCompanyPages}
-        compact={isCompactGridCell}
-        onSelectQuery={onSelectCompanyQuery}
-      />
-
-      <div className="mt-3.5">
-        <a
-          href={columnHref}
-          className="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
-        >
-          칼럼 전문 읽기
-        </a>
-      </div>
-      </div>
+          {hasContextRow && (
+            <div
+              className={`${
+                visibleCompanies.length > 0 ? 'mt-2.5 ' : ''
+              }flex min-w-0 items-center justify-between gap-3 text-[11.5px]`}
+            >
+              {parentBriefing && (
+                <div className="min-w-0 flex-1">
+                  <FeedParentBriefingRow parent={parentBriefing} dataAttr="feed" />
+                </div>
+              )}
+              {(followupCount > 0 || mapIssueSlug) && (
+                <div className="flex shrink-0 items-center gap-3">
+                  {followupCount > 0 && (
+                    <a
+                      href={`${href}#followup-logs`}
+                      data-feed-followup-count={followupCount}
+                      className="shrink-0 font-medium text-[var(--ink-muted)] transition-colors duration-150 hover:text-[var(--accent-ink)] hover:underline hover:underline-offset-4"
+                    >
+                      후속 <span className="font-mono-num">{followupCount}</span>편
+                    </a>
+                  )}
+                  {mapIssueSlug && (
+                    <a
+                      href={`/map?issue=${encodeURIComponent(mapIssueSlug)}`}
+                      className="shrink-0 font-medium text-[var(--ink-muted)] transition-colors duration-150 hover:text-[var(--accent-ink)] hover:underline hover:underline-offset-4"
+                    >
+                      연결 지도
+                    </a>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </article>
   );
 }
@@ -395,29 +357,17 @@ export function UnifiedFeed({
 
         return (
           <Fragment key={`${item.kind}-${item.id}`}>
-            {item.kind === 'briefing' ? (
-              <ReportCard
-                item={item}
-                sector={sectorsByCode.get(item.sectorCode)}
-                enableCompanyPages={enableCompanyPages}
-                enableMap={enableMap}
-                isFeatured={idx === 0 && (highlightLead || item.isPinned)}
-                isGridLayout={isGridLayout}
-                gridSpan={gridSpan}
-                colSide={colSide}
-                onSelectCompanyQuery={onSelectCompanyQuery}
-              />
-            ) : (
-              <ColumnCard
-                item={item}
-                sector={sectorsByCode.get(item.sectorCode)}
-                enableCompanyPages={enableCompanyPages}
-                isGridLayout={isGridLayout}
-                gridSpan={gridSpan}
-                colSide={colSide}
-                onSelectCompanyQuery={onSelectCompanyQuery}
-              />
-            )}
+            <FeedCard
+              item={item}
+              sector={sectorsByCode.get(item.sectorCode)}
+              enableCompanyPages={enableCompanyPages}
+              enableMap={enableMap}
+              isFeatured={idx === 0 && (highlightLead || item.isPinned)}
+              isGridLayout={isGridLayout}
+              gridSpan={gridSpan}
+              colSide={colSide}
+              onSelectCompanyQuery={onSelectCompanyQuery}
+            />
             {/* Non-intrusive inline ad (renders NOTHING unless enabled + valid client & slot) */}
             {shouldRenderAd && (
               <div data-grid-span={isGridLayout ? 'full' : undefined} className="py-1">
