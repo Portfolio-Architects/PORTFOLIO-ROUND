@@ -2342,19 +2342,15 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
 
     const viewport = page.viewportSize()!;
+    const donutSection = page.getByTestId('signature-donut');
     const trendSection = page.getByTestId('sector-trend-chart');
-    if (viewport.width < 1024) {
-      // Mobile: segmented tabs default to Bubble Map (with 2-col mobile sector chips) and hide Trend Chart until selected
-      const mobileTabs = page.getByTestId('market-board-mobile-tabs');
-      await expect(mobileTabs).toBeVisible();
-      await expect(mobileTabs.locator('[data-board-tab="bubble"]')).toHaveAttribute('aria-selected', 'true');
-      await expect(page.getByTestId('sector-flow-mobile-chips')).toBeVisible();
-      await expect(trendSection).toBeHidden();
-      await mobileTabs.locator('[data-board-tab="trend"]').click();
-      await expect(mobileTabs.locator('[data-board-tab="trend"]')).toHaveAttribute('aria-selected', 'true');
-    }
-
+    await expect(page.getByTestId('market-board-mobile-tabs')).toHaveCount(0);
+    await expect(donutSection).toBeVisible();
     await expect(trendSection).toBeVisible();
+    if (viewport.width < 1024) {
+      // Mobile: no segmented 2-tab switcher; Bubble Map (with 2-col sector chips) and 9-Sector Trend Line stack vertically
+      await expect(page.getByTestId('sector-flow-mobile-chips')).toBeVisible();
+    }
     await expect(trendSection.locator('[data-trend-benchmark="SPY"]')).toBeVisible();
     await expect(trendSection.locator('[data-trend-metric="return"]')).toHaveAttribute('aria-pressed', 'true');
     await expect(trendSection.locator('[data-trend-range="3m"]')).toHaveAttribute('aria-pressed', 'true');
@@ -2374,6 +2370,7 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     const layoutMetrics = await page.evaluate(() => {
       const donut = document.querySelector('[data-testid="signature-donut"]')!.getBoundingClientRect();
       const trend = document.querySelector('[data-testid="sector-trend-chart"]')!.getBoundingClientRect();
+      const trendSvg = document.querySelector('[data-testid="sector-trend-chart"] svg')!.getBoundingClientRect();
       const feed = document.querySelector('[data-feed-section]')!.getBoundingClientRect();
       const cards = Array.from(document.querySelectorAll('[data-feed-card]')).map((el) =>
         el.getBoundingClientRect(),
@@ -2381,6 +2378,7 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
       return {
         donut,
         trend,
+        trendSvg,
         feed,
         cards,
         docOverflow: document.documentElement.scrollWidth - window.innerWidth,
@@ -2433,15 +2431,37 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
       }
       await page.setViewportSize(viewport);
     } else {
-      // Mobile: Trend tab sits strictly above Research Feed while Bubble tab is hidden
+      // Mobile: Bubble Map sits strictly above 9-Sector Trend Line, which sits strictly above Research Feed
+      expect(layoutMetrics.donut.height).toBeGreaterThan(200);
+      expect(layoutMetrics.trend.height).toBeGreaterThan(200);
+      expect(layoutMetrics.donut.top).toBeLessThan(layoutMetrics.trend.top);
+      expect(layoutMetrics.donut.bottom).toBeLessThanOrEqual(layoutMetrics.trend.top + 2);
       expect(layoutMetrics.trend.bottom).toBeLessThanOrEqual(layoutMetrics.feed.top + 2);
+      expect(layoutMetrics.trendSvg.width).toBeGreaterThan(200);
+      expect(layoutMetrics.trendSvg.right).toBeLessThanOrEqual(viewport.width + 1);
 
-      // Verify 360px narrow mobile zero overflow
-      await page.setViewportSize({ width: 360, height: 800 });
-      const narrowOverflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - window.innerWidth,
-      );
-      expect(narrowOverflow).toBeLessThanOrEqual(1);
+      // Verify 390px standard mobile & 360px narrow mobile preserve zero overflow and vertical stack order
+      for (const mobileW of [390, 360]) {
+        await page.setViewportSize({ width: mobileW, height: 844 });
+        const mobileAudit = await page.evaluate(() => {
+          const bubbleBox = document.querySelector('[data-testid="signature-donut"]')!.getBoundingClientRect();
+          const trendBox = document.querySelector('[data-testid="sector-trend-chart"]')!.getBoundingClientRect();
+          const trendSvgBox = document.querySelector('[data-testid="sector-trend-chart"] svg')!.getBoundingClientRect();
+          return {
+            scrollOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+            bubbleY: bubbleBox.y,
+            bubbleBottom: bubbleBox.bottom,
+            trendY: trendBox.y,
+            trendSvgWidth: trendSvgBox.width,
+            trendSvgRight: trendSvgBox.right,
+          };
+        });
+        expect(mobileAudit.scrollOverflow).toBeLessThanOrEqual(0);
+        expect(mobileAudit.bubbleY).toBeLessThan(mobileAudit.trendY);
+        expect(mobileAudit.bubbleBottom).toBeLessThanOrEqual(mobileAudit.trendY + 2);
+        expect(mobileAudit.trendSvgWidth).toBeGreaterThan(200);
+        expect(mobileAudit.trendSvgRight).toBeLessThanOrEqual(mobileW + 1);
+      }
       await page.setViewportSize(viewport);
     }
 
@@ -2568,12 +2588,11 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
       }
     }
 
-    // Left Round map click syncs directly to right trend chart main emphasis line & filters bottom feed
+    // Left/Top Round map click syncs directly to trend chart main emphasis line & filters bottom feed
     // without shifting donut header height or bubble lens vertical offset
-    if (viewport.width < 1024) {
-      await page.getByTestId('market-board-mobile-tabs').locator('[data-board-tab="bubble"]').click();
-      await expect(page.getByTestId('signature-donut')).toBeVisible();
-    }
+    await donutSection.scrollIntoViewIfNeeded();
+    await expect(donutSection).toBeVisible();
+    await expect(trendSection).toBeVisible();
     const measureDonutHeader = () =>
       page.evaluate(() => {
         const donut = document.querySelector('[data-testid="signature-donut"]')?.getBoundingClientRect();
@@ -2605,9 +2624,7 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     perReadyFlag = true;
     await page.goto('/');
     await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
-    if (viewport.width < 1024) {
-      await page.getByTestId('market-board-mobile-tabs').locator('[data-board-tab="trend"]').click();
-    }
+    await expect(page.getByTestId('market-board-mobile-tabs')).toHaveCount(0);
     const perTab = page.getByTestId('sector-trend-chart').locator('[data-trend-metric="per"]');
     await expect(perTab).toBeVisible();
     await perTab.click();

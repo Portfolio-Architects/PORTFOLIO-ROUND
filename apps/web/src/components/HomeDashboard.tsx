@@ -128,7 +128,6 @@ export function HomeDashboard({
   const [thesisStatus, setThesisStatus] = useState<FeedThesisFilter>(initialFilter.thesisStatus);
   const [query, setQuery] = useState<string>(initialFilter.query);
   const [visibleLimit, setVisibleLimit] = useState<number>(HOME_FEED_PAGE_SIZE);
-  const [mobileBoardTab, setMobileBoardTab] = useState<'bubble' | 'trend'>('bubble');
   const hasSyncedOnceRef = useRef(false);
   const trackedShareEngageRef = useRef(false);
 
@@ -319,47 +318,12 @@ export function HomeDashboard({
 
   return (
     <div className="min-w-0">
-      {/* Mobile-only (<lg) Segmented View Tabs: Bubble Map vs 9-Sector Trend Line */}
-      <div
-        data-testid="market-board-mobile-tabs"
-        role="tablist"
-        aria-label="섹터 보드 보기 전환"
-        className="mb-4 grid grid-cols-2 rounded-[6px] border border-[var(--border-strong)] bg-[var(--surface-recessed)] p-0.5 lg:hidden"
-      >
-        {(
-          [
-            ['bubble', '버블 맵'],
-            ['trend', '9섹터 추세선'],
-          ] as const
-        ).map(([tabId, label]) => (
-          <button
-            key={tabId}
-            type="button"
-            role="tab"
-            aria-selected={mobileBoardTab === tabId}
-            data-board-tab={tabId}
-            onClick={() => setMobileBoardTab(tabId)}
-            className={`min-h-[40px] cursor-pointer rounded-[4px] px-3 py-2 text-xs transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent-ink)] ${
-              mobileBoardTab === tabId
-                ? 'bg-[var(--surface-content)] font-bold text-[var(--ink-primary)]'
-                : 'font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {/* Top 2-Column Market Board: Left Round Bubble Map (~41%) | Right 9-Sector Rotation Line Chart (~59%) */}
+      {/* Top Market Board: Bubble Map first & 9-Sector Trend Line stacked below on mobile (<lg); 41% | 59% side-by-side on desktop (>=lg) */}
       <div
         data-testid="home-market-board"
-        className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,41fr)_minmax(0,59fr)] lg:items-stretch lg:gap-7 xl:grid-cols-[minmax(488px,41fr)_minmax(0,59fr)] xl:gap-9 2xl:grid-cols-[minmax(620px,41fr)_minmax(0,59fr)] 2xl:gap-12"
+        className="grid grid-cols-1 gap-7 lg:grid-cols-[minmax(0,41fr)_minmax(0,59fr)] lg:items-stretch lg:gap-7 xl:grid-cols-[minmax(488px,41fr)_minmax(0,59fr)] xl:gap-9 2xl:grid-cols-[minmax(620px,41fr)_minmax(0,59fr)] 2xl:gap-12"
       >
-        <div
-          className={`min-w-0 flex-col ${
-            mobileBoardTab === 'bubble' ? 'flex' : 'hidden lg:flex'
-          }`}
-        >
+        <div className="flex min-w-0 flex-col">
           <SignatureDonut
             sectors={sectors}
             initialSectorFlow={initialSectorFlow}
@@ -379,11 +343,7 @@ export function HomeDashboard({
           />
         </div>
 
-        <div
-          className={`min-w-0 flex-col pt-1 lg:border-l lg:border-[var(--border-hairline)] lg:pt-0 lg:pl-7 xl:pl-9 2xl:pl-12 ${
-            mobileBoardTab === 'trend' ? 'flex' : 'hidden lg:flex'
-          }`}
-        >
+        <div className="flex min-w-0 flex-col border-t border-[var(--border-hairline)] pt-7 lg:border-t-0 lg:border-l lg:border-[var(--border-hairline)] lg:pt-0 lg:pl-7 xl:pl-9 2xl:pl-12">
           <SectorTrendChart
             initialSectorTrend={initialSectorTrend}
             initialUsdKrwRate={liveUsdKrwRate}

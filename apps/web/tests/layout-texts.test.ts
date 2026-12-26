@@ -316,9 +316,22 @@ describe('Layout site_texts loader, sector overrides & cache headers (Task 9)', 
 
     const homeDashboard = fs.readFileSync(path.join(WEB_SRC_DIR, 'components', 'HomeDashboard.tsx'), 'utf8');
     expect(homeDashboard).not.toContain('<MarketPulseStrip');
+    expect(homeDashboard).not.toContain('market-board-mobile-tabs');
+    expect(homeDashboard).not.toContain('mobileBoardTab');
+    expect(homeDashboard).not.toContain('hidden lg:flex');
+    expect(homeDashboard).not.toContain('rounded-2xl');
+    expect(homeDashboard).not.toContain('backdrop-blur');
     expect(homeDashboard).toContain('data-testid="home-market-board"');
     expect(homeDashboard).toContain("window.addEventListener('round:market-pulse'");
+    expect(homeDashboard).toContain('grid-cols-1');
+    expect(homeDashboard).toContain('lg:grid-cols-[minmax(0,41fr)_minmax(0,59fr)]');
     expect(homeDashboard).toContain('2xl:grid-cols-[minmax(620px,41fr)_minmax(0,59fr)]');
+    expect(homeDashboard).toContain('border-t border-[var(--border-hairline)]');
+    expect(homeDashboard).toContain('lg:border-t-0 lg:border-l');
+    const donutIdx = homeDashboard.indexOf('<SignatureDonut');
+    const trendIdx = homeDashboard.indexOf('<SectorTrendChart');
+    expect(donutIdx).toBeGreaterThan(-1);
+    expect(trendIdx).toBeGreaterThan(donutIdx);
 
     const pulseAstro = fs.readFileSync(path.join(WEB_SRC_DIR, 'components', 'MarketPulseStrip.astro'), 'utf8');
     expect(pulseAstro).toContain('data-testid="market-pulse-strip"');
