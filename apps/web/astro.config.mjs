@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'astro/config';
 import cloudflare from '@astrojs/cloudflare';
@@ -25,6 +26,90 @@ function react19CloudflareEdgeAlias() {
         };
       }
       return {};
+    },
+  };
+}
+
+const SSR_PROD_EDITOR_STUB_PREFIX = '\0round-ssr-editor-stub:';
+const SSR_PROD_EDITOR_TARGET_RE =
+  /\/src\/components\/(InlineCommentEditor|InlineCommentEditorUi|BriefingEditorModal|CompanyProfileEditorModal)(?:\.(?:tsx|ts|jsx|js|mjs))?$/;
+
+const SSR_PROD_EDITOR_STUBS = new Map([
+  ['InlineCommentEditor', 'export function InlineCommentEditor() { return null; }\n'],
+  [
+    'InlineCommentEditorUi',
+    [
+      'export const INLINE_EDIT_TABS_TABLE = [];',
+      "export const INLINE_COMPACT_INPUT_CLASS = '';",
+      "export const INLINE_SELECT_CLASS = '';",
+      "export const INLINE_LABEL_CLASS = '';",
+      "export const INLINE_RAW_TEXTAREA_CLASS = '';",
+      "export async function fetchEditorPreviewHtml() { return ''; }",
+      'export function EditorSanitizedPreview() { return null; }',
+      'export function InlineEditorTabsHeader() { return null; }',
+      'export function InlineEditFooter() { return null; }',
+      '',
+    ].join('\n'),
+  ],
+  ['BriefingEditorModal', 'export default function BriefingEditorModal() { return null; }\n'],
+  ['CompanyProfileEditorModal', 'export default function CompanyProfileEditorModal() { return null; }\n'],
+]);
+
+/**
+ * Replaces browser-only admin editor dynamic-import targets with tiny no-op
+ * stubs strictly during production SSR builds so Cloudflare Worker bundles
+ * never ship dead inline/modal editor UI or markdown-patch helpers.
+ * Strictly inactive on client builds, `astro dev`, and Vitest.
+ */
+function roundSsrProdEditorStub() {
+  let isBuildCommand = false;
+  let isSsrBuild = false;
+
+  const isProdSsrContext = (pluginCtx, hookOptions) => {
+    if (!isBuildCommand || !isSsrBuild) return false;
+    if (pluginCtx?.environment && pluginCtx.environment.name === 'client') return false;
+    if (hookOptions?.ssr === false) return false;
+    return true;
+  };
+
+  const matchStubKey = (source, importer) => {
+    if (typeof source !== 'string' || source.length === 0) return null;
+    if (source.startsWith(SSR_PROD_EDITOR_STUB_PREFIX)) {
+      const key = source.slice(SSR_PROD_EDITOR_STUB_PREFIX.length);
+      return SSR_PROD_EDITOR_STUBS.has(key) ? key : null;
+    }
+    const cleanSource = source.split('?')[0].split('#')[0].replace(/\\/g, '/');
+    let candidate;
+    if (cleanSource.startsWith('.')) {
+      if (typeof importer !== 'string' || importer.length === 0) return null;
+      const cleanImporter = importer.split('?')[0].split('#')[0].replace(/\\/g, '/');
+      candidate = path.resolve(path.dirname(cleanImporter), cleanSource).replace(/\\/g, '/');
+    } else if (/^(?:[a-zA-Z]:)?\//.test(cleanSource)) {
+      candidate = cleanSource;
+    } else {
+      return null;
+    }
+    const match = SSR_PROD_EDITOR_TARGET_RE.exec(candidate);
+    return match ? match[1] : null;
+  };
+
+  return {
+    name: 'round-ssr-prod-editor-stub',
+    apply: 'build',
+    enforce: 'pre',
+    configResolved(config) {
+      isBuildCommand = config.command === 'build' && config.isProduction !== false;
+      isSsrBuild = Boolean(config.build?.ssr);
+    },
+    resolveId(source, importer, options) {
+      if (!isProdSsrContext(this, options)) return null;
+      const key = matchStubKey(source, importer);
+      return key ? `${SSR_PROD_EDITOR_STUB_PREFIX}${key}` : null;
+    },
+    load(id, options) {
+      if (!isProdSsrContext(this, options)) return null;
+      const key = matchStubKey(id);
+      return key ? (SSR_PROD_EDITOR_STUBS.get(key) ?? null) : null;
     },
   };
 }
@@ -333,13 +418,6 @@ function roundWorkerChunkCoalescing() {
           ) {
             return 'tools-ssr-shared';
           }
-          if (
-            clean.endsWith('/src/components/InlineCommentEditor.tsx') ||
-            clean.endsWith('/src/components/InlineCommentEditorUi.tsx') ||
-            clean.endsWith('/src/components/BriefingEditorModal.tsx')
-          ) {
-            return 'editor-ssr-shared';
-          }
           return undefined;
         },
       };
@@ -395,6 +473,7 @@ export default defineConfig({
     plugins: [
       tailwindcss(),
       react19CloudflareEdgeAlias(),
+      roundSsrProdEditorStub(),
       roundClientChunkCoalescing(),
       roundWorkerChunkCoalescing(),
       investorLifeEventCopyPlugin({ investorLifeDir }),

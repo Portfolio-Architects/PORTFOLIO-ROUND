@@ -329,6 +329,152 @@ describe('tool-deeplink-presets', () => {
       expect(depPreset?.resetHref).toBe('/tools/dependent-1m-check');
     });
 
+    it('computes exact SSR instantVerdict for Threads live preset and all 6 calculators while returning null on clean visits', async () => {
+      const { calculateSimpleUsStockTax } = await import('../src/lib/tools/us-stock-tax.js');
+      const { simulateTaxSavingAccounts } = await import('../src/lib/tools/tax-saving-accounts.js');
+      const { calculateDividendTax, DIVIDEND_PRESETS } = await import('../src/lib/tools/dividend-tax.js');
+      const { calculateUsEtfRealCost } = await import('../src/lib/tools/us-etf-real-cost.js');
+      const { calculateProductiveIsa } = await import('../src/lib/tools/productive-isa.js');
+      const { calculateDependent1mCheck } = await import('../src/lib/tools/dependent-1m-check.js');
+
+      // Real Threads mobile visit with ~180 chars of Meta tracking params
+      const liveThreads = resolveSocialLandingContext({
+        toolId: 'us-stock-tax',
+        searchParams: new URLSearchParams(
+          'gain=500&loss=250&tlh=1&split=0&gift=0&logging_media_id=406046955123456&logging_media_author_id=987654321&ranking_info_token=GCA3YjQ2NmQ4YWZkMTIzNDU2Nzg5MA',
+        ),
+        referer: 'https://l.threads.com/',
+      });
+      const exactUs = calculateSimpleUsStockTax({
+        grossGainKrw: 5_000_000,
+        harvestableLossKrw: 2_500_000,
+        enableTlh: true,
+        enableTwoYearSplit: false,
+        enableSpouseGift: false,
+      });
+      expect(exactUs.finalOptimizedTaxKrw).toBe(0);
+      expect(exactUs.taxSavedKrw).toBe(550_000);
+      expect(liveThreads).toMatchObject({
+        isThreads: true,
+        hasPreset: true,
+        leadLabel: '쓰레드 예시',
+        instantVerdict: '예상 양도세 0원 · 55만 원 절세',
+        instantVerdictTone: 'benefit',
+      });
+
+      // No-strategy taxable case and bare Threads visit with only Meta tracking junk
+      const noStrategy = resolveSocialLandingContext({
+        toolId: 'us-stock-tax',
+        searchParams: new URLSearchParams('gain=1000&loss=0'),
+      });
+      expect(noStrategy?.instantVerdict).toBe('예상 양도세 165만 원');
+      expect(noStrategy?.instantVerdictTone).toBe('default');
+
+      const threadsMetaOnly = resolveSocialLandingContext({
+        toolId: 'us-stock-tax',
+        searchParams: new URLSearchParams('logging_media_id=406046955&ranking_info_token=GCA123&xmt=AQF'),
+        referer: 'https://l.threads.com/',
+      });
+      expect(threadsMetaOnly).toMatchObject({
+        isThreads: true,
+        hasPreset: false,
+        matchedByRefererOnly: true,
+        instantVerdict: null,
+      });
+
+      // Clean visit with only Meta tracking params (no Threads referer, no preset) returns null
+      expect(
+        resolveSocialLandingContext({
+          toolId: 'us-stock-tax',
+          searchParams: new URLSearchParams('logging_media_id=406&fbclid=abc&xmt=1'),
+        }),
+      ).toBeNull();
+
+      // Remaining 5 calculators: exact formula parity
+      const accCtx = resolveSocialLandingContext({
+        toolId: 'tax-saving-accounts',
+        searchParams: new URLSearchParams('preset=sp500&monthly=50&years=15&strategy=combo_optimal'),
+      });
+      const accRes = simulateTaxSavingAccounts({
+        salaryBracket: 'under_50m',
+        monthlyContributionKrw: 500_000,
+        horizonYears: 15,
+        annualPriceReturnPct: 7.5,
+        annualDividendYieldPct: 1.3,
+        withdrawalMode: 'pension_55',
+        reinvestTaxCredit: true,
+        enableIsaToPensionTransfer: true,
+        selectedStrategy: 'combo_optimal',
+      });
+      expect(accRes.selectedResult.vsDirectAdvantageKrw).toBeGreaterThan(0);
+      expect(accCtx?.instantVerdict).toContain('연금·ISA 절세 조합 · 직투 대비 +');
+      expect(accCtx?.instantVerdictTone).toBe('benefit');
+
+      const divCtx = resolveSocialLandingContext({
+        toolId: 'dividend-tax',
+        searchParams: new URLSearchParams('kr=600&us=1600&int=0&other=0&ins=dependent'),
+      });
+      const divRes = calculateDividendTax({
+        ...DIVIDEND_PRESETS[2]!.input,
+        krDividendKrw: 6_000_000,
+        usDividendKrw: 16_000_000,
+        interestKrw: 0,
+        otherTaxableIncomeKrw: 0,
+        nhisStatus: 'dependent',
+      });
+      expect(divRes.nhisImpact.losesDependentStatus).toBe(true);
+      expect(divCtx?.instantVerdict).toContain('피부양자 탈락 위험');
+      expect(divCtx?.instantVerdictTone).toBe('pressure');
+
+      const etfCtx = resolveSocialLandingContext({
+        toolId: 'us-etf-real-cost',
+        searchParams: new URLSearchParams('index=sp500&monthly=50&years=15'),
+      });
+      const etfRes = calculateUsEtfRealCost({
+        indexId: 'sp500',
+        monthlyMan: 50,
+        horizonYears: 15,
+        salaryBracket: 'under_50m',
+      });
+      expect(etfCtx?.instantVerdict).toContain(etfRes.selectedRow.name);
+      expect(etfCtx?.instantVerdict).toContain(`${etfRes.selectedRow.realCostPct.toFixed(3)}%`);
+
+      const pisaCtx = resolveSocialLandingContext({
+        toolId: 'productive-isa',
+        searchParams: new URLSearchParams('age=29&salary=5500&annual=2000&us_pct=60'),
+      });
+      const pisaRes = calculateProductiveIsa({
+        age: 29,
+        salaryMan: 5_500,
+        militaryYears: 0,
+        finTaxSubject: false,
+        annualBudgetMan: 2_000,
+        usEtfSharePct: 60,
+        dividendYieldPct: 4.5,
+        years: 5,
+      });
+      expect(pisaCtx?.instantVerdict).toContain(pisaRes.eligibility.tierLabel);
+
+      const depCtx = resolveSocialLandingContext({
+        toolId: 'dependent-1m-check',
+        searchParams: new URLSearchParams('rel=child&child_count=1&gain=180&loss=0&bracket=26.4'),
+      });
+      const depRes = calculateDependent1mCheck({
+        relation: 'child',
+        childCount: 1,
+        gainMan: 180,
+        lossMan: 0,
+        dividendMan: 0,
+        otherIncomeMan: 0,
+        marginalRatePct: 26.4,
+        medicalMan: 0,
+        tuitionMan: 0,
+      });
+      expect(depRes.isDisqualified).toBe(true);
+      expect(depCtx?.instantVerdict).toContain('기본공제 탈락');
+      expect(depCtx?.instantVerdictTone).toBe('pressure');
+    });
+
     it('provides 2 distinct canonical next-tax-check links for every calculator with clean Korean labels', () => {
       for (const toolId of ALL_TOOL_IDS) {
         const links = getToolNextCheckLinks(toolId);
@@ -358,6 +504,7 @@ describe('tool-deeplink-presets', () => {
         'utf-8',
       );
       expect(bannerSrc).toContain('data-testid="tool-social-landing-banner"');
+      expect(bannerSrc).toContain('data-testid="tool-social-landing-verdict"');
       expect(bannerSrc).toContain('data-testid="tool-next-tax-checks"');
       expect(bannerSrc).toContain('기본값 초기화');
       expect(bannerSrc).toContain('다음 절세 체크');
@@ -365,6 +512,12 @@ describe('tool-deeplink-presets', () => {
       expect(bannerSrc).not.toContain('backdrop-blur');
       expect(bannerSrc).not.toContain('rounded-2xl');
       expect(bannerSrc).not.toMatch(/border-l-\[3px\]|border-l-4/);
+
+      const presetsSrc = fs.readFileSync(
+        path.join(webRoot, 'src/lib/tools/tool-deeplink-presets.ts'),
+        'utf-8',
+      );
+      expect(presetsSrc.split(/\r?\n/).length).toBeLessThanOrEqual(785);
 
       const astroCfg = fs.readFileSync(path.join(webRoot, 'astro.config.mjs'), 'utf-8');
       expect(astroCfg).toContain('/src/components/tools/ToolSocialLandingBanner.astro');

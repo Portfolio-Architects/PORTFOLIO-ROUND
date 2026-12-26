@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-26T10:12:50.653Z",
+  "generatedAt": "2026-12-26T11:15:26.976Z",
   "prodUrl": "https://roundfolio.net",
   "days": 28,
   "offline": false,
   "git": {
-    "branch": "feat/adsense-29-threads-ctr",
-    "commitSha": "cf93994",
+    "branch": "feat/threads-conversion-worker-trim",
+    "commitSha": "c3c0729",
     "dirty": true
   },
   "leading": {
     "totalScore": 100,
     "maxScore": 100,
-    "publishedCount": 27,
+    "publishedCount": 29,
     "targetPublishedCount": 20,
     "draftPendingCount": 0,
     "batchProgress": {
@@ -38,14 +38,14 @@
         "label": "콘텐츠 볼륨 진도",
         "score": 40,
         "maxScore": 40,
-        "summary": "발행 27/20편 (초안 대기 0편은 0점)"
+        "summary": "발행 29/20편 (초안 대기 0편은 0점)"
       },
       {
         "id": "content_quality",
         "label": "발행 콘텐츠 품질·밀도",
         "score": 20,
         "maxScore": 20,
-        "summary": "1,500자+ 27/27, Article+허브 27/27, 마크다운 누출 0건"
+        "summary": "1,500자+ 29/29, Article+허브 29/29, 마크다운 누출 0건"
       },
       {
         "id": "adsense_readiness",
@@ -103,7 +103,7 @@
   "lagging": {
     "status": "ok",
     "days": 28,
-    "totalScore": 52.15,
+    "totalScore": 53.53,
     "maxScore": 100,
     "rawKpis": {
       "gscImpressions": 108,
@@ -111,7 +111,7 @@
       "gscCtr": 0.0093,
       "gscPosition": 11.66,
       "activeGscPages": 27,
-      "ga4KoreaUsers": 7,
+      "ga4KoreaUsers": 10,
       "ga4OrganicEngagedSessions": 4,
       "ga4CustomEvents": 19
     },
@@ -140,9 +140,9 @@
       {
         "id": "ga4_korea_users",
         "label": "GA4 한국 실유저",
-        "score": 9.01,
+        "score": 10.39,
         "maxScore": 20,
-        "summary": "7명 / 목표 100명"
+        "summary": "10명 / 목표 100명"
       },
       {
         "id": "ga4_organic_engaged",
@@ -195,9 +195,9 @@
     "deadlineDate": "2027-03-31",
     "asOfDate": "2026-12-26",
     "daysRemaining": 95,
-    "currentKoreaHuman7dAvgDau": 0.71,
-    "progressPct": 0.7,
-    "gapToTarget": 99.29,
+    "currentKoreaHuman7dAvgDau": 1.14,
+    "progressPct": 1.1,
+    "gapToTarget": 98.86,
     "status": "in_progress",
     "milestones": [
       {
@@ -206,7 +206,7 @@
         "targetDau": 10,
         "targetDate": "2027-01-15",
         "status": "active",
-        "gap": 9.29
+        "gap": 8.86
       },
       {
         "id": "dau_30",
@@ -214,7 +214,7 @@
         "targetDau": 30,
         "targetDate": "2027-02-15",
         "status": "upcoming",
-        "gap": 29.29
+        "gap": 28.86
       },
       {
         "id": "dau_60",
@@ -222,7 +222,7 @@
         "targetDau": 60,
         "targetDate": "2027-03-05",
         "status": "upcoming",
-        "gap": 59.29
+        "gap": 58.86
       },
       {
         "id": "dau_100",
@@ -230,7 +230,7 @@
         "targetDau": 100,
         "targetDate": "2027-03-31",
         "status": "upcoming",
-        "gap": 99.29
+        "gap": 98.86
       }
     ],
     "currentMilestone": {
@@ -239,7 +239,7 @@
       "targetDau": 10,
       "targetDate": "2027-01-15",
       "status": "active",
-      "gap": 9.29
+      "gap": 8.86
     },
     "channels": {
       "googleSearch": {
@@ -259,10 +259,10 @@
       "externalOutreach": {
         "bridgeBlogSessions": 0,
         "stockCafeSessions": 0,
-        "threadsSessions": 2,
+        "threadsSessions": 5,
         "otherExternalSessions": 2,
-        "totalSessions": 4,
-        "totalEngagedSessions": 0,
+        "totalSessions": 7,
+        "totalEngagedSessions": 1,
         "loggedPacksCount": 0,
         "loggedSharesCount": 1
       },
@@ -308,6 +308,8 @@
       "/tools/scenarios/productive-isa-us-etf-investor-split",
       "/tools/scenarios/dividend-tax-10m-nhis-dependent-cliff",
       "/tools/scenarios/dividend-tax-22m-employee-comprehensive",
+      "/briefings/us-dividend-15pct-withholding-foreign-tax-credit-may-filing",
+      "/briefings/year-end-tax-dependent-1m-mistake-amended-return-guide",
       "/briefings/employee-dividend-20m-nhis-extra-premium-isa-split",
       "/briefings/isa-3year-lockup-principal-withdrawal-maturity-guide",
       "/briefings/korea-listed-us-etf-vs-direct-us-stock-tax-breakeven",
@@ -325,11 +327,11 @@
   },
   "engineeringGuard": {
     "available": true,
-    "generatedAt": "2026-12-26T10:12:49.800Z",
+    "generatedAt": "2026-12-26T11:15:25.816Z",
     "ageDays": 0,
     "totalScore": 100,
-    "clientJsGzipKb": 458.53,
-    "workerGzipKb": 688.6,
+    "clientJsGzipKb": 459.12,
+    "workerGzipKb": 661.01,
     "totalSuppressions": 0,
     "budgetBreaches": [],
     "passed": true,
@@ -338,7 +340,7 @@
   "prodProbe": {
     "mode": "live",
     "prodUrl": "https://roundfolio.net",
-    "checkedAt": "2026-12-26T10:13:04.275Z",
+    "checkedAt": "2026-12-26T11:15:42.094Z",
     "coreRoutes": [
       {
         "path": "/",
@@ -446,6 +448,8 @@
     "adminBlocked404": true,
     "ingestBlocked401": true,
     "publishedSlugs": [
+      "us-dividend-15pct-withholding-foreign-tax-credit-may-filing",
+      "year-end-tax-dependent-1m-mistake-amended-return-guide",
       "employee-dividend-20m-nhis-extra-premium-isa-split",
       "isa-3year-lockup-principal-withdrawal-maturity-guide",
       "korea-listed-us-etf-vs-direct-us-stock-tax-breakeven",
@@ -475,6 +479,34 @@
       "semco-apple-mlcc-price-negotiation"
     ],
     "publishedAudits": [
+      {
+        "slug": "us-dividend-15pct-withholding-foreign-tax-credit-may-filing",
+        "url": "https://roundfolio.net/briefings/us-dividend-15pct-withholding-foreign-tax-credit-may-filing",
+        "status": 200,
+        "ok": true,
+        "readableCharCount": 2274,
+        "meets1500Chars": true,
+        "hasArticleJsonLd": true,
+        "hasArticleImage": true,
+        "hasContextualHubs": true,
+        "hasRawMarkdownLeak": false,
+        "rawMarkdownMatches": [],
+        "publishedAt": "2026-12-26T10:31:17.808Z"
+      },
+      {
+        "slug": "year-end-tax-dependent-1m-mistake-amended-return-guide",
+        "url": "https://roundfolio.net/briefings/year-end-tax-dependent-1m-mistake-amended-return-guide",
+        "status": 200,
+        "ok": true,
+        "readableCharCount": 2184,
+        "meets1500Chars": true,
+        "hasArticleJsonLd": true,
+        "hasArticleImage": true,
+        "hasContextualHubs": true,
+        "hasRawMarkdownLeak": false,
+        "rawMarkdownMatches": [],
+        "publishedAt": "2026-12-26T10:31:17.808Z"
+      },
       {
         "slug": "employee-dividend-20m-nhis-extra-premium-isa-split",
         "url": "https://roundfolio.net/briefings/employee-dividend-20m-nhis-extra-premium-isa-split",
@@ -859,7 +891,7 @@
   },
   "adsenseMaturation": {
     "verdict": "NO-GO",
-    "passedCount": 2,
+    "passedCount": 3,
     "totalCount": 4,
     "targetReviewWindow": "2027-02-15..2027-02-28",
     "gates": [
@@ -873,8 +905,8 @@
       {
         "id": "gate_sustained_cadence",
         "label": "지속 발행 리듬",
-        "passed": false,
-        "current": "발행 27편 (기준일 이후 7편, 3일 분산)",
+        "passed": true,
+        "current": "발행 29편 (기준일 이후 9편, 3일 분산)",
         "target": "29편 이상, 기준일(2026-12-20) 이후 4편+ 및 3일 이상 분산"
       },
       {
@@ -888,7 +920,7 @@
         "id": "gate_early_traction",
         "label": "초기 검색 노출과 실유저",
         "passed": false,
-        "current": "GSC 28일 노출 108건, GA4 한국 유저 7명",
+        "current": "GSC 28일 노출 108건, GA4 한국 유저 10명",
         "target": "GSC 노출 100건 이상 + GA4 한국 유저 20명 이상"
       }
     ],
@@ -918,8 +950,8 @@
     {
       "id": "p4_adsense_maturation_pending",
       "priority": "P4",
-      "title": "애드센스 심사 숙성 게이트 2건 미달",
-      "evidence": "지속 발행 리듬 (발행 27편 (기준일 이후 7편, 3일 분산) / 기준 29편 이상, 기준일(2026-12-20) 이후 4편+ 및 3일 이상 분산) | 초기 검색 노출과 실유저 (GSC 28일 노출 108건, GA4 한국 유저 7명 / 기준 GSC 노출 100건 이상 + GA4 한국 유저 20명 이상)",
+      "title": "애드센스 심사 숙성 게이트 1건 미달",
+      "evidence": "초기 검색 노출과 실유저 (GSC 28일 노출 108건, GA4 한국 유저 10명 / 기준 GSC 노출 100건 이상 + GA4 한국 유저 20명 이상)",
       "action": "미달 게이트(지속 발행 리듬, 초기 검색 노출과 한국 실유저) 충족 후 애드센스 1차 심사 신청"
     },
     {
@@ -932,7 +964,7 @@
     {
       "id": "p4_unindexed_live_urls",
       "priority": "P4",
-      "title": "구글과 네이버 미색인 라이브 URL 29건",
+      "title": "구글과 네이버 미색인 라이브 URL 31건",
       "evidence": "/tools/dividend-tax, /tools/us-etf-real-cost, /tools/productive-isa, /tools/dependent-1m-check, /tools/scenarios, /tools/scenarios/us-stock-tax-gain-5m",
       "action": "GSC URL 검사 색인 요청과 네이버 서치어드바이저 웹페이지 수집 요청 일괄 제출"
     }
@@ -940,16 +972,16 @@
   "nextAction": {
     "id": "p4_adsense_maturation_pending",
     "priority": "P4",
-    "title": "애드센스 심사 숙성 게이트 2건 미달",
-    "evidence": "지속 발행 리듬 (발행 27편 (기준일 이후 7편, 3일 분산) / 기준 29편 이상, 기준일(2026-12-20) 이후 4편+ 및 3일 이상 분산) | 초기 검색 노출과 실유저 (GSC 28일 노출 108건, GA4 한국 유저 7명 / 기준 GSC 노출 100건 이상 + GA4 한국 유저 20명 이상)",
+    "title": "애드센스 심사 숙성 게이트 1건 미달",
+    "evidence": "초기 검색 노출과 실유저 (GSC 28일 노출 108건, GA4 한국 유저 10명 / 기준 GSC 노출 100건 이상 + GA4 한국 유저 20명 이상)",
     "action": "미달 게이트(지속 발행 리듬, 초기 검색 노출과 한국 실유저) 충족 후 애드센스 1차 심사 신청"
   },
   "nextRoadmapTarget": null,
   "deltaFromPrevious": {
-    "previousTimestamp": "2026-12-26T08:25:57.532Z",
+    "previousTimestamp": "2026-12-26T10:12:50.653Z",
     "leadingScoreDelta": 0,
-    "laggingScoreDelta": 0.69,
-    "publishedCountDelta": 3,
+    "laggingScoreDelta": 1.38,
+    "publishedCountDelta": 2,
     "gscImpressionsDelta": 0,
     "gscClicksDelta": 0
   }

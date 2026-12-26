@@ -167,6 +167,44 @@ const ANOMALY_REASON_LABELS: Record<Ga4BotAnomalyReason, string> = {
   non_kr_zero_engagement: 'non_kr_zero_engage',
 };
 
+const NOISY_REFERRER_QUERY_KEYS = new Set<string>([
+  'logging_media_id',
+  'logging_media_author_id',
+  'ranking_info_token',
+  'xmt',
+  'slof',
+  'fbclid',
+  'igshid',
+  'igsh',
+]);
+
+export function formatReferrerLandingPath(rawPath: string): string {
+  if (typeof rawPath !== 'string') return '';
+  const trimmed = rawPath.trim();
+  if (!trimmed || trimmed === '(not set)') return trimmed;
+  const qIdx = trimmed.indexOf('?');
+  if (qIdx < 0) return trimmed;
+  const hashIdx = trimmed.indexOf('#', qIdx);
+  const basePath = trimmed.slice(0, qIdx);
+  const rawQuery = hashIdx >= 0 ? trimmed.slice(qIdx + 1, hashIdx) : trimmed.slice(qIdx + 1);
+  const hashPart = hashIdx >= 0 ? trimmed.slice(hashIdx) : '';
+  const kept: string[] = [];
+  for (const segment of rawQuery.split('&')) {
+    if (!segment) continue;
+    const eqIdx = segment.indexOf('=');
+    const rawKey = eqIdx >= 0 ? segment.slice(0, eqIdx) : segment;
+    let decodedKey = rawKey;
+    try {
+      decodedKey = decodeURIComponent(rawKey.replace(/\+/g, ' '));
+    } catch {
+      // Keep rawKey when percent-encoding is malformed
+    }
+    if (NOISY_REFERRER_QUERY_KEYS.has(decodedKey.trim().toLowerCase())) continue;
+    kept.push(segment);
+  }
+  return kept.length > 0 ? `${basePath}?${kept.join('&')}${hashPart}` : `${basePath}${hashPart}`;
+}
+
 export function formatHumanReport(result: RemoteAnalyticsResult): string {
   if (!result || typeof result !== 'object') return '';
   const lines: string[] = [];
@@ -303,7 +341,7 @@ export function formatHumanReport(result: RemoteAnalyticsResult): string {
         lines.push('South Korea Referrers (non-empty):');
         for (const ref of s.koreaReferrers.slice(0, 10)) {
           lines.push(
-            `  - [${ref.referrerType}] ${ref.pageReferrer} -> ${ref.landingPage}: ${ref.sessions} sessions, ${ref.activeUsers} users, ${ref.engagedSessions} engaged, ${ref.userEngagementDurationSec}s`,
+            `  - [${ref.referrerType}] ${ref.pageReferrer} -> ${formatReferrerLandingPath(ref.landingPage)}: ${ref.sessions} sessions, ${ref.activeUsers} users, ${ref.engagedSessions} engaged, ${ref.userEngagementDurationSec}s`,
           );
         }
       }

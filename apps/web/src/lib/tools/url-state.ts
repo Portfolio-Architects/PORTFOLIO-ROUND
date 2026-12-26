@@ -57,6 +57,99 @@ export function parseEnumParam<T extends string>(
   return (allowed as readonly string[]).includes(raw) ? (raw as T) : undefined;
 }
 
+const META_TRACKING_KEY_RE =
+  /^(?:logging_media_(?:author_)?id|ranking_info_token|xmt|slof|fbclid|igsh(?:id)?)$/i;
+const SOCIAL_TRACKING_KEY_RE =
+  /^(?:logging_media_(?:author_)?id|ranking_info_token|xmt|slof|fbclid|igsh(?:id)?|utm_(?:source|medium|campaign|content|term))$/i;
+
+export interface StripSocialTrackingOptions {
+  keepUtm?: boolean;
+}
+
+/**
+ * Removes noisy Meta/Threads/social/UTM tracking query params while preserving all
+ * calculator state parameters (`gain`, `loss`, `tlh`, `mode`, `salary`, `sh`, etc.).
+ */
+export function stripSocialTrackingParams(
+  urlOrParams: URLSearchParams,
+  options?: StripSocialTrackingOptions,
+): URLSearchParams;
+export function stripSocialTrackingParams(
+  urlOrParams: URL,
+  options?: StripSocialTrackingOptions,
+): URL;
+export function stripSocialTrackingParams(
+  urlOrParams: string,
+  options?: StripSocialTrackingOptions,
+): string;
+export function stripSocialTrackingParams(
+  urlOrParams: string | URL | URLSearchParams,
+  options?: StripSocialTrackingOptions,
+): string | URL | URLSearchParams {
+  const re = options?.keepUtm ? META_TRACKING_KEY_RE : SOCIAL_TRACKING_KEY_RE;
+  if (urlOrParams instanceof URLSearchParams) {
+    const clean = new URLSearchParams();
+    for (const [k, v] of urlOrParams.entries()) {
+      if (!re.test(k)) clean.append(k, v);
+    }
+    return clean;
+  }
+  if (urlOrParams instanceof URL) {
+    const clean = new URL(urlOrParams.href);
+    for (const k of [...clean.searchParams.keys()]) {
+      if (re.test(k)) clean.searchParams.delete(k);
+    }
+    return clean;
+  }
+  const trimmed = urlOrParams.trim();
+  if (!trimmed) return trimmed;
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      return stripSocialTrackingParams(new URL(trimmed), options).toString();
+    } catch {
+      return trimmed;
+    }
+  }
+  if (trimmed.startsWith('/')) {
+    try {
+      const parsed = stripSocialTrackingParams(new URL(trimmed, 'https://roundfolio.net'), options);
+      return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    } catch {
+      return trimmed;
+    }
+  }
+  const hasLeadingQ = trimmed.startsWith('?');
+  const cleaned = stripSocialTrackingParams(new URLSearchParams(trimmed), options).toString();
+  return cleaned ? (hasLeadingQ ? `?${cleaned}` : cleaned) : '';
+}
+
+/**
+ * Strips Meta/Threads tracking junk from the browser address bar via `history.replaceState`
+ * after GA4 bootstrap captures `landing_source` (preserves `utm_*` by default for async gtag).
+ */
+export function cleanBrowserTrackingParams(options?: StripSocialTrackingOptions): boolean {
+  if (
+    typeof window === 'undefined' ||
+    !window.location.search ||
+    typeof window.history?.replaceState !== 'function'
+  ) {
+    return false;
+  }
+  const re = options?.keepUtm === false ? SOCIAL_TRACKING_KEY_RE : META_TRACKING_KEY_RE;
+  const sp = new URLSearchParams(window.location.search);
+  let stripped = false;
+  for (const k of [...sp.keys()]) {
+    if (re.test(k)) {
+      sp.delete(k);
+      stripped = true;
+    }
+  }
+  if (!stripped) return false;
+  const qs = sp.toString();
+  window.history.replaceState(null, '', `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`);
+  return true;
+}
+
 /**
  * Builds a condition-preserving share URL (`?key=val&...&sh=1`) using a safe HTTP(S) origin.
  */
@@ -69,7 +162,7 @@ export function buildConditionShareUrl(
   const cleanPath = pathname.startsWith('/') ? pathname : `/${pathname}`;
   const sp = new URLSearchParams();
   for (const [key, value] of entries) {
-    if (value === undefined || value === null || value === '') continue;
+    if (value === undefined || value === null || value === '' || SOCIAL_TRACKING_KEY_RE.test(key)) continue;
     if (typeof value === 'boolean') {
       sp.set(key, value ? '1' : '0');
     } else if (typeof value === 'number') {

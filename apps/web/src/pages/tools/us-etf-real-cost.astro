@@ -3,6 +3,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import AdSlot from '../../components/AdSlot.astro';
 import { UsEtfRealCostCalculator } from '../../components/tools/UsEtfRealCostCalculator.tsx';
 import ToolCompletionStrip from '../../components/tools/ToolCompletionStrip.astro';
+import ToolCompanionDiscovery from '../../components/tools/ToolCompanionDiscovery.astro';
 import ToolSocialLandingBanner from '../../components/tools/ToolSocialLandingBanner.astro';
 import Q1ProgressiveScript from '../../components/tools/Q1ProgressiveScript.astro';
 import { US_ETF_REAL_COST_GUIDE } from '../../data/tools/us-etf-real-cost-guide.js';
@@ -15,6 +16,7 @@ import {
 } from '../../lib/db.js';
 import { renderSafeMarkdown } from '../../lib/markdown.js';
 import { fetchToolFaqBriefingsForCalculator } from '../../lib/queries/tools.js';
+import { getToolCompanionDiscovery } from '../../lib/seo/internal-link-hubs.js';
 import { buildToolPageJsonLd } from '../../lib/seo/json-ld.js';
 import { resolveSocialLandingContext } from '../../lib/tools/tool-deeplink-presets.js';
 import { parseUsEtfRealCostQuery } from '../../lib/tools/us-etf-real-cost.js';
@@ -42,6 +44,9 @@ const part1 = isProgressiveSync
 const part2 = isProgressiveSync
   ? null
   : renderSafeMarkdown(US_ETF_REAL_COST_GUIDE.part2Markdown, { cacheStatic: true });
+const companionDiscovery = isProgressiveSync
+  ? null
+  : getToolCompanionDiscovery('us-etf-real-cost');
 
 const fullPageData = isProgressiveSync
   ? null
@@ -76,7 +81,7 @@ if (isProgressiveSync || socialLanding?.matchedByRefererOnly) {
 }
 ---
 
-{fullPageData === null || !part1 || !part2 ? (
+{fullPageData === null || !part1 || !part2 || !companionDiscovery ? (
   <div data-q1-sync-fragment="1">
     <UsEtfRealCostCalculator
       initialInput={initialQueryInput}
@@ -123,6 +128,9 @@ if (isProgressiveSync || socialLanding?.matchedByRefererOnly) {
           </a>
           <a href="#tool-faq" class="inline-flex min-h-[32px] items-center font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)] sm:min-h-0">
             자주 묻는 질문
+          </a>
+          <a href="#tool-scenarios" class="inline-flex min-h-[32px] items-center font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)] sm:min-h-0">
+            상황별 시나리오
           </a>
           <a href="#tool-next-tools" class="inline-flex min-h-[32px] items-center font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)] sm:min-h-0">
             다른 계산기
@@ -181,6 +189,13 @@ if (isProgressiveSync || socialLanding?.matchedByRefererOnly) {
           <AdSlot texts={fullPageData.texts} placement="detail" />
         </div>
       </section>
+
+      <!-- Tier 2.5: Hairline Scenario & Companion Q1 Calculator Discovery Strip -->
+      <ToolCompanionDiscovery
+        discovery={companionDiscovery}
+        heading="미국 ETF 비용과 계좌 시나리오"
+        ariaLabel="미국 ETF 비용 시나리오와 함께 확인하는 계산기"
+      />
 
       <!-- Tier 3: Next Calculator Prompt & Related FAQ -->
       <section

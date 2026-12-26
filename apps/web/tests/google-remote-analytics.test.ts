@@ -36,8 +36,10 @@ import {
   querySearchAnalytics,
   selectPreferredGscSite,
 } from '../../../scripts/analytics/gsc-client.js';
+import { mergeAttributionChannel } from '../../../scripts/analytics/ga4-traffic-quality.js';
 import {
   formatHumanReport,
+  formatReferrerLandingPath,
   loadDotEnvIfPresent,
   parseCliArgs,
   runRemoteAnalytics,
@@ -2569,5 +2571,267 @@ describe('google remote analytics (GA4 + Search Console)', () => {
     expect(tqResult.trafficQuality.koreaSuspectedBotSessions).toBe(0);
     expect(tqResult.trafficQuality.suspectedBotSessions).toBe(4);
     expect(tqResult.trafficQuality.humanLikelySessions).toBe(4);
+  });
+
+  it('merges per-metric attribution maxima without losing referrer engagement and strips noisy social query params in CLI referrer display', () => {
+    // 1. Live production bug: threads/comment has 4 zero-engaged preview hits while l.threads.com has 3 sessions / 1 engaged / 43s
+    const noisyLandingPath =
+      '/tools/us-stock-tax?gain=500&loss=250&tlh=1&split=0&gift=0&logging_media_id=406046955123456&logging_media_author_id=178414000000&ranking_info_token=GCA3YjU4OTAtYzBhNS00';
+    const koreaReferrers = [
+      {
+        pageReferrer: 'https://l.threads.com/',
+        landingPage: noisyLandingPath,
+        referrerType: 'external' as const,
+        sessions: 3,
+        activeUsers: 3,
+        engagedSessions: 1,
+        userEngagementDurationSec: 43,
+      },
+    ];
+    const sources = [
+      {
+        channel: 'Unassigned',
+        source: 'threads',
+        medium: 'comment',
+        sessions: 4,
+        activeUsers: 4,
+        engagedSessions: 0,
+        userEngagementDurationSec: 0,
+      },
+      {
+        channel: 'Organic Social',
+        source: 'm.facebook.com',
+        medium: 'referral',
+        sessions: 2,
+        activeUsers: 2,
+        engagedSessions: 0,
+        userEngagementDurationSec: 0,
+      },
+    ];
+
+    const liveMerged = buildOutreachBreakdown(koreaReferrers, sources);
+    expect(liveMerged.threads).toEqual({
+      sessions: 4,
+      activeUsers: 4,
+      engagedSessions: 1,
+      userEngagementDurationSec: 43,
+    });
+    expect(liveMerged.other_external).toEqual({
+      sessions: 2,
+      activeUsers: 2,
+      engagedSessions: 0,
+      userEngagementDurationSec: 0,
+    });
+    expect(liveMerged.total).toEqual({
+      sessions: 6,
+      activeUsers: 6,
+      engagedSessions: 1,
+      userEngagementDurationSec: 43,
+    });
+
+    // 2. mergeAttributionChannel applies cleanly across bridge_blog, stock_cafe, metaShimOther and caps engagedSessions <= sessions
+    const multiChannel = buildOutreachBreakdown(
+      [
+        {
+          pageReferrer: 'https://m.blog.naver.com/post/10',
+          landingPage: '/tools/us-stock-tax',
+          referrerType: 'external',
+          sessions: 2,
+          activeUsers: 2,
+          engagedSessions: 2,
+          userEngagementDurationSec: 120,
+        },
+        {
+          pageReferrer: 'https://cafe.naver.com/stock/20',
+          landingPage: '/tools/dividend-tax',
+          referrerType: 'external',
+          sessions: 4,
+          activeUsers: 4,
+          engagedSessions: 3,
+          userEngagementDurationSec: 95,
+        },
+        {
+          pageReferrer: 'https://m.facebook.com/',
+          landingPage: '/tools/us-stock-tax',
+          referrerType: 'external',
+          sessions: 1,
+          activeUsers: 1,
+          engagedSessions: 1,
+          userEngagementDurationSec: 30,
+        },
+      ],
+      [
+        {
+          channel: 'Referral',
+          source: 'bridge_blog',
+          medium: 'post',
+          sessions: 3,
+          activeUsers: 3,
+          engagedSessions: 0,
+          userEngagementDurationSec: 0,
+        },
+        {
+          channel: 'Referral',
+          source: 'stock_cafe',
+          medium: 'post',
+          sessions: 5,
+          activeUsers: 5,
+          engagedSessions: 1,
+          userEngagementDurationSec: 10,
+        },
+        {
+          channel: 'Organic Social',
+          source: 'm.facebook.com',
+          medium: 'referral',
+          sessions: 2,
+          activeUsers: 2,
+          engagedSessions: 0,
+          userEngagementDurationSec: 0,
+        },
+      ],
+    );
+    expect(multiChannel.bridge_blog).toEqual({
+      sessions: 3,
+      activeUsers: 3,
+      engagedSessions: 2,
+      userEngagementDurationSec: 120,
+    });
+    expect(multiChannel.stock_cafe).toEqual({
+      sessions: 5,
+      activeUsers: 5,
+      engagedSessions: 3,
+      userEngagementDurationSec: 95,
+    });
+    expect(multiChannel.other_external).toEqual({
+      sessions: 2,
+      activeUsers: 2,
+      engagedSessions: 1,
+      userEngagementDurationSec: 30,
+    });
+    expect(multiChannel.total).toEqual({
+      sessions: 10,
+      activeUsers: 10,
+      engagedSessions: 6,
+      userEngagementDurationSec: 245,
+    });
+
+    expect(
+      mergeAttributionChannel(
+        { sessions: 2, activeUsers: 2, engagedSessions: 0, userEngagementDurationSec: 0 },
+        { sessions: 2, activeUsers: 1, engagedSessions: 5, userEngagementDurationSec: 43 },
+      ),
+    ).toEqual({
+      sessions: 2,
+      activeUsers: 2,
+      engagedSessions: 2,
+      userEngagementDurationSec: 43,
+    });
+
+    // 3. formatReferrerLandingPath strips Meta/Threads social tracking params while preserving calculator & UTM params
+    expect(formatReferrerLandingPath(noisyLandingPath)).toBe(
+      '/tools/us-stock-tax?gain=500&loss=250&tlh=1&split=0&gift=0',
+    );
+    expect(
+      formatReferrerLandingPath(
+        '/tools/us-stock-tax?gain=500&loss=250&tlh=1&xmt=AQF1&slof=1&fbclid=IwAR0&igshid=abc&igsh=def&utm_source=threads',
+      ),
+    ).toBe('/tools/us-stock-tax?gain=500&loss=250&tlh=1&utm_source=threads');
+    expect(
+      formatReferrerLandingPath('/tools/us-stock-tax?FBCLID=ABC&XMT=1&SLOF=1&IGSH=2#result'),
+    ).toBe('/tools/us-stock-tax#result');
+    expect(formatReferrerLandingPath('/tools/us-stock-tax?logging_media_id=123')).toBe(
+      '/tools/us-stock-tax',
+    );
+    expect(formatReferrerLandingPath('/tools/us-stock-tax')).toBe('/tools/us-stock-tax');
+    expect(formatReferrerLandingPath('(not set)')).toBe('(not set)');
+    expect(formatReferrerLandingPath('')).toBe('');
+    expect(formatReferrerLandingPath('/tools/us-stock-tax?bad=%E0%A4%A&logging_media_id=1')).toBe(
+      '/tools/us-stock-tax?bad=%E0%A4%A',
+    );
+
+    // 4. End-to-end CLI formatting strips noisy tracking params without mutating raw referrer data
+    const formatted = formatHumanReport({
+      authIdentity: 'OAuth Read-Only',
+      authKind: 'authorized_user',
+      ga4: {
+        status: 'ok',
+        discoveredProperties: [],
+        summary: {
+          propertyId: '545224328',
+          days: 7,
+          startDate: '7daysAgo',
+          endDate: 'today',
+          overview: {
+            activeUsers: 6,
+            sessions: 6,
+            screenPageViews: 8,
+            engagedSessions: 1,
+            engagementRate: 0.1667,
+            averageSessionDurationSec: 12,
+            userEngagementDurationSec: 43,
+          },
+          korea: {
+            overview: {
+              activeUsers: 3,
+              sessions: 3,
+              screenPageViews: 5,
+              engagedSessions: 1,
+              engagementRate: 0.3333,
+              averageSessionDurationSec: 15,
+              userEngagementDurationSec: 43,
+            },
+            avgEngagementPerSessionSec: 14.3,
+            topPages: [],
+          },
+          engaged: {
+            engagedSessions: 1,
+            activeUsers: 1,
+            screenPageViews: 3,
+            userEngagementDurationSec: 43,
+            avgEngagementPerEngagedSessionSec: 43,
+            nonKoreaEngagedSessions: 0,
+            nonKoreaEngagedCountries: [],
+          },
+          countries: [],
+          trafficQuality: {
+            totalSessions: 6,
+            suspectedBotSessions: 0,
+            suspectedBotEngagedSessions: 0,
+            suspectedBotShare: 0,
+            humanLikelySessions: 6,
+            humanLikelyEngagedRate: 0.1667,
+            reasonCounts: {
+              mobile_desktop_resolution: 0,
+              headless_viewport: 0,
+              gtm_probe: 0,
+              ga_ignore_probe: 0,
+              missing_client_metadata: 0,
+              non_kr_zero_engagement: 0,
+            },
+            topAnomalies: [],
+          },
+          daily: [],
+          topPages: [],
+          channels: [],
+          sources,
+          koreaReferrers,
+          outreachBreakdown: liveMerged,
+          events: [],
+          roundCustomEvents: [],
+        },
+      },
+      gsc: { status: 'skipped', discoveredSites: [] },
+    });
+
+    expect(formatted).toContain(
+      'External Outreach: Total 6 sessions (1 engaged) | bridge_blog 0 | stock_cafe 0 | threads 4 | other_external 2',
+    );
+    expect(formatted).toContain(
+      '[external] https://l.threads.com/ -> /tools/us-stock-tax?gain=500&loss=250&tlh=1&split=0&gift=0: 3 sessions, 3 users, 1 engaged, 43s',
+    );
+    expect(formatted).not.toContain('logging_media_id');
+    expect(formatted).not.toContain('logging_media_author_id');
+    expect(formatted).not.toContain('ranking_info_token');
+    expect(koreaReferrers[0]!.landingPage).toBe(noisyLandingPath);
   });
 });

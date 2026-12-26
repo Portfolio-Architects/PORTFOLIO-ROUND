@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { APIContext } from 'astro';
 import { describe, expect, it } from 'vitest';
+import { US_STOCK_TAX_GUIDE } from '../src/data/tools/us-stock-tax-guide.js';
 import { createSeededTestD1 } from '../src/lib/local-sqlite-d1.js';
 import {
   buildScenarioPageJsonLd,
@@ -539,4 +540,128 @@ describe('Phase 2 technical SEO, JSON-LD enrichment, RSS completeness & 404/craw
       scenarios.map((s) => `https://roundfolio.net${s.canonicalPath}`),
     );
   });
+
+  it('mounts ToolCompanionDiscovery across all 6 calculators and syncs us-stock-tax regular vs after-hours cutoff FAQ in #tool-faq and FAQPage JSON-LD', () => {
+    const calculatorSlugs = [
+      'us-stock-tax',
+      'tax-saving-accounts',
+      'dividend-tax',
+      'us-etf-real-cost',
+      'productive-isa',
+      'dependent-1m-check',
+    ] as const;
+
+    for (const slug of calculatorSlugs) {
+      const pageSrc = fs.readFileSync(
+        path.join(WEB_SRC_DIR, 'pages', 'tools', `${slug}.astro`),
+        'utf8',
+      );
+      expect(pageSrc, `${slug}.astro must mount ToolCompanionDiscovery`).toContain(
+        '<ToolCompanionDiscovery',
+      );
+      expect(pageSrc, `${slug}.astro must fetch companion discovery`).toContain(
+        `getToolCompanionDiscovery('${slug}')`,
+      );
+      expect(pageSrc, `${slug}.astro must pass discovery prop`).toContain(
+        'discovery={companionDiscovery}',
+      );
+    }
+
+    const usTaxSrc = fs.readFileSync(
+      path.join(WEB_SRC_DIR, 'pages', 'tools', 'us-stock-tax.astro'),
+      'utf8',
+    );
+    expect(usTaxSrc).toContain('faqs: pageFaqs');
+    expect(usTaxSrc).toContain('{pageFaqs.map((faq, idx) => (');
+    expect(usTaxSrc).toContain('id="tool-faq"');
+
+    const questionMatch = usTaxSrc.match(
+      /const afterHoursCutoffFaq\s*=\s*\{[\s\S]*?question:\s*'([^']+)'/,
+    );
+    const answerMatch = usTaxSrc.match(
+      /const afterHoursCutoffFaq\s*=\s*\{[\s\S]*?answer:\s*\n?\s*'([^']+)'/,
+    );
+    expect(questionMatch?.[1], 'afterHoursCutoffFaq.question').toBeTruthy();
+    expect(answerMatch?.[1], 'afterHoursCutoffFaq.answer').toBeTruthy();
+
+    const cutoffFaq = {
+      question: questionMatch![1]!,
+      answer: answerMatch![1]!,
+    };
+    expect(cutoffFaq.question).toContain('연말 양도세 매도 마감 시간은 정규장과 애프터마켓이 다른가요');
+    expect(cutoffFaq.answer).toContain('T+1');
+    expect(cutoffFaq.answer).toContain('12월 30일 오전 6시');
+    expect(cutoffFaq.answer).toContain('정규장');
+    expect(cutoffFaq.answer).toContain('애프터마켓');
+    expect(cutoffFaq.answer).toContain('프리마켓');
+    expect(cutoffFaq.answer).toContain('결제 마감 공지');
+
+    // Never hardcode unverified broker cutoff minutes or personal SNS handles
+    for (const forbiddenSpec of ['09:50', '토스', '카카오페이']) {
+      expect(usTaxSrc).not.toContain(forbiddenSpec);
+    }
+    expect(cutoffFaq.answer).not.toMatch(/@[a-z0-9_]+/i);
+
+    const combinedFaqs = [
+      ...US_STOCK_TAX_GUIDE.faqs.slice(0, 2),
+      cutoffFaq,
+      ...US_STOCK_TAX_GUIDE.faqs.slice(2),
+    ];
+    const forbiddenAiPhrases = [
+      '공식이 깨졌다',
+      '신호탄',
+      '판도가 바뀌었다',
+      '게임의 룰이 달라졌다',
+      '계산이 달라졌다',
+      '이야기가 달라진다',
+      '짚어본다',
+      '살펴본다',
+      '알아본다',
+      '촉발',
+      '역설적',
+      '협상력 제고',
+      '수급 상황',
+      '보려고 한다',
+      '할 생각이다',
+      '요컨대',
+      '정리하자면',
+      '무엇보다',
+      '사실상',
+      '남는 장사',
+      '뽑아내다',
+    ];
+    for (const faq of combinedFaqs) {
+      expect(faq.question).not.toMatch(/[—:·'‘’]|\*\*|==/);
+      expect(faq.answer).not.toContain('**');
+      expect(faq.answer).not.toContain('==');
+      for (const phrase of forbiddenAiPhrases) {
+        expect(`${faq.question} ${faq.answer}`).not.toContain(phrase);
+      }
+    }
+
+    const usTaxLd = buildToolPageJsonLd({
+      siteOrigin: 'https://roundfolio.net',
+      canonicalUrl: 'https://roundfolio.net/tools/us-stock-tax',
+      name: '해외주식 양도소득세 계산기 (2026 미국주식 세금 250만 공제)',
+      description: '설명',
+      dateModified: US_STOCK_TAX_GUIDE.updatedAt,
+      faqs: combinedFaqs,
+      breadcrumbs: [
+        { name: '홈', path: '/' },
+        { name: '투자 계산기', path: '/tools' },
+        { name: US_STOCK_TAX_GUIDE.title, path: '/tools/us-stock-tax' },
+      ],
+    });
+    const graph = usTaxLd['@graph'] as Array<Record<string, unknown>>;
+    const faqNode = graph.find((node) => node['@type'] === 'FAQPage') as {
+      mainEntity: Array<{ name: string; acceptedAnswer: { text: string } }>;
+    };
+    expect(faqNode).toBeTruthy();
+    expect(faqNode.mainEntity).toHaveLength(US_STOCK_TAX_GUIDE.faqs.length + 1);
+    const matchedCutoffEntity = faqNode.mainEntity.find(
+      (entry) => entry.name === cutoffFaq.question,
+    );
+    expect(matchedCutoffEntity?.acceptedAnswer.text).toBe(cutoffFaq.answer);
+  });
 });
+

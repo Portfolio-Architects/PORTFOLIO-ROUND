@@ -11,18 +11,20 @@ import type { EditLogEntry } from './BriefingEditorAuxSections.tsx';
 import type { BriefingEditorModalProps } from './BriefingEditorModal.tsx';
 import type { InlineCommentEditorProps } from './InlineCommentEditor.js';
 
-const IS_PROD_SSR = Boolean(import.meta.env.SSR && import.meta.env.PROD);
+const IS_PROD_SSR = import.meta.env.SSR && import.meta.env.PROD;
 
-const LazyInlineCommentEditor = lazy(
-  (): Promise<{ default: ComponentType<InlineCommentEditorProps> }> =>
-    IS_PROD_SSR
-      ? Promise.resolve({ default: () => null })
-      : import('./InlineCommentEditor.js').then((mod) => ({ default: mod.InlineCommentEditor })),
-);
-const LazyBriefingEditorModal = lazy(
-  (): Promise<{ default: ComponentType<BriefingEditorModalProps> }> =>
-    IS_PROD_SSR ? Promise.resolve({ default: () => null }) : import('./BriefingEditorModal.tsx'),
-);
+const LazyInlineCommentEditor = IS_PROD_SSR
+  ? (_props: InlineCommentEditorProps) => null
+  : lazy(
+      (): Promise<{ default: ComponentType<InlineCommentEditorProps> }> =>
+        import('./InlineCommentEditor.js').then((mod) => ({ default: mod.InlineCommentEditor })),
+    );
+const LazyBriefingEditorModal = IS_PROD_SSR
+  ? (_props: BriefingEditorModalProps) => null
+  : lazy(
+      (): Promise<{ default: ComponentType<BriefingEditorModalProps> }> =>
+        import('./BriefingEditorModal.tsx'),
+    );
 
 export interface EditableBriefingData {
   slug: string;

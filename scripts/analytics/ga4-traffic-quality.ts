@@ -432,31 +432,39 @@ export function buildGa4TrafficQualityAnalysis(
   };
 }
 
+const safeInt = (value: number): number => Math.round(safeNonNeg(value));
+
 function emptyAttributionMetrics(): Ga4AttributionMetrics {
   return { sessions: 0, activeUsers: 0, engagedSessions: 0, userEngagementDurationSec: 0 };
 }
 
-function addAttributionMetrics(
-  target: Ga4AttributionMetrics,
-  row: {
-    sessions: number;
-    activeUsers: number;
-    engagedSessions: number;
-    userEngagementDurationSec: number;
-  },
-): void {
-  target.sessions += Math.round(safeNonNeg(row.sessions));
-  target.activeUsers += Math.round(safeNonNeg(row.activeUsers));
-  target.engagedSessions += Math.round(safeNonNeg(row.engagedSessions));
-  target.userEngagementDurationSec += Math.round(safeNonNeg(row.userEngagementDurationSec));
+function addAttributionMetrics(target: Ga4AttributionMetrics, row: Ga4AttributionMetrics): void {
+  target.sessions += safeInt(row.sessions);
+  target.activeUsers += safeInt(row.activeUsers);
+  target.engagedSessions += safeInt(row.engagedSessions);
+  target.userEngagementDurationSec += safeInt(row.userEngagementDurationSec);
 }
 
-function sumAttributionMetrics(
-  ...items: readonly Ga4AttributionMetrics[]
-): Ga4AttributionMetrics {
+function sumAttributionMetrics(...items: readonly Ga4AttributionMetrics[]): Ga4AttributionMetrics {
   const total = emptyAttributionMetrics();
   for (const item of items) addAttributionMetrics(total, item);
   return total;
+}
+
+export function mergeAttributionChannel(
+  src: Ga4AttributionMetrics,
+  ref: Ga4AttributionMetrics,
+): Ga4AttributionMetrics {
+  const sessions = Math.max(safeInt(src.sessions), safeInt(ref.sessions));
+  return {
+    sessions,
+    activeUsers: Math.max(safeInt(src.activeUsers), safeInt(ref.activeUsers)),
+    engagedSessions: Math.min(sessions, Math.max(safeInt(src.engagedSessions), safeInt(ref.engagedSessions))),
+    userEngagementDurationSec: Math.max(
+      safeInt(src.userEngagementDurationSec),
+      safeInt(ref.userEngagementDurationSec),
+    ),
+  };
 }
 
 export function extractGa4Hostname(raw: string | undefined): string {
@@ -660,10 +668,10 @@ export function buildOutreachBreakdown(
     }
   }
 
-  const bridge_blog = srcBridge.sessions >= refBridge.sessions ? srcBridge : refBridge;
-  const stock_cafe = srcCafe.sessions >= refCafe.sessions ? srcCafe : refCafe;
-  const threads = srcThreads.sessions >= refThreads.sessions ? srcThreads : refThreads;
-  const metaShimOther = srcMetaShim.sessions >= refMetaShim.sessions ? srcMetaShim : refMetaShim;
+  const bridge_blog = mergeAttributionChannel(srcBridge, refBridge);
+  const stock_cafe = mergeAttributionChannel(srcCafe, refCafe);
+  const threads = mergeAttributionChannel(srcThreads, refThreads);
+  const metaShimOther = mergeAttributionChannel(srcMetaShim, refMetaShim);
   const otherExternal = sumAttributionMetrics(refOther, metaShimOther);
   const total = sumAttributionMetrics(bridge_blog, stock_cafe, threads, otherExternal);
 

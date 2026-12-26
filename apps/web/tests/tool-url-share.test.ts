@@ -385,5 +385,142 @@ describe('Condition-preserving URL serialization, restoration & 1-click share pa
     expect(resultPanelSrc).toContain('<ToolQuickShareBar');
     expect(resultPanelSrc).not.toMatch(/<ToolQuickShareBar[\s\S]*?hint=/);
   });
+
+  it('strips Meta/Threads and UTM tracking parameters cleanly while preserving genuine calculator state', async () => {
+    const [urlState, q1Client] = await Promise.all([
+      import('../src/lib/tools/url-state.js'),
+      import('../src/lib/tools/q1-progressive-client.js'),
+    ]);
+
+    const rawParams = new URLSearchParams(
+      'gain=500&loss=250&tlh=1&split=0&gift=0&logging_media_id=406046955&logging_media_author_id=98765&ranking_info_token=GCA3YjQ2NmQ&xmt=AQF1&slof=1&fbclid=fb123&igshid=ig1&igsh=ig2&utm_source=threads&utm_medium=social&utm_campaign=yearend&utm_content=post1&utm_term=tax',
+    );
+    const cleanedParams = urlState.stripSocialTrackingParams(rawParams);
+    expect(cleanedParams.toString()).toBe('gain=500&loss=250&tlh=1&split=0&gift=0');
+    // Non-mutating on input
+    expect(rawParams.has('logging_media_id')).toBe(true);
+
+    // keepUtm preserves utm_* for GA4 while removing Meta/Threads junk
+    const keepUtmParams = urlState.stripSocialTrackingParams(rawParams, { keepUtm: true });
+    expect(keepUtmParams.get('gain')).toBe('500');
+    expect(keepUtmParams.get('utm_source')).toBe('threads');
+    expect(keepUtmParams.has('logging_media_id')).toBe(false);
+    expect(keepUtmParams.has('ranking_info_token')).toBe(false);
+    expect(keepUtmParams.has('fbclid')).toBe(false);
+
+    // Full URL, relative path, and URL object variants
+    expect(
+      urlState.stripSocialTrackingParams(
+        `${ORIGIN}/tools/us-stock-tax?gain=500&loss=250&tlh=1&logging_media_id=406&ranking_info_token=GCA#tool-result-section`,
+      ),
+    ).toBe(`${ORIGIN}/tools/us-stock-tax?gain=500&loss=250&tlh=1#tool-result-section`);
+    expect(
+      urlState.stripSocialTrackingParams('/tools/us-stock-tax?fbclid=abc&xmt=1&utm_source=threads#faq'),
+    ).toBe('/tools/us-stock-tax#faq');
+    const urlObj = new URL(`${ORIGIN}/tools/productive-isa?salary=5500&logging_media_author_id=99&igsh=xyz`);
+    expect(urlState.stripSocialTrackingParams(urlObj).toString()).toBe(
+      `${ORIGIN}/tools/productive-isa?salary=5500`,
+    );
+    expect(urlObj.searchParams.has('igsh')).toBe(true);
+
+    // buildConditionShareUrl never leaks social tracking params
+    const built = urlState.buildConditionShareUrl(ORIGIN, '/tools/us-stock-tax', [
+      ['gain', 500],
+      ['loss', 250],
+      ['tlh', true],
+      ['logging_media_id', '406'],
+      ['ranking_info_token', 'GCA'],
+      ['fbclid', 'fb123'],
+      ['utm_source', 'threads'],
+    ]);
+    expect(built).toBe(`${ORIGIN}/tools/us-stock-tax?gain=500&loss=250&tlh=1&sh=1`);
+
+    // Q1 client search & sync path stripping
+    const q1Clean = q1Client.stripQ1MetaTrackingSearch(
+      '?kr=600&us=1600&utm_source=threads&logging_media_id=406&logging_media_author_id=9&ranking_info_token=GCA&xmt=1&slof=1&fbclid=fb&igshid=ig',
+    );
+    expect(q1Clean).toEqual({ search: '?kr=600&us=1600&utm_source=threads', stripped: true });
+    expect(q1Client.stripQ1MetaTrackingSearch('?kr=600&us=1600')).toEqual({
+      search: '?kr=600&us=1600',
+      stripped: false,
+    });
+    const syncPaths = q1Client.buildQ1SyncPaths(
+      '/tools/dividend-tax',
+      new URLSearchParams('kr=600&logging_media_id=406&ranking_info_token=GCA'),
+    );
+    expect(syncPaths.historyPath).toBe('/tools/dividend-tax?kr=600');
+    expect(syncPaths.fetchPath).toBe('/tools/dividend-tax?kr=600&_q1sync=1');
+
+    // Browser history.replaceState helper cleans Meta tracking junk safely
+    const prevWindow = globalThis.window;
+    const replaced: string[] = [];
+    try {
+      Object.defineProperty(globalThis, 'window', {
+        configurable: true,
+        writable: true,
+        value: {
+          location: {
+            pathname: '/tools/us-stock-tax',
+            search: '?gain=500&loss=250&tlh=1&logging_media_id=406&ranking_info_token=GCA&utm_source=threads',
+            hash: '#result',
+          },
+          history: {
+            replaceState: (_state: unknown, _title: string, nextUrl: string) => {
+              replaced.push(nextUrl);
+            },
+          },
+        },
+      });
+      expect(urlState.cleanBrowserTrackingParams()).toBe(true);
+      expect(replaced).toEqual(['/tools/us-stock-tax?gain=500&loss=250&tlh=1&utm_source=threads#result']);
+    } finally {
+      Object.defineProperty(globalThis, 'window', {
+        configurable: true,
+        writable: true,
+        value: prevWindow,
+      });
+    }
+  });
+
+  it('renders ToolMobileStickyBar with 1-tap summary copy button and 360px-safe hairline mobile layout', async () => {
+    const [{ createElement }, { renderToStaticMarkup }, { ToolMobileStickyBar }] = await Promise.all([
+      import('react'),
+      import('react-dom/server'),
+      import('../src/components/tools/ToolMobileStickyBar.js'),
+    ]);
+
+    const html = renderToStaticMarkup(
+      createElement(ToolMobileStickyBar, {
+        label: '예상 양도세',
+        value: '0원',
+        grade: 'S',
+        tone: 'benefit',
+        secondaryText: '55만 원 절감',
+      }),
+    );
+
+    expect(html).toContain('data-testid="tool-mobile-sticky-bar"');
+    expect(html).toContain('data-testid="tool-mobile-sticky-share"');
+    expect(html).toContain('요약 복사');
+    expect(html).toContain('data-testid="tool-mobile-sticky-jump"');
+    expect(html).toContain('결과 보기');
+    expect(html).toContain('lg:hidden');
+    expect(html).toContain('min-h-[36px]');
+    expect(html).toContain('whitespace-nowrap');
+    expect(html).toContain('flex-col');
+    expect(html).toContain('sm:flex-row');
+    expect(html).not.toContain('backdrop-blur');
+    expect(html).not.toContain('rounded-2xl');
+
+    const stickySrc = fs.readFileSync(
+      path.resolve(import.meta.dirname, '../src/components/tools/ToolMobileStickyBar.tsx'),
+      'utf-8',
+    );
+    expect(stickySrc).toContain('quick-share-summary-btn');
+    expect(stickySrc).toContain('tool-quick-share-copy-summary-');
+    expect(stickySrc).toContain('cleanBrowserTrackingParams');
+    expect(stickySrc).toContain('복사됨');
+    expect(stickySrc).toContain('1800');
+  });
 });
 

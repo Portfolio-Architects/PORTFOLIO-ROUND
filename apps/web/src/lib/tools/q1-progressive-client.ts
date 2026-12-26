@@ -18,6 +18,23 @@ const DIVIDEND_BENCHMARK_KEYS = ['ct', 'cl', 'ld', 'tr', 'br', 'hd'] as const;
 const SYNC_ERROR_MESSAGE = '계산 결과를 불러오지 못했습니다. 잠시 후 다시 시도하거나 조건을 다시 선택해 주세요.';
 const THREADS_TOKEN_RE = /^threads(?:\.(?:net|com)|[_-]|$)/i;
 const THREADS_HOST_RE = /(?:^|\.)threads\.(?:net|com)$/i;
+const META_TRACKING_KEY_RE =
+  /^(?:logging_media_(?:author_)?id|ranking_info_token|xmt|slof|fbclid|igsh(?:id)?)$/i;
+
+export function stripQ1MetaTrackingSearch(search: string): { search: string; stripped: boolean } {
+  if (!search) return { search: '', stripped: false };
+  const sp = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
+  let stripped = false;
+  for (const k of [...sp.keys()]) {
+    if (META_TRACKING_KEY_RE.test(k)) {
+      sp.delete(k);
+      stripped = true;
+    }
+  }
+  if (!stripped) return { search, stripped: false };
+  const qs = sp.toString();
+  return { search: qs ? `?${qs}` : '', stripped: true };
+}
 
 export function detectQ1LandingSource(
   search: string,
@@ -94,12 +111,12 @@ export function buildQ1SyncPaths(
   const cleanParams = new URLSearchParams();
   if (formParams) {
     for (const [k, v] of formParams.entries()) {
-      if (k === Q1_SYNC_PARAM) continue;
+      if (k === Q1_SYNC_PARAM || META_TRACKING_KEY_RE.test(k)) continue;
       cleanParams.set(k, v);
     }
   }
   for (const [k, v] of preservedParams) {
-    if (k === Q1_SYNC_PARAM || cleanParams.has(k)) continue;
+    if (k === Q1_SYNC_PARAM || META_TRACKING_KEY_RE.test(k) || cleanParams.has(k)) continue;
     cleanParams.set(k, v);
   }
   const cleanQs = cleanParams.toString();
@@ -220,6 +237,12 @@ export function initQ1ProgressiveTools(): void {
     document.referrer || '',
     document.querySelector<HTMLElement>('[data-testid="tool-social-landing-banner"]')?.dataset.landingSource,
   );
+  if (window.location.search && typeof window.history?.replaceState === 'function') {
+    const cleaned = stripQ1MetaTrackingSearch(window.location.search);
+    if (cleaned.stripped) {
+      window.history.replaceState(null, '', `${window.location.pathname}${cleaned.search}${window.location.hash}`);
+    }
+  }
 
   let trackedFirst = false;
   let timer = 0;
