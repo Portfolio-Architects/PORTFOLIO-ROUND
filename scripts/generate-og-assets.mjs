@@ -23,7 +23,7 @@ html, body {
   overflow: hidden;
   background: #FAF9F5;
   color: #141413;
-  font-family: 'Pretendard Variable', 'Pretendard', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+  font-family: 'Pretendard Variable', 'Pretendard', 'Noto Sans CJK KR', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 .sheet {
@@ -50,7 +50,7 @@ html, body {
   gap: 14px;
 }
 .brand-name {
-  font-family: 'Noto Serif KR', 'Malgun Gothic', serif;
+  font-family: 'Noto Serif KR', 'Noto Serif CJK KR', 'Malgun Gothic', serif;
   font-size: 28px;
   font-weight: 700;
   letter-spacing: -0.03em;
@@ -101,7 +101,7 @@ html, body {
   letter-spacing: -0.01em;
 }
 .title {
-  font-family: 'Noto Serif KR', 'Malgun Gothic', serif;
+  font-family: 'Noto Serif KR', 'Noto Serif CJK KR', 'Malgun Gothic', serif;
   font-size: 56px;
   font-weight: 700;
   line-height: 1.24;
@@ -166,13 +166,15 @@ export function escapeHtml(text) {
 
 function buildOrbitGraphic(accentHex, centerMain, centerSub) {
   const safeMain = String(centerMain ?? '');
+  const mainFontSize =
+    safeMain.length > 4 ? '28' : /[\uAC00-\uD7A3]/.test(safeMain) && safeMain.length >= 4 ? '30' : '40';
   return `
   <svg width="248" height="248" viewBox="0 0 248 248" fill="none" xmlns="http://www.w3.org/2000/svg">
     <circle cx="124" cy="124" r="108" fill="#F4F2EB" stroke="#DCD7CA" stroke-width="2" />
     <path d="M 192 174 A 86 86 0 1 1 180 62" stroke="${accentHex}" stroke-width="14" stroke-linecap="round" />
     <circle cx="195" cy="116" r="11" fill="#141413" />
-    <text x="124" y="${centerSub ? '118' : '132'}" text-anchor="middle" fill="#141413" font-size="${safeMain.length > 4 ? '28' : '40'}" font-weight="700" font-family="'JetBrains Mono', 'Pretendard Variable', sans-serif">${escapeHtml(safeMain)}</text>
-    ${centerSub ? `<text x="124" y="150" text-anchor="middle" fill="#545049" font-size="18" font-weight="600" font-family="'Pretendard Variable', 'Malgun Gothic', sans-serif">${escapeHtml(centerSub)}</text>` : ''}
+    <text x="124" y="${centerSub ? '118' : '132'}" text-anchor="middle" fill="#141413" font-size="${mainFontSize}" font-weight="700" font-family="'JetBrains Mono', 'Pretendard Variable', 'Noto Sans CJK KR', sans-serif">${escapeHtml(safeMain)}</text>
+    ${centerSub ? `<text x="124" y="150" text-anchor="middle" fill="#545049" font-size="18" font-weight="600" font-family="'Pretendard Variable', 'Noto Sans CJK KR', 'Malgun Gothic', sans-serif">${escapeHtml(centerSub)}</text>` : ''}
   </svg>
   `;
 }
@@ -397,7 +399,7 @@ const RESEARCH_SECTORS = [
 export function buildAllCardSpecs() {
   const cards = [];
 
-  // 1. Base & Hub pages (7)
+  // 1. Base & Hub pages (10)
   cards.push(
     {
       relPath: 'home.png',
@@ -470,6 +472,42 @@ export function buildAllCardSpecs() {
       visualHtml: buildOrbitGraphic('#2B5CE6', 'DIV', '배당세·건보료'),
       footerLeft: '입력 금액은 외부로 전송되지 않습니다',
       domain: 'roundfolio.net/tools/dividend-tax',
+    },
+    {
+      relPath: 'tools-us-etf-real-cost.png',
+      section: '국내상장 미국 ETF 실부담비용 비교기',
+      headerMeta: '금융투자협회 공시 기준',
+      eyebrow: 'S&P500, 나스닥100, 배당 5사 실부담비용률',
+      titleHtml: '미국 ETF 총보수 말고<br/>실부담비용 얼마나 다를까',
+      subtitle: '운용사 5곳 실부담비용률과 직투, ISA, 연금저축 15년 세후 차이를 비교합니다',
+      accentHex: '#1E8A7A',
+      visualHtml: buildOrbitGraphic('#1E8A7A', 'ETF', '실부담비용률'),
+      footerLeft: '입력 금액은 외부로 전송되지 않습니다',
+      domain: 'roundfolio.net/tools/us-etf-real-cost',
+    },
+    {
+      relPath: 'tools-productive-isa.png',
+      section: '2027 생산적금융 ISA 비교기',
+      headerMeta: '2027년 시행 세법 기준',
+      eyebrow: '전액 비과세, 청년 소득공제, 중복 배분',
+      titleHtml: '생산적금융 ISA와 중개형<br/>어떻게 나눠 담을까',
+      subtitle: '중개형 ISA 중복 보유 시 전액 비과세와 청년 소득공제, 세후 잔고를 비교합니다',
+      accentHex: '#1F8A5B',
+      visualHtml: buildOrbitGraphic('#1F8A5B', 'ISA', '2계좌 배분'),
+      footerLeft: '입력 금액은 외부로 전송되지 않습니다',
+      domain: 'roundfolio.net/tools/productive-isa',
+    },
+    {
+      relPath: 'tools-dependent-1m-check.png',
+      section: '연말정산 부양가족 100만 판정기',
+      headerMeta: '소득세법 제50조 기준',
+      eyebrow: '기본공제, 자녀공제, 예외 항목 판정',
+      titleHtml: '해외주식 100만 원 넘으면<br/>부양가족 공제 얼마나 빠질까',
+      subtitle: '배우자와 자녀 해외주식 차익, 배당 합산, 의료비와 등록금 예외까지 판정합니다',
+      accentHex: '#D96B4F',
+      visualHtml: buildOrbitGraphic('#D96B4F', '100만', '부양가족 기준'),
+      footerLeft: '입력 금액은 외부로 전송되지 않습니다',
+      domain: 'roundfolio.net/tools/dependent-1m-check',
     },
     {
       relPath: 'research.png',
