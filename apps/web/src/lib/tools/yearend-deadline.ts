@@ -44,12 +44,25 @@ const US_STOCK_TAX_EXPIRE_MS = Date.parse(US_STOCK_TAX_CUTOFF_ISO);
 
 /**
  * 2026 Pension / IRP / ISA deposit cutoff (KST, UTC+9).
- * Active strictly through 2026-12-31 23:59:59 KST; hidden starting 2027-01-01 00:00:00 KST.
+ * Active strictly through 2026-12-31 23:59:59 KST; at 2027-01-01 00:00:00 KST
+ * switches automatically into the Jan-2027 fresh contribution limit window.
  */
 export const TAX_SAVING_ACCOUNTS_CUTOFF_ISO = '2026-12-31T23:59:59+09:00';
 export const TAX_SAVING_ACCOUNTS_EXPIRE_ISO = '2027-01-01T00:00:00+09:00';
 const TAX_SAVING_ACCOUNTS_CUTOFF_MS = Date.parse(TAX_SAVING_ACCOUNTS_CUTOFF_ISO);
 const TAX_SAVING_ACCOUNTS_EXPIRE_MS = Date.parse(TAX_SAVING_ACCOUNTS_EXPIRE_ISO);
+
+/**
+ * Jan-2027 post-year-end seasonal schedule (KST, UTC+9).
+ * Active from 2027-01-01 00:00:00 KST through 2027-01-31 23:59:59 KST;
+ * auto-hides cleanly starting 2027-02-01 00:00:00 KST.
+ */
+export const JAN_2027_SCHEDULE_START_ISO = '2027-01-01T00:00:00+09:00';
+export const TAX_SAVING_ACCOUNTS_2027_CUTOFF_ISO = '2027-01-31T23:59:59+09:00';
+export const TAX_SAVING_ACCOUNTS_2027_EXPIRE_ISO = '2027-02-01T00:00:00+09:00';
+const JAN_2027_SCHEDULE_START_MS = Date.parse(JAN_2027_SCHEDULE_START_ISO);
+const TAX_SAVING_ACCOUNTS_2027_CUTOFF_MS = Date.parse(TAX_SAVING_ACCOUNTS_2027_CUTOFF_ISO);
+const TAX_SAVING_ACCOUNTS_2027_EXPIRE_MS = Date.parse(TAX_SAVING_ACCOUNTS_2027_EXPIRE_ISO);
 
 /**
  * 2026 financial income 20M KRW payment cutoff (KST, UTC+9).
@@ -82,11 +95,24 @@ function getKstDayIndex(epochMs: number): number {
 
 const US_STOCK_TAX_CUTOFF_DAY_INDEX = getKstDayIndex(US_STOCK_TAX_EXPIRE_MS);
 const TAX_SAVING_ACCOUNTS_CUTOFF_DAY_INDEX = getKstDayIndex(TAX_SAVING_ACCOUNTS_CUTOFF_MS);
+const TAX_SAVING_ACCOUNTS_2027_CUTOFF_DAY_INDEX = getKstDayIndex(
+  TAX_SAVING_ACCOUNTS_2027_CUTOFF_MS,
+);
 const DIVIDEND_TAX_CUTOFF_DAY_INDEX = getKstDayIndex(DIVIDEND_TAX_CUTOFF_MS);
 const DEPENDENT_1M_SIMPLIFICATION_CUTOFF_DAY_INDEX = getKstDayIndex(
   DEPENDENT_1M_SIMPLIFICATION_CUTOFF_MS,
 );
 const DEPENDENT_1M_FILING_CUTOFF_DAY_INDEX = getKstDayIndex(DEPENDENT_1M_FILING_CUTOFF_MS);
+
+const ASCII_DDAY_LABEL_RE = /^D-(?:\d+|Day)$/;
+
+/**
+ * Returns true strictly for ASCII countdown badges (`D-4`, `D-Day`) that may use `font-mono-num`.
+ * Hangul seasonal badges (e.g. `1월 시작`) must render with `tabular-num` instead of monospace.
+ */
+export function isAsciiDDayLabel(label: string): boolean {
+  return ASCII_DDAY_LABEL_RE.test(label);
+}
 
 function formatDDayLabel(daysRemaining: number): string {
   return daysRemaining <= 0 ? 'D-Day' : `D-${daysRemaining}`;
@@ -159,21 +185,44 @@ export function getYearEndDeadlineItem(
   }
 
   if (id === 'tax-saving-accounts') {
-    if (nowMs >= TAX_SAVING_ACCOUNTS_EXPIRE_MS) return null;
-    const isDDay = TAX_SAVING_ACCOUNTS_CUTOFF_DAY_INDEX - nowDayIndex <= 0;
+    if (nowMs < TAX_SAVING_ACCOUNTS_EXPIRE_MS) {
+      const isDDay = TAX_SAVING_ACCOUNTS_CUTOFF_DAY_INDEX - nowDayIndex <= 0;
 
-    return buildDeadlineItem({
+      return buildDeadlineItem({
+        id: 'tax-saving-accounts',
+        href: '/tools/tax-saving-accounts',
+        cutoffIso: TAX_SAVING_ACCOUNTS_CUTOFF_ISO,
+        cutoffDayIndex: TAX_SAVING_ACCOUNTS_CUTOFF_DAY_INDEX,
+        nowDayIndex,
+        title: '2026 연금저축 IRP ISA 납입 마감',
+        hubLabel: '연금저축 IRP ISA 납입',
+        cutoffText: isDDay ? '오늘 12월 31일 마감' : '12월 31일 입금 기준',
+        hubCutoffText: isDDay ? '오늘 마감' : '12월 31일 입금',
+        note: '금융사별 당일 입금과 이체 마감 시각은 다를 수 있어 여유 있게 확인하세요.',
+      });
+    }
+
+    if (nowMs >= TAX_SAVING_ACCOUNTS_2027_EXPIRE_MS) return null;
+
+    const daysRemaining = Math.max(0, TAX_SAVING_ACCOUNTS_2027_CUTOFF_DAY_INDEX - nowDayIndex);
+    const title = '2027 연금저축 IRP ISA 한도 시작';
+    const cutoffText = '연금 900만과 ISA 2,000만 새 납입 한도';
+
+    return {
       id: 'tax-saving-accounts',
       href: '/tools/tax-saving-accounts',
-      cutoffIso: TAX_SAVING_ACCOUNTS_CUTOFF_ISO,
-      cutoffDayIndex: TAX_SAVING_ACCOUNTS_CUTOFF_DAY_INDEX,
-      nowDayIndex,
-      title: '2026 연금저축 IRP ISA 납입 마감',
-      hubLabel: '연금저축 IRP ISA 납입',
-      cutoffText: isDDay ? '오늘 12월 31일 마감' : '12월 31일 입금 기준',
-      hubCutoffText: isDDay ? '오늘 마감' : '12월 31일 입금',
-      note: '금융사별 당일 입금과 이체 마감 시각은 다를 수 있어 여유 있게 확인하세요.',
-    });
+      cutoffIso: TAX_SAVING_ACCOUNTS_2027_CUTOFF_ISO,
+      daysRemaining,
+      isDDay: false,
+      isUrgent: false,
+      dDayLabel: '1월 시작',
+      title,
+      hubLabel: '연금저축 IRP ISA 한도',
+      cutoffText,
+      hubCutoffText: '새 납입 한도 시작',
+      note: '연금저축과 IRP 세액공제 연 900만 원과 중개형 ISA 연 2,000만 원 한도가 새해부터 다시 열립니다.',
+      summaryLine: `${title}, ${cutoffText}`,
+    };
   }
 
   if (id === 'dividend-tax') {
@@ -251,16 +300,33 @@ export function getYearEndDeadlineState(
   now: Date = new Date(),
 ): YearEndDeadlineState | null {
   if (target === 'hub') {
+    const nowMs = resolveNowMs(now);
+    if (nowMs === null) return null;
+
     const items: YearEndDeadlineItem[] = [];
-    const usStockTax = getYearEndDeadlineItem('us-stock-tax', now);
+    if (nowMs < JAN_2027_SCHEDULE_START_MS) {
+      const usStockTax = getYearEndDeadlineItem('us-stock-tax', now);
+      const taxSavingAccounts = getYearEndDeadlineItem('tax-saving-accounts', now);
+      if (usStockTax) items.push(usStockTax);
+      if (taxSavingAccounts) items.push(taxSavingAccounts);
+      if (items.length === 0) return null;
+
+      return {
+        target: 'hub',
+        headingLabel: '2026 연말 절세 마감',
+        items,
+      };
+    }
+
+    const dependent1m = getYearEndDeadlineItem('dependent-1m-check', now);
     const taxSavingAccounts = getYearEndDeadlineItem('tax-saving-accounts', now);
-    if (usStockTax) items.push(usStockTax);
+    if (dependent1m) items.push(dependent1m);
     if (taxSavingAccounts) items.push(taxSavingAccounts);
     if (items.length === 0) return null;
 
     return {
       target: 'hub',
-      headingLabel: '2026 연말 절세 마감',
+      headingLabel: '2027년 1월 연말정산과 절세 체크',
       items,
     };
   }
