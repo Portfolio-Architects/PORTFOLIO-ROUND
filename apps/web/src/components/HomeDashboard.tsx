@@ -341,10 +341,10 @@ export function HomeDashboard({
         ))}
       </div>
 
-      {/* Top 2-Column Market Board: Left Round Bubble Map (42%) | Right 9-Sector Rotation Line Chart (58%) */}
+      {/* Top 2-Column Market Board: Left Round Bubble Map (~41%) | Right 9-Sector Rotation Line Chart (~59%) */}
       <div
         data-testid="home-market-board"
-        className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,42fr)_minmax(0,58fr)] lg:items-stretch lg:gap-7 xl:gap-9"
+        className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,41fr)_minmax(0,59fr)] lg:items-stretch lg:gap-7 xl:grid-cols-[minmax(488px,41fr)_minmax(0,59fr)] xl:gap-9 2xl:grid-cols-[minmax(620px,41fr)_minmax(0,59fr)] 2xl:gap-12"
       >
         <div
           className={`min-w-0 flex-col ${
@@ -371,7 +371,7 @@ export function HomeDashboard({
         </div>
 
         <div
-          className={`min-w-0 flex-col lg:border-l lg:border-[var(--border-hairline)] lg:pl-7 xl:pl-9 ${
+          className={`min-w-0 flex-col pt-1 lg:border-l lg:border-[var(--border-hairline)] lg:pt-0 lg:pl-7 xl:pl-9 2xl:pl-12 ${
             mobileBoardTab === 'trend' ? 'flex' : 'hidden lg:flex'
           }`}
         >
