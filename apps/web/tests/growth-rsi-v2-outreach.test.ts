@@ -6,48 +6,25 @@ import { describe, expect, it } from 'vitest';
 import { hasDecorativePunctuation } from '../../../packages/pipeline/src/ai/editorial-style.js';
 import { formatHumanReport, type RemoteAnalyticsResult } from '../../../scripts/analytics/cli.js';
 import {
-  buildGa4TrafficQualityAnalysis,
-  buildNaverSearchBreakdown,
-  buildOutreachBreakdown,
-  collectRoundGa4Summary,
-  computeKoreaHuman7dAvgDau,
-  summarizeToolAndShareEvents,
+  buildGa4TrafficQualityAnalysis, buildNaverSearchBreakdown, buildOutreachBreakdown,
+  collectRoundGa4Summary, computeKoreaHuman7dAvgDau, summarizeToolAndShareEvents,
   type Ga4TrafficQualityDiagnostics,
 } from '../../../scripts/analytics/ga4-client.js';
 import { parseGrowthCliArgs } from '../../../scripts/growth-rsi/cli.js';
 import {
-  CORE_INTERACTIVE_HUBS,
-  computeDaysRemaining,
-  evaluateDauObjective,
-  extractGscQuickWinCandidates,
-  findUnindexedLiveUrls,
-  Q1_WAVE1_INTERACTIVE_HUBS,
+  CORE_INTERACTIVE_HUBS, computeDaysRemaining, evaluateDauObjective,
+  extractGscQuickWinCandidates, findUnindexedLiveUrls, Q1_WAVE1_INTERACTIVE_HUBS,
 } from '../../../scripts/growth-rsi/dau-objective.js';
+import { computeLaggingScore, computeLeadingScore, evaluateGrowthRsi, selectGrowthBottlenecks } from '../../../scripts/growth-rsi/evaluator.js';
 import {
-  computeLaggingScore,
-  computeLeadingScore,
-  evaluateGrowthRsi,
-  selectGrowthBottlenecks,
-} from '../../../scripts/growth-rsi/evaluator.js';
-import {
-  createDefaultMaturationState,
-  DEFAULT_TARGET_REVIEW_WINDOW,
-  evaluateAdsenseMaturation,
-  loadMaturationState,
-  recordMaturationUpdate,
+  createDefaultMaturationState, DEFAULT_TARGET_REVIEW_WINDOW,
+  evaluateAdsenseMaturation, loadMaturationState, recordMaturationUpdate,
 } from '../../../scripts/growth-rsi/maturation.js';
 import {
-  ALL_THREADS_CARD_SLUGS,
-  DEADLINE_THREADS_CARD_SLUGS,
-  EVERGREEN_THREADS_CARD_SLUGS,
-  formatWeeklyOutreachPackMarkdown,
-  generateWeeklyOutreachPack,
-  JAN_THREADS_CARD_SLUGS,
-  THREADS_CARD_HUB_MAP,
-  validateWeeklyOutreachPack,
-  writeWeeklyOutreachPack,
-  type GeneratedWeeklyOutreachPack,
-  type WeeklyOutreachPackWithThreads,
+  ALL_THREADS_CARD_SLUGS, DEADLINE_THREADS_CARD_SLUGS, EVERGREEN_THREADS_CARD_SLUGS,
+  formatWeeklyOutreachPackMarkdown, generateWeeklyOutreachPack, JAN_THREADS_CARD_SLUGS,
+  Q1_THREADS_CARD_SLUGS, THREADS_CARD_HUB_MAP, validateWeeklyOutreachPack, writeWeeklyOutreachPack,
+  type GeneratedWeeklyOutreachPack, type WeeklyOutreachPackWithThreads,
 } from '../../../scripts/growth-rsi/outreach-pack.js';
 import { PERSONAL_SOCIAL_HANDLE_RE } from '../../../scripts/growth-rsi/outreach-pack-threads.js';
 import { CORE_PUBLIC_ROUTES } from '../../../scripts/growth-rsi/prod-growth-probe.js';
@@ -623,10 +600,10 @@ describe('GA4 v2 attribution, 7d rolling Korea DAU, growth-rsi v2 & weekly outre
     expect(pack.threadsPacks).toHaveLength(2);
   });
 
-  it('rotates Week 2/3/4/5+ outreach packs with W04 deadline & W05 Jan 2027 hubs/UTMs, strict AGENTS.md + Track B zero-URL compliance, persisted W02..W05 artifacts, and <=790-line files', () => {
+  it('rotates Week 2..6+ outreach packs with W04 deadline, W05 Jan & W06 Q1 scenario hubs/UTMs, strict AGENTS.md + Track B zero-URL compliance, persisted W02..W06 artifacts, and <=790-line files', () => {
     const mk = (weekNumber: number, generatedDate = '2026-12-26') =>
       generateWeeklyOutreachPack({ weekNumber, generatedDate, prodUrl: 'https://roundfolio.net' });
-    const [w1, w2, w3, w4, w5, w6, w7] = [mk(1, '2026-12-25'), mk(2), mk(3), mk(4), mk(5), mk(6), mk(7)] as const;
+    const [w1, w2, w3, w4, w5, w6, w7, w8] = [mk(1, '2026-12-25'), mk(2), mk(3), mk(4), mk(5), mk(6), mk(7), mk(8)] as const;
 
     expect(w2.weekCode).toBe('w02');
     expect(w2.complianceChecklist).toHaveLength(5);
@@ -661,10 +638,19 @@ describe('GA4 v2 attribution, 7d rolling Korea DAU, growth-rsi v2 & weekly outre
       '/tools/scenarios/us-stock-tax-gain-10m',
       '/tools/scenarios/us-etf-sp500-real-cost-5-providers',
     ]);
-    expect(w6.bridgeBlogDrafts.map((d) => d.hubPath)).toEqual(w1.bridgeBlogDrafts.map((d) => d.hubPath));
-    expect(w7.bridgeBlogDrafts.map((d) => d.hubPath)).toEqual(w2.bridgeBlogDrafts.map((d) => d.hubPath));
+    expect(w6.weekCode).toBe('w06');
+    expect(w6.bridgeBlogDrafts.map((d) => d.slug)).toEqual([...Q1_THREADS_CARD_SLUGS]);
+    expect(w6.stockCafePacks.map((c) => c.slug)).toEqual([...Q1_THREADS_CARD_SLUGS]);
+    expect(w6.bridgeBlogDrafts.map((d) => new URL(d.utmUrl).pathname)).toEqual([
+      '/tools/scenarios/us-stock-tax-may-filing-20m',
+      '/tools/scenarios/tax-saving-salary-80m-combo',
+      '/tools/scenarios/dependent-1m-parents-senior-cliff',
+      '/tools/scenarios/dividend-tax-25m-isa-split',
+    ]);
+    expect(w7.bridgeBlogDrafts.map((d) => d.hubPath)).toEqual(w1.bridgeBlogDrafts.map((d) => d.hubPath));
+    expect(w8.bridgeBlogDrafts.map((d) => d.hubPath)).toEqual(w2.bridgeBlogDrafts.map((d) => d.hubPath));
 
-    for (const candidate of [w2, w3, w4, w5]) {
+    for (const candidate of [w2, w3, w4, w5, w6]) {
       const res = validateWeeklyOutreachPack(candidate);
       expect(res.ok, `${candidate.weekCode}: ${res.errors.join('\n')}`).toBe(true);
       const md = formatWeeklyOutreachPackMarkdown(candidate);
@@ -690,6 +676,7 @@ describe('GA4 v2 attribution, 7d rolling Korea DAU, growth-rsi v2 & weekly outre
       ['week-03-pack', w3Persisted, ['03-dividend-tax-nhis-cliff', '05-productive-isa-2027']],
       ['week-04-pack', w4, [...DEADLINE_THREADS_CARD_SLUGS]],
       ['week-05-pack', w5, [...JAN_THREADS_CARD_SLUGS]],
+      ['week-06-pack', w6, [...Q1_THREADS_CARD_SLUGS]],
     ] as const) {
       const mdPath = path.join(REPO_ROOT, 'editorial', 'growth-reports', 'outreach', `${fileBase}.md`);
       const jsonPath = path.join(REPO_ROOT, 'editorial', 'growth-reports', 'outreach', `${fileBase}.json`);
@@ -707,24 +694,33 @@ describe('GA4 v2 attribution, 7d rolling Korea DAU, growth-rsi v2 & weekly outre
       'scripts/growth-rsi/outreach-pack.ts',
       'scripts/growth-rsi/outreach-pack-rotations.ts',
       'scripts/growth-rsi/outreach-pack-threads.ts',
+      'scripts/growth-rsi/outreach-pack-week06.ts',
       'scripts/threads-card-specs.mjs',
       'apps/web/tests/growth-rsi-v2-outreach.test.ts',
     ]) expect(lineCountOf(rel), rel).toBeLessThanOrEqual(790);
+    expect(lineCountOf('scripts/growth-rsi/outreach-pack-week06.ts')).toBeLessThanOrEqual(260);
   });
 
-  it('covers all 14 Threads cards (6 evergreen + 4 deadline + 4 jan) across 5-week rotation with URL-free Post 1/2, utm_medium=social Reply 2/2, AGENTS.md style, and README sync', () => {
+  it('covers all 18 Threads cards (6 evergreen + 4 deadline + 4 jan + 4 q1) across 6-week rotation with URL-free Post 1/2, utm_medium=social Reply 2/2, AGENTS.md style, and README sync', () => {
     const gen = (weekNumber: number) =>
       generateWeeklyOutreachPack({ weekNumber, generatedDate: '2026-12-26', prodUrl: 'https://roundfolio.net' });
-    const [w1, w2, w3, w4, w5, w6] = [gen(1), gen(2), gen(3), gen(4), gen(5), gen(6)] as const;
-    const cycleItems = [...w1.threadsPacks, ...w2.threadsPacks, ...w3.threadsPacks, ...w4.threadsPacks, ...w5.threadsPacks];
-    expect([w1, w2, w3, w4, w5].map((p) => p.threadsPacks.length)).toEqual([2, 2, 2, 4, 4]);
+    const [w1, w2, w3, w4, w5, w6, w7] = [gen(1), gen(2), gen(3), gen(4), gen(5), gen(6), gen(7)] as const;
+    const cycleItems = [...w1.threadsPacks, ...w2.threadsPacks, ...w3.threadsPacks, ...w4.threadsPacks, ...w5.threadsPacks, ...w6.threadsPacks];
+    expect([w1, w2, w3, w4, w5, w6].map((p) => p.threadsPacks.length)).toEqual([2, 2, 2, 4, 4, 4]);
     expect([...cycleItems.map((t) => t.slug)].sort()).toEqual([...ALL_THREADS_CARD_SLUGS].sort());
     expect(w4.threadsPacks.map((t) => t.slug)).toEqual([...DEADLINE_THREADS_CARD_SLUGS]);
     expect(w5.threadsPacks.map((t) => t.slug)).toEqual([...JAN_THREADS_CARD_SLUGS]);
-    expect(w6.threadsPacks.map((t) => t.slug)).toEqual(w1.threadsPacks.map((t) => t.slug));
+    expect(w6.threadsPacks.map((t) => t.slug)).toEqual([...Q1_THREADS_CARD_SLUGS]);
+    expect(w6.threadsPacks.map((t) => t.post2Reply.utmUrl)).toEqual([
+      'https://roundfolio.net/tools/us-stock-tax?gain=2000&loss=0&utm_source=threads&utm_medium=social&utm_campaign=w06_q1-may-filing-20m',
+      'https://roundfolio.net/tools/tax-saving-accounts?preset=sp500&bracket=over_55m&monthly=150&years=15&strategy=combo_optimal&utm_source=threads&utm_medium=social&utm_campaign=w06_q1-salary-80m-combo',
+      'https://roundfolio.net/tools/dependent-1m-check?rel=parent&gain=160&loss=0&bracket=26.4&utm_source=threads&utm_medium=social&utm_campaign=w06_q1-parents-senior-100m',
+      'https://roundfolio.net/tools/dividend-tax?kr=1200&us=1300&int=0&other=5400&ins=employee&utm_source=threads&utm_medium=social&utm_campaign=w06_q1-dividend-25m-isa',
+    ]);
+    expect(w7.threadsPacks.map((t) => t.slug)).toEqual(w1.threadsPacks.map((t) => t.slug));
     expect(w2.bridgeBlogDrafts.every((d) => new URL(d.utmUrl).searchParams.get('utm_medium') === 'post')).toBe(true);
 
-    for (const pack of [w1, w2, w3, w4, w5]) {
+    for (const pack of [w1, w2, w3, w4, w5, w6]) {
       for (const item of pack.threadsPacks) {
         expect(item.hubPath).toBe(THREADS_CARD_HUB_MAP[item.slug]);
         expect(item.post1Main.attachedCards.aspect4x3Path).toBe(`editorial/growth-reports/threads/cards/${item.slug}-4x3.png`);
@@ -760,7 +756,7 @@ describe('GA4 v2 attribution, 7d rolling Korea DAU, growth-rsi v2 & weekly outre
     const threadsDir = path.join(REPO_ROOT, 'editorial', 'growth-reports', 'threads');
     const readme = fs.readFileSync(path.join(threadsDir, 'README.md'), 'utf-8');
     const cardRefs = [...new Set(readme.match(/[a-z0-9-]+\.png\b/gi) ?? [])];
-    expect(cardRefs).toHaveLength(28);
+    expect(cardRefs).toHaveLength(36);
     const assertCardsExist = (slugs: readonly string[]) => {
       for (const slug of slugs) {
         expect(fs.existsSync(path.join(threadsDir, 'cards', `${slug}-4x5.png`)), slug).toBe(true);
@@ -769,14 +765,17 @@ describe('GA4 v2 attribution, 7d rolling Korea DAU, growth-rsi v2 & weekly outre
     };
     assertCardsExist(EVERGREEN_THREADS_CARD_SLUGS);
     const cardsOnDisk = fs.readdirSync(path.join(threadsDir, 'cards'));
-    if (cardsOnDisk.some((f) => f.startsWith('deadline-') && f.endsWith('.png'))) assertCardsExist(DEADLINE_THREADS_CARD_SLUGS);
-    if (cardsOnDisk.some((f) => f.startsWith('jan-') && f.endsWith('.png'))) assertCardsExist(JAN_THREADS_CARD_SLUGS);
+    for (const [pfx, slugs] of [
+      ['deadline-', DEADLINE_THREADS_CARD_SLUGS],
+      ['jan-', JAN_THREADS_CARD_SLUGS],
+      ['q1-', Q1_THREADS_CARD_SLUGS],
+    ] as const) if (cardsOnDisk.some((f) => f.startsWith(pfx) && f.endsWith('.png'))) assertCardsExist(slugs);
     for (const item of cycleItems) {
       expect(readme).toContain(`${item.slug}-4x5.png`);
       expect(readme).toContain(`${item.slug}-4x3.png`);
       expect(readme).toContain(item.post2Reply.utmUrl);
     }
-    expect(readme.includes('npm run threads:cards') && readme.includes('--only jan') && readme.includes('utm_medium=social') && readme.includes('Unassigned')).toBe(true);
+    expect(readme.includes('npm run threads:cards') && readme.includes('--only q1') && readme.includes('--only jan') && readme.includes('utm_medium=social') && readme.includes('Unassigned')).toBe(true);
     expect(PERSONAL_SOCIAL_HANDLE_RE.test(readme)).toBe(false);
     expect(readme.includes('—') || FORBIDDEN_AI_PHRASES.some((p) => readme.includes(p))).toBe(false);
     for (const m of readme.matchAll(/^#{1,6}\s+(.+)$/gm)) expect(hasDecorativePunctuation(m[1]!), m[1]).toBe(false);

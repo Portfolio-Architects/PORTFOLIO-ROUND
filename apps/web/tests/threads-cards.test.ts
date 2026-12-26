@@ -59,7 +59,14 @@ const JAN_SLUGS = [
   'jan-us-etf-cost-switch',
 ] as const;
 
-const EXPECTED_SLUGS = [...EVERGREEN_SLUGS, ...DEADLINE_SLUGS, ...JAN_SLUGS] as const;
+const Q1_SLUGS = [
+  'q1-may-filing-20m',
+  'q1-salary-80m-combo',
+  'q1-parents-senior-100m',
+  'q1-dividend-25m-isa',
+] as const;
+
+const EXPECTED_SLUGS = [...EVERGREEN_SLUGS, ...DEADLINE_SLUGS, ...JAN_SLUGS, ...Q1_SLUGS] as const;
 
 interface ThreadsCardSpec {
   readonly slug: string;
@@ -78,6 +85,7 @@ interface SpecsModule {
   EVERGREEN_THREADS_CARD_SLUGS: readonly string[];
   DEADLINE_THREADS_CARD_SLUGS: readonly string[];
   JAN_THREADS_CARD_SLUGS: readonly string[];
+  Q1_THREADS_CARD_SLUGS: readonly string[];
   EXPECTED_THREADS_CARD_SLUGS: readonly string[];
   THREADS_CARD_SPECS: readonly ThreadsCardSpec[];
 }
@@ -134,13 +142,14 @@ const PERSONAL_HANDLE_PATTERN = /(?:^|[\s(])@[a-z0-9_.]{2,}/i;
 const UNVERIFIED_BROKER_MINUTES_RE = /(?:(?:0?9|1[567]):[0-5]\d|오전\s*9시\s*(?:30|40|50)분|오후\s*[45]시\s*(?:30|50)분)/;
 
 describe('Threads infographic card specs (AGENTS.md + privacy + live calculator parity)', () => {
-  it('defines all 14 specs (6 evergreen + 4 deadline + 4 jan) matching exact slugs and balanced table structure', async () => {
+  it('defines all 18 specs (6 evergreen + 4 deadline + 4 jan + 4 q1) matching exact slugs and balanced table structure', async () => {
     const { specsMod } = await loadModules();
     expect(specsMod.EVERGREEN_THREADS_CARD_SLUGS).toEqual([...EVERGREEN_SLUGS]);
     expect(specsMod.DEADLINE_THREADS_CARD_SLUGS).toEqual([...DEADLINE_SLUGS]);
     expect(specsMod.JAN_THREADS_CARD_SLUGS).toEqual([...JAN_SLUGS]);
+    expect(specsMod.Q1_THREADS_CARD_SLUGS).toEqual([...Q1_SLUGS]);
     expect(specsMod.EXPECTED_THREADS_CARD_SLUGS).toEqual([...EXPECTED_SLUGS]);
-    expect(specsMod.THREADS_CARD_SPECS).toHaveLength(14);
+    expect(specsMod.THREADS_CARD_SPECS).toHaveLength(18);
     expect(specsMod.THREADS_CARD_SPECS.map((s) => s.slug)).toEqual([...EXPECTED_SLUGS]);
 
     for (const spec of specsMod.THREADS_CARD_SPECS) {
@@ -199,7 +208,11 @@ describe('Threads infographic card specs (AGENTS.md + privacy + live calculator 
         /(?:threads\.(?:net|com)\/@|instagram\.com\/|x\.com\/)/i.test(allText),
         `${spec.slug} zero personal social profile URLs`,
       ).toBe(false);
-      if (spec.slug.startsWith('deadline-') || spec.slug.startsWith('jan-')) {
+      if (
+        spec.slug.startsWith('deadline-') ||
+        spec.slug.startsWith('jan-') ||
+        spec.slug.startsWith('q1-')
+      ) {
         expect(
           UNVERIFIED_BROKER_MINUTES_RE.test(allText),
           `${spec.slug} zero hardcoded unverified broker cutoff minutes`,
@@ -362,6 +375,36 @@ describe('Threads infographic card specs (AGENTS.md + privacy + live calculator 
     expect(j4).toContain('0.127%');
     expect(j4).toContain('0.185%');
     expect(j4).toContain('15.4%');
+
+    // 15~18. Q1 2027 Scenario Pack Cards (4 specs matching Cycle 8 live scenarios)
+    const q1 = JSON.stringify(bySlug.get('q1-may-filing-20m'));
+    expect(q1).toContain('385만 원');
+    expect(q1).toContain('77만 원');
+    expect(q1).toContain('426만 410원');
+    expect(q1).toContain('492만 9,155원');
+    expect(q1).toContain('0.022%');
+
+    const q2 = JSON.stringify(bySlug.get('q1-salary-80m-combo'));
+    expect(q2).toContain('8,000만 원');
+    expect(q2).toContain('13.2%');
+    expect(q2).toContain('118만 8,000원');
+    expect(q2).toContain('5억 5,555만 원');
+    expect(q2).toContain('6,655만 원');
+
+    const q3 = JSON.stringify(bySlug.get('q1-parents-senior-100m'));
+    expect(q3).toContain('만 70세');
+    expect(q3).toContain('150만');
+    expect(q3).toContain('100만');
+    expect(q3).toContain('250만 원');
+    expect(q3).toContain('66만 원');
+    expect(q3).toContain('52만 8,000원');
+
+    const q4 = JSON.stringify(bySlug.get('q1-dividend-25m-isa'));
+    expect(q4).toContain('2,500만 원');
+    expect(q4).toContain('1,200만 원');
+    expect(q4).toContain('430만 2,562원');
+    expect(q4).toContain('294만 원');
+    expect(q4).toContain('136만 2,562원');
   });
 });
 
@@ -382,29 +425,36 @@ describe('Threads card generator CLI helpers and HTML template', () => {
       ratio: 'all',
       only: 'jan',
     });
+    expect(genMod.parseCliArgs(['--only', 'q1'])).toEqual({
+      ratio: 'all',
+      only: 'q1',
+    });
     expect(() => genMod.parseCliArgs(['--ratio', '16:9'])).toThrow(/Invalid --ratio/);
     expect(() => genMod.parseCliArgs(['--ratio'])).toThrow(/Missing value/);
     expect(() => genMod.parseCliArgs(['--only'])).toThrow(/Missing value/);
     expect(() => genMod.parseCliArgs(['--unknown'])).toThrow(/Unknown CLI argument/);
 
-    expect(genMod.selectCardSpecs(specsMod.THREADS_CARD_SPECS, null)).toHaveLength(14);
+    expect(genMod.selectCardSpecs(specsMod.THREADS_CARD_SPECS, null)).toHaveLength(18);
     expect(genMod.selectCardSpecs(specsMod.THREADS_CARD_SPECS, 'deadline').map((s) => s.slug)).toEqual([
       ...DEADLINE_SLUGS,
     ]);
     expect(genMod.selectCardSpecs(specsMod.THREADS_CARD_SPECS, 'jan').map((s) => s.slug)).toEqual([
       ...JAN_SLUGS,
     ]);
+    expect(genMod.selectCardSpecs(specsMod.THREADS_CARD_SPECS, 'q1').map((s) => s.slug)).toEqual([
+      ...Q1_SLUGS,
+    ]);
     expect(genMod.selectCardSpecs(specsMod.THREADS_CARD_SPECS, 'evergreen').map((s) => s.slug)).toEqual([
       ...EVERGREEN_SLUGS,
     ]);
     expect(
       genMod
-        .selectCardSpecs(specsMod.THREADS_CARD_SPECS, 'deadline-us-stock-tax,jan-isa-pension-reset')
+        .selectCardSpecs(specsMod.THREADS_CARD_SPECS, 'deadline-us-stock-tax,q1-may-filing-20m')
         .map((s) => s.slug),
-    ).toEqual(['deadline-us-stock-tax', 'jan-isa-pension-reset']);
+    ).toEqual(['deadline-us-stock-tax', 'q1-may-filing-20m']);
   });
 
-  it('renders warm-stone editorial HTML cleanly for all 14 specs in both 4:3 and 4:5 ratios', async () => {
+  it('renders warm-stone editorial HTML cleanly for all 18 specs in both 4:3 and 4:5 ratios', async () => {
     const { specsMod, genMod } = await loadModules();
 
     for (const spec of specsMod.THREADS_CARD_SPECS) {
@@ -442,7 +492,7 @@ describe('Threads card generator CLI helpers and HTML template', () => {
 });
 
 describe('Generated Threads infographic PNG assets on disk', () => {
-  it('validates all 12 evergreen PNG files and validates deadline (8) and jan (8) PNG files once rendered', async () => {
+  it('validates all 12 evergreen PNG files and validates deadline (8), jan (8), and q1 (8) PNG files once rendered', async () => {
     const { genMod } = await loadModules();
     const verifyPng = async (filename: string, width: number, height: number): Promise<void> => {
       const fullPath = path.join(CARDS_DIR, filename);
@@ -472,6 +522,7 @@ describe('Generated Threads infographic PNG assets on disk', () => {
     for (const [prefix, slugs] of [
       ['deadline-', DEADLINE_SLUGS],
       ['jan-', JAN_SLUGS],
+      ['q1-', Q1_SLUGS],
     ] as const) {
       const files = buildFiles(slugs);
       expect(files).toHaveLength(8);
