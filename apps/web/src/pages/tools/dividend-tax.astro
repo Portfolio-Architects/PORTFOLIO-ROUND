@@ -4,6 +4,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import AdSlot from '../../components/AdSlot.astro';
 import { DividendTaxCalculator } from '../../components/tools/DividendTaxCalculator.tsx';
 import ToolCompletionStrip from '../../components/tools/ToolCompletionStrip.astro';
+import ToolCompanionDiscovery from '../../components/tools/ToolCompanionDiscovery.astro';
 import Q1ProgressiveScript from '../../components/tools/Q1ProgressiveScript.astro';
 import { DIVIDEND_TAX_GUIDE } from '../../data/tools/dividend-tax-guide.js';
 import {
@@ -15,6 +16,7 @@ import {
 } from '../../lib/db.js';
 import { renderSafeMarkdown } from '../../lib/markdown.js';
 import { fetchToolFaqBriefingsForCalculator } from '../../lib/queries/tools.js';
+import { getToolCompanionDiscovery } from '../../lib/seo/internal-link-hubs.js';
 import { buildToolPageJsonLd } from '../../lib/seo/json-ld.js';
 import {
   buildDividendTaxShareOgMeta,
@@ -54,6 +56,10 @@ if (isProgressiveSync) {
 
 const part1 = renderSafeMarkdown(DIVIDEND_TAX_GUIDE.part1Markdown, { cacheStatic: true });
 const part2 = renderSafeMarkdown(DIVIDEND_TAX_GUIDE.part2Markdown, { cacheStatic: true });
+const companionDiscovery = getToolCompanionDiscovery('dividend-tax');
+const seoTitle = '배당소득세 건보료 피부양자 계산기 (2026 금융소득종합과세)';
+const seoDescription =
+  '국내외 배당금과 이자로 2026년 배당소득세, 금융소득 2,000만 원 종합과세, 고배당 분리과세와 건보료율 7.19% 피부양자 탈락 여부를 로그인 없이 바로 계산합니다.';
 
 const db = getDbFromLocals(Astro.locals);
 const [{ texts, sectors }, relatedBriefings] = await Promise.all([
@@ -67,8 +73,8 @@ const sharedOgMeta = initialSharedSummary
 const jsonLd = buildToolPageJsonLd({
   siteOrigin,
   canonicalUrl,
-  name: DIVIDEND_TAX_GUIDE.seoTitle,
-  description: DIVIDEND_TAX_GUIDE.seoDescription,
+  name: seoTitle,
+  description: seoDescription,
   dateModified: DIVIDEND_TAX_GUIDE.updatedAt,
   faqs: DIVIDEND_TAX_GUIDE.faqs,
   brandName: texts['brand.name'] || '라운드',
@@ -84,8 +90,8 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
 ---
 
 <BaseLayout
-    title={DIVIDEND_TAX_GUIDE.seoTitle}
-    description={DIVIDEND_TAX_GUIDE.seoDescription}
+    title={seoTitle}
+    description={seoDescription}
     mastheadTitle={DIVIDEND_TAX_GUIDE.title}
     mastheadSubtitle={DIVIDEND_TAX_GUIDE.subtitle}
     mastheadTitleAsH1={true}
@@ -123,6 +129,9 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
           </a>
           <a href="#tool-faq" class="inline-flex min-h-[32px] items-center font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)] sm:min-h-0">
             자주 묻는 질문
+          </a>
+          <a href="#tool-scenarios" class="inline-flex min-h-[32px] items-center font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)] sm:min-h-0">
+            상황별 시나리오
           </a>
           <a href="#tool-next-tools" class="inline-flex min-h-[32px] items-center font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)] sm:min-h-0">
             다른 계산기
@@ -180,6 +189,13 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
           </section>
         </div>
       </section>
+
+      <!-- Tier 2.5: Hairline Scenario & Companion Q1 Calculator Discovery Strip -->
+      <ToolCompanionDiscovery
+        discovery={companionDiscovery}
+        heading="배당과 건보료 상황별 시나리오"
+        ariaLabel="배당 건보료 시나리오와 함께 확인하는 계산기"
+      />
 
       <!-- Tier 3: Cross-link to Other Calculators -->
       <section

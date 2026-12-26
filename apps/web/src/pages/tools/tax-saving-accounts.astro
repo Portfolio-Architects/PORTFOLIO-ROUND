@@ -3,6 +3,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import AdSlot from '../../components/AdSlot.astro';
 import { TaxSavingAccountsCalculator } from '../../components/tools/TaxSavingAccountsCalculator.tsx';
 import ToolCompletionStrip from '../../components/tools/ToolCompletionStrip.astro';
+import ToolCompanionDiscovery from '../../components/tools/ToolCompanionDiscovery.astro';
 import { TAX_SAVING_ACCOUNTS_GUIDE } from '../../data/tools/tax-saving-accounts-guide.js';
 import {
   getDbFromLocals,
@@ -15,6 +16,7 @@ import {
   fetchToolFaqBriefingsForCalculator,
   fetchToolRankingSnapshotsByBands,
 } from '../../lib/queries/tools.js';
+import { getToolCompanionDiscovery } from '../../lib/seo/internal-link-hubs.js';
 import { buildToolPageJsonLd } from '../../lib/seo/json-ld.js';
 import {
   buildTaxSavingAccountsShareOgMeta,
@@ -44,9 +46,13 @@ const [{ texts, sectors }, initialRankingsByBand, relatedBriefings] = await Prom
 const part1 = renderSafeMarkdown(TAX_SAVING_ACCOUNTS_GUIDE.part1Markdown, { cacheStatic: true });
 const part2 = renderSafeMarkdown(TAX_SAVING_ACCOUNTS_GUIDE.part2Markdown, { cacheStatic: true });
 const sectorsByCode = new Map(sectors.map((s) => [s.code, s]));
+const companionDiscovery = getToolCompanionDiscovery('tax-saving-accounts');
 
 const siteOrigin = resolveSiteOrigin(Astro.locals.runtime?.env?.PUBLIC_SITE_URL, Astro.url);
 const canonicalUrl = `${siteOrigin}/tools/tax-saving-accounts`;
+const seoTitle = '연금저축 IRP ISA 비교 계산기 (2026 세액공제와 미국 직투)';
+const seoDescription =
+  '연금저축, IRP 900만 원 세액공제와 중개형 ISA, 미국 직투 세후 실수령액을 2026년 세법으로 비교합니다. 총급여 구간별 환급액과 외국납부세액 크레딧까지 바로 계산하세요.';
 const sharedOgMeta = initialSharedBenchmark
   ? buildTaxSavingAccountsShareOgMeta(siteOrigin, initialSharedBenchmark)
   : null;
@@ -54,8 +60,8 @@ const sharedOgMeta = initialSharedBenchmark
 const jsonLd = buildToolPageJsonLd({
   siteOrigin,
   canonicalUrl,
-  name: TAX_SAVING_ACCOUNTS_GUIDE.seoTitle,
-  description: TAX_SAVING_ACCOUNTS_GUIDE.seoDescription,
+  name: seoTitle,
+  description: seoDescription,
   dateModified: TAX_SAVING_ACCOUNTS_GUIDE.updatedAt,
   faqs: TAX_SAVING_ACCOUNTS_GUIDE.faqs,
   brandName: texts['brand.name'] || '라운드',
@@ -70,8 +76,8 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
 ---
 
 <BaseLayout
-  title={TAX_SAVING_ACCOUNTS_GUIDE.seoTitle}
-  description={TAX_SAVING_ACCOUNTS_GUIDE.seoDescription}
+  title={seoTitle}
+  description={seoDescription}
   mastheadTitle={TAX_SAVING_ACCOUNTS_GUIDE.title}
   mastheadSubtitle={TAX_SAVING_ACCOUNTS_GUIDE.subtitle}
   mastheadTitleAsH1={true}
@@ -115,6 +121,9 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
         </a>
         <a href="#tool-faq" class="inline-flex min-h-[32px] items-center font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)] sm:min-h-0">
           자주 묻는 질문
+        </a>
+        <a href="#tool-scenarios" class="inline-flex min-h-[32px] items-center font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)] sm:min-h-0">
+          상황별 시나리오
         </a>
         <a href="#tool-next-tools" class="inline-flex min-h-[32px] items-center font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)] sm:min-h-0">
           다른 계산기
@@ -174,6 +183,13 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
         <AdSlot texts={texts} placement="detail" />
       </div>
     </section>
+
+    <!-- Tier 2.5: Hairline Scenario & Companion Q1 Calculator Discovery Strip -->
+    <ToolCompanionDiscovery
+      discovery={companionDiscovery}
+      heading="ETF 비용과 ISA 배분 시나리오"
+      ariaLabel="ETF 비용과 ISA 배분 시나리오와 함께 확인하는 계산기"
+    />
 
     <!-- Tier 3: Next Calculator Prompt & Related Research Briefings -->
     <section
