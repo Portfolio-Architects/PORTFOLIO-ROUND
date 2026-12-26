@@ -211,4 +211,13 @@ describe('Cycle 2 SSR payload trim, server-only holdings parity, and CWV head co
     expect(columnSlug).toContain('fetchpriority="high"');
     expect(columnSlug).toContain('decoding="async"');
   });
+
+  it('keeps charset: utf8 and post-stitch esbuild minification across client and worker bundles in astro.config.mjs', () => {
+    const astroCfg = fs.readFileSync(path.join(WEB_SRC_DIR, '..', 'astro.config.mjs'), 'utf8');
+    const utf8Matches = astroCfg.match(/charset:\s*'utf8'/g) ?? [];
+    expect(utf8Matches.length).toBeGreaterThanOrEqual(3);
+    expect(astroCfg).toContain("name: 'round-client-chunk-coalescing'");
+    expect(astroCfg).toContain('compact: true');
+    expect(astroCfg).toContain("name: 'round-worker-chunk-coalescing'");
+  });
 });
