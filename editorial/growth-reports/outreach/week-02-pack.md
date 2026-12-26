@@ -239,7 +239,7 @@
 
 ## 4. 채널 3. 쓰레드 2부작 실행팩
 
-쓰레드 도달 저하를 피하기 위해 본글(1/2)에는 링크와 도메인을 0건으로 두고 정보 카드만 첨부하며, 게시 직후 첫 답글(2/2)에 1~2줄 안내와 UTM 프리셋 링크를 분리해 올린다.
+쓰레드 도달 저하를 피하기 위해 본글(1/2)에는 링크와 도메인을 0건으로 두고 정보 카드만 첨부하며, 게시 직후 첫 답글(2/2)에 1~2줄 안내와 utm_medium=social 프리셋 링크(GA4 Organic Social 자동 분류, Unassigned 방지)를 분리해 올린다.
 
 ### 세트 1. 해외주식 양도세 250만 원 공제와 12월 30일 손익통산 마감
 
@@ -248,7 +248,7 @@
 - **첨부 카드 4:5 (모바일 권장):** `editorial/growth-reports/threads/cards/01-us-stock-tax-250m-4x5.png`
 - **첨부 카드 4:3 (가로형):** `editorial/growth-reports/threads/cards/01-us-stock-tax-250m-4x3.png`
 - **조건 프리셋:** 수익 1,000만 원, 평가손실 500만 원 손익통산과 연말·연초 분할 매도 조건
-- **추적 링크:** https://roundfolio.net/tools/us-stock-tax?gain=1000&loss=500&tlh=1&split=1&utm_source=threads&utm_medium=post&utm_campaign=w02_01-us-stock-tax-250m
+- **추적 링크:** https://roundfolio.net/tools/us-stock-tax?gain=1000&loss=500&tlh=1&split=1&utm_source=threads&utm_medium=social&utm_campaign=w02_01-us-stock-tax-250m
 
 #### 본글 (1/2) 링크 0건
 
@@ -269,7 +269,7 @@
 
 ```text
 내 수익과 평가손실 금액을 넣으면 예상 양도세와 250만 원 한도 내 매도 주수가 바로 계산됩니다.
-https://roundfolio.net/tools/us-stock-tax?gain=1000&loss=500&tlh=1&split=1&utm_source=threads&utm_medium=post&utm_campaign=w02_01-us-stock-tax-250m
+https://roundfolio.net/tools/us-stock-tax?gain=1000&loss=500&tlh=1&split=1&utm_source=threads&utm_medium=social&utm_campaign=w02_01-us-stock-tax-250m
 ```
 
 ### 세트 2. 연금저축 600만 원과 IRP 300만 원 세액공제 순서와 ISA 비교
@@ -279,7 +279,7 @@ https://roundfolio.net/tools/us-stock-tax?gain=1000&loss=500&tlh=1&split=1&utm_s
 - **첨부 카드 4:5 (모바일 권장):** `editorial/growth-reports/threads/cards/02-tax-saving-accounts-900m-4x5.png`
 - **첨부 카드 4:3 (가로형):** `editorial/growth-reports/threads/cards/02-tax-saving-accounts-900m-4x3.png`
 - **조건 프리셋:** S&P500 적립, 월 50만 원, 15년, 연금과 ISA 절세 조합 조건
-- **추적 링크:** https://roundfolio.net/tools/tax-saving-accounts?preset=sp500&monthly=50&years=15&strategy=combo_optimal&utm_source=threads&utm_medium=post&utm_campaign=w02_02-tax-saving-accounts-900m
+- **추적 링크:** https://roundfolio.net/tools/tax-saving-accounts?preset=sp500&monthly=50&years=15&strategy=combo_optimal&utm_source=threads&utm_medium=social&utm_campaign=w02_02-tax-saving-accounts-900m
 
 #### 본글 (1/2) 링크 0건
 
@@ -300,7 +300,7 @@ https://roundfolio.net/tools/us-stock-tax?gain=1000&loss=500&tlh=1&split=1&utm_s
 
 ```text
 내 급여 구간과 월 적립금을 넣으면 미국 직투와 ISA, 연금저축 15년 세후 잔고를 한 번에 비교할 수 있습니다.
-https://roundfolio.net/tools/tax-saving-accounts?preset=sp500&monthly=50&years=15&strategy=combo_optimal&utm_source=threads&utm_medium=post&utm_campaign=w02_02-tax-saving-accounts-900m
+https://roundfolio.net/tools/tax-saving-accounts?preset=sp500&monthly=50&years=15&strategy=combo_optimal&utm_source=threads&utm_medium=social&utm_campaign=w02_02-tax-saving-accounts-900m
 ```
 
 ## 5. 다음 주 환류 체크포인트

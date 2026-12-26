@@ -110,6 +110,15 @@ function extractLandingQueryPart(landingPage: string | undefined): string {
   return hashStart >= 0 ? trimmed.slice(queryStart, hashStart) : trimmed.slice(queryStart);
 }
 
+function extractLandingUtmSource(landingPage: string | undefined): string {
+  const queryPart = extractLandingQueryPart(landingPage);
+  if (!queryPart) return '';
+  for (const [k, v] of new URLSearchParams(queryPart.slice(1))) {
+    if (k.trim().toLowerCase() === 'utm_source') return v.trim().toLowerCase();
+  }
+  return '';
+}
+
 export function isGtmProbeLandingPage(landingPage: string | undefined): boolean {
   const queryPart = extractLandingQueryPart(landingPage);
   if (!queryPart) return false;
@@ -177,7 +186,7 @@ export function classifyGa4TechRowAnomalies(row: Ga4TechSegmentRow): Ga4BotAnoma
 
   const reasons: Ga4BotAnomalyReason[] = [];
   const screenResolution = safeString(row.screenResolution, '').trim();
-  const deviceCategory = safeString(row.deviceCategory, '');
+  const deviceCategory = safeString(row.deviceCategory, '').trim().toLowerCase();
   const operatingSystem = safeString(row.operatingSystem, '');
   const browser = safeString(row.browser, '');
   const country = safeString(row.country, '');
@@ -201,12 +210,16 @@ export function classifyGa4TechRowAnomalies(row: Ga4TechSegmentRow): Ga4BotAnoma
 
   const missingOs = !operatingSystem || operatingSystem === '(not set)';
   const missingBrowser = !browser || browser === '(not set)';
+  const isKoreaMobileWebView =
+    country === 'South Korea' &&
+    deviceCategory === 'mobile' &&
+    (!missingOs || !missingBrowser || Boolean(res));
 
-  // Soft heuristics remain gated to avoid false positives on real privacy-browser visitors:
-  // - 0 engaged sessions: missing either OS or browser metadata, or non-KR near-zero engagement.
+  // Soft heuristics avoid false positives on KR mobile in-app WebViews and real privacy browsers:
+  // - 0 engaged sessions: missing OS/browser (except KR mobile WebViews), or non-KR near-zero dwell.
   // - >0 engaged sessions: non-KR/non-Korean traffic missing BOTH OS and browser with <=5s/session dwell.
   if (engagedSessions === 0) {
-    if (missingOs || missingBrowser) {
+    if ((missingOs || missingBrowser) && !isKoreaMobileWebView) {
       reasons.push('missing_client_metadata');
     }
     if (
@@ -484,6 +497,9 @@ const SEARCH_ENGINE_EXACT_HOSTS = new Set<string>([
 
 const GOOGLE_SEARCH_HOST_RE = /^(?:[a-z0-9-]+\.)*google\.[a-z.]{2,}$/;
 const THREADS_HOST_RE = /^(?:[a-z0-9-]+\.)*threads\.(?:net|com)$/;
+const META_LINK_SHIM_HOSTS = new Set<string>([
+  'l.facebook.com', 'lm.facebook.com', 'm.facebook.com', 'l.instagram.com',
+]);
 
 export function isSearchEngineHost(host: string): boolean {
   if (!host) return false;
@@ -493,24 +509,22 @@ export function isSearchEngineHost(host: string): boolean {
 export function classifyOutreachChannelFromHost(
   host: string,
   siteDomain = 'roundfolio.net',
+  landingPage?: string,
 ): Ga4OutreachChannel | null {
   if (typeof host !== 'string') return null;
   const h = host.trim().toLowerCase().replace(/\.+$/, '');
   if (!h) return null;
   const domainLower = siteDomain.trim().toLowerCase();
   if (domainLower && (h === domainLower || h.endsWith(`.${domainLower}`))) return null;
-  if (
-    h === 'blog.naver.com' ||
-    h === 'm.blog.naver.com' ||
-    h === 'tistory.com' ||
-    h.endsWith('.tistory.com')
-  ) {
+  if (h === 'blog.naver.com' || h === 'm.blog.naver.com' || h === 'tistory.com' || h.endsWith('.tistory.com')) {
     return 'bridge_blog';
   }
-  if (h === 'cafe.naver.com' || h === 'm.cafe.naver.com') {
-    return 'stock_cafe';
-  }
-  if (THREADS_HOST_RE.test(h)) {
+  if (h === 'cafe.naver.com' || h === 'm.cafe.naver.com') return 'stock_cafe';
+  if (THREADS_HOST_RE.test(h)) return 'threads';
+  if (
+    META_LINK_SHIM_HOSTS.has(h) &&
+    classifyOutreachChannelFromSource(extractLandingUtmSource(landingPage)) === 'threads'
+  ) {
     return 'threads';
   }
   if (isSearchEngineHost(h)) return null;
@@ -615,32 +629,42 @@ export function buildOutreachBreakdown(
   const refBridge = emptyAttributionMetrics();
   const refCafe = emptyAttributionMetrics();
   const refThreads = emptyAttributionMetrics();
-  const otherExternal = emptyAttributionMetrics();
+  const refMetaShim = emptyAttributionMetrics();
+  const refOther = emptyAttributionMetrics();
 
   for (const row of Array.isArray(koreaReferrers) ? koreaReferrers : []) {
     if (!row || row.referrerType !== 'external') continue;
     const host = extractGa4Hostname(row.pageReferrer);
-    const channel = classifyOutreachChannelFromHost(host, siteDomain);
+    const channel = classifyOutreachChannelFromHost(host, siteDomain, row.landingPage);
     if (channel === 'bridge_blog') addAttributionMetrics(refBridge, row);
     else if (channel === 'stock_cafe') addAttributionMetrics(refCafe, row);
     else if (channel === 'threads') addAttributionMetrics(refThreads, row);
-    else if (channel === 'other_external') addAttributionMetrics(otherExternal, row);
+    else if (channel === 'other_external') {
+      addAttributionMetrics(META_LINK_SHIM_HOSTS.has(host) ? refMetaShim : refOther, row);
+    }
   }
 
   const srcBridge = emptyAttributionMetrics();
   const srcCafe = emptyAttributionMetrics();
   const srcThreads = emptyAttributionMetrics();
+  const srcMetaShim = emptyAttributionMetrics();
   for (const row of Array.isArray(sources) ? sources : []) {
     if (!row) continue;
     const channel = classifyOutreachChannelFromSource(row.source);
     if (channel === 'bridge_blog') addAttributionMetrics(srcBridge, row);
     else if (channel === 'stock_cafe') addAttributionMetrics(srcCafe, row);
     else if (channel === 'threads') addAttributionMetrics(srcThreads, row);
+    else {
+      const srcHost = extractGa4Hostname(safeString(row.source, '').trim().replace(/\.+$/, ''));
+      if (META_LINK_SHIM_HOSTS.has(srcHost)) addAttributionMetrics(srcMetaShim, row);
+    }
   }
 
   const bridge_blog = srcBridge.sessions >= refBridge.sessions ? srcBridge : refBridge;
   const stock_cafe = srcCafe.sessions >= refCafe.sessions ? srcCafe : refCafe;
   const threads = srcThreads.sessions >= refThreads.sessions ? srcThreads : refThreads;
+  const metaShimOther = srcMetaShim.sessions >= refMetaShim.sessions ? srcMetaShim : refMetaShim;
+  const otherExternal = sumAttributionMetrics(refOther, metaShimOther);
   const total = sumAttributionMetrics(bridge_blog, stock_cafe, threads, otherExternal);
 
   return { bridge_blog, stock_cafe, threads, other_external: otherExternal, total };

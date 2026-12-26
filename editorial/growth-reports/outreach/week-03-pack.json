@@ -205,8 +205,8 @@
       },
       "post2Reply": {
         "ctaText": "국내와 미국 배당 금액, 건보 자격을 넣으면 추가 종합소득세와 피부양자 유지 여부를 바로 확인할 수 있습니다.",
-        "utmUrl": "https://roundfolio.net/tools/dividend-tax?kr=600&us=1600&int=0&other=0&ins=dependent&utm_source=threads&utm_medium=post&utm_campaign=w03_03-dividend-tax-nhis-cliff",
-        "replyText": "국내와 미국 배당 금액, 건보 자격을 넣으면 추가 종합소득세와 피부양자 유지 여부를 바로 확인할 수 있습니다.\nhttps://roundfolio.net/tools/dividend-tax?kr=600&us=1600&int=0&other=0&ins=dependent&utm_source=threads&utm_medium=post&utm_campaign=w03_03-dividend-tax-nhis-cliff"
+        "utmUrl": "https://roundfolio.net/tools/dividend-tax?kr=600&us=1600&int=0&other=0&ins=dependent&utm_source=threads&utm_medium=social&utm_campaign=w03_03-dividend-tax-nhis-cliff",
+        "replyText": "국내와 미국 배당 금액, 건보 자격을 넣으면 추가 종합소득세와 피부양자 유지 여부를 바로 확인할 수 있습니다.\nhttps://roundfolio.net/tools/dividend-tax?kr=600&us=1600&int=0&other=0&ins=dependent&utm_source=threads&utm_medium=social&utm_campaign=w03_03-dividend-tax-nhis-cliff"
       }
     },
     {
@@ -228,8 +228,8 @@
       },
       "post2Reply": {
         "ctaText": "나이와 연봉, 미국 ETF 목표 비중을 넣으면 두 ISA 계좌 최적 배분과 청년형 소득공제 환급액이 바로 나옵니다.",
-        "utmUrl": "https://roundfolio.net/tools/productive-isa?age=29&salary=5500&annual=2000&us_pct=60&utm_source=threads&utm_medium=post&utm_campaign=w03_05-productive-isa-2027",
-        "replyText": "나이와 연봉, 미국 ETF 목표 비중을 넣으면 두 ISA 계좌 최적 배분과 청년형 소득공제 환급액이 바로 나옵니다.\nhttps://roundfolio.net/tools/productive-isa?age=29&salary=5500&annual=2000&us_pct=60&utm_source=threads&utm_medium=post&utm_campaign=w03_05-productive-isa-2027"
+        "utmUrl": "https://roundfolio.net/tools/productive-isa?age=29&salary=5500&annual=2000&us_pct=60&utm_source=threads&utm_medium=social&utm_campaign=w03_05-productive-isa-2027",
+        "replyText": "나이와 연봉, 미국 ETF 목표 비중을 넣으면 두 ISA 계좌 최적 배분과 청년형 소득공제 환급액이 바로 나옵니다.\nhttps://roundfolio.net/tools/productive-isa?age=29&salary=5500&annual=2000&us_pct=60&utm_source=threads&utm_medium=social&utm_campaign=w03_05-productive-isa-2027"
       }
     }
   ],

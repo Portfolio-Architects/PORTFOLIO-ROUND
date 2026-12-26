@@ -205,8 +205,8 @@
       },
       "post2Reply": {
         "ctaText": "내 수익과 평가손실 금액을 넣으면 예상 양도세와 250만 원 한도 내 매도 주수가 바로 계산됩니다.",
-        "utmUrl": "https://roundfolio.net/tools/us-stock-tax?gain=1000&loss=500&tlh=1&split=1&utm_source=threads&utm_medium=post&utm_campaign=w02_01-us-stock-tax-250m",
-        "replyText": "내 수익과 평가손실 금액을 넣으면 예상 양도세와 250만 원 한도 내 매도 주수가 바로 계산됩니다.\nhttps://roundfolio.net/tools/us-stock-tax?gain=1000&loss=500&tlh=1&split=1&utm_source=threads&utm_medium=post&utm_campaign=w02_01-us-stock-tax-250m"
+        "utmUrl": "https://roundfolio.net/tools/us-stock-tax?gain=1000&loss=500&tlh=1&split=1&utm_source=threads&utm_medium=social&utm_campaign=w02_01-us-stock-tax-250m",
+        "replyText": "내 수익과 평가손실 금액을 넣으면 예상 양도세와 250만 원 한도 내 매도 주수가 바로 계산됩니다.\nhttps://roundfolio.net/tools/us-stock-tax?gain=1000&loss=500&tlh=1&split=1&utm_source=threads&utm_medium=social&utm_campaign=w02_01-us-stock-tax-250m"
       }
     },
     {
@@ -228,8 +228,8 @@
       },
       "post2Reply": {
         "ctaText": "내 급여 구간과 월 적립금을 넣으면 미국 직투와 ISA, 연금저축 15년 세후 잔고를 한 번에 비교할 수 있습니다.",
-        "utmUrl": "https://roundfolio.net/tools/tax-saving-accounts?preset=sp500&monthly=50&years=15&strategy=combo_optimal&utm_source=threads&utm_medium=post&utm_campaign=w02_02-tax-saving-accounts-900m",
-        "replyText": "내 급여 구간과 월 적립금을 넣으면 미국 직투와 ISA, 연금저축 15년 세후 잔고를 한 번에 비교할 수 있습니다.\nhttps://roundfolio.net/tools/tax-saving-accounts?preset=sp500&monthly=50&years=15&strategy=combo_optimal&utm_source=threads&utm_medium=post&utm_campaign=w02_02-tax-saving-accounts-900m"
+        "utmUrl": "https://roundfolio.net/tools/tax-saving-accounts?preset=sp500&monthly=50&years=15&strategy=combo_optimal&utm_source=threads&utm_medium=social&utm_campaign=w02_02-tax-saving-accounts-900m",
+        "replyText": "내 급여 구간과 월 적립금을 넣으면 미국 직투와 ISA, 연금저축 15년 세후 잔고를 한 번에 비교할 수 있습니다.\nhttps://roundfolio.net/tools/tax-saving-accounts?preset=sp500&monthly=50&years=15&strategy=combo_optimal&utm_source=threads&utm_medium=social&utm_campaign=w02_02-tax-saving-accounts-900m"
       }
     }
   ],

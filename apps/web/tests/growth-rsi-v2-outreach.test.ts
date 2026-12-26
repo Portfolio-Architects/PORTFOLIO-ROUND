@@ -701,12 +701,11 @@ describe('GA4 v2 attribution, 7d rolling Korea DAU, growth-rsi v2 & weekly outre
       generateWeeklyOutreachPack({ weekNumber, generatedDate: '2026-12-26', prodUrl: 'https://roundfolio.net' });
     const [w1, w2, w3, w4, w5] = [gen(1), gen(2), gen(3), gen(4), gen(5)] as const;
     const cycleItems = [...w1.threadsPacks, ...w2.threadsPacks, ...w3.threadsPacks];
-    expect(w1.threadsPacks).toHaveLength(2);
-    expect(w2.threadsPacks).toHaveLength(2);
-    expect(w3.threadsPacks).toHaveLength(2);
+    expect([w1.threadsPacks.length, w2.threadsPacks.length, w3.threadsPacks.length]).toEqual([2, 2, 2]);
     expect([...cycleItems.map((t) => t.slug)].sort()).toEqual([...ALL_THREADS_CARD_SLUGS].sort());
     expect(w4.threadsPacks.map((t) => t.slug)).toEqual(w1.threadsPacks.map((t) => t.slug));
     expect(w5.threadsPacks.map((t) => t.slug)).toEqual(w2.threadsPacks.map((t) => t.slug));
+    expect(w2.bridgeBlogDrafts.every((d) => new URL(d.utmUrl).searchParams.get('utm_medium') === 'post')).toBe(true);
 
     for (const pack of [w1, w2, w3]) {
       for (const item of pack.threadsPacks) {
@@ -719,7 +718,7 @@ describe('GA4 v2 attribution, 7d rolling Korea DAU, growth-rsi v2 & weekly outre
         expect(u.hostname).toBe('roundfolio.net');
         expect(u.pathname).toBe(item.hubPath);
         expect(u.searchParams.get('utm_source')).toBe('threads');
-        expect(u.searchParams.get('utm_medium')).toBe('post');
+        expect(u.searchParams.get('utm_medium')).toBe('social');
         expect(u.searchParams.get('utm_campaign')).toBe(`${pack.weekCode}_${item.slug}`);
         expect([...u.searchParams.keys()].some((k) => !k.startsWith('utm_'))).toBe(true);
         expect(item.post2Reply.replyText).toContain(item.post2Reply.utmUrl);
@@ -734,6 +733,7 @@ describe('GA4 v2 attribution, 7d rolling Korea DAU, growth-rsi v2 & weekly outre
     expect(validateWeeklyOutreachPack(poisonFirst((t) => ({ ...t, post1Main: { ...t.post1Main, bodyText: `${t.post1Main.bodyText}\nhttps://roundfolio.net/tools/us-stock-tax` } }))).ok).toBe(false);
     expect(validateWeeklyOutreachPack(poisonFirst((t) => ({ ...t, post1Main: { ...t.post1Main, bodyText: `${t.post1Main.bodyText}\nroundfolio.net` } }))).ok).toBe(false);
     expect(validateWeeklyOutreachPack(poisonFirst((t) => ({ ...t, post2Reply: { ...t.post2Reply, utmUrl: t.post2Reply.utmUrl.replace('utm_source=threads', 'utm_source=blog') } }))).ok).toBe(false);
+    for (const badMed of ['post', 'comment']) expect(validateWeeklyOutreachPack(poisonFirst((t) => ({ ...t, post2Reply: { ...t.post2Reply, utmUrl: t.post2Reply.utmUrl.replace('utm_medium=social', `utm_medium=${badMed}`) } }))).ok).toBe(false);
     expect(validateWeeklyOutreachPack(poisonFirst((t) => ({ ...t, post1Main: { ...t.post1Main, attachedCards: { ...t.post1Main.attachedCards, aspect4x3Path: 'wrong/card.png' } } }))).ok).toBe(false);
     expect(validateWeeklyOutreachPack(poisonFirst((t) => ({ ...t, post1Main: { ...t.post1Main, bodyText: `${t.post1Main.bodyText}\n결국 게임의 룰이 달라졌다` } }))).ok).toBe(false);
     expect(validateWeeklyOutreachPack(poisonFirst((t) => ({ ...t, post1Main: { ...t.post1Main, bodyText: `${t.post1Main.bodyText}\n(22%)**이 적용된다` } }))).ok).toBe(false);
@@ -750,7 +750,7 @@ describe('GA4 v2 attribution, 7d rolling Korea DAU, growth-rsi v2 & weekly outre
       expect(readme).toContain(`${item.slug}-4x3.png`);
       expect(readme).toContain(item.post2Reply.utmUrl);
     }
-    expect(readme).toContain('npm run threads:cards');
+    expect(readme.includes('npm run threads:cards') && readme.includes('utm_medium=social') && readme.includes('Unassigned')).toBe(true);
     expect(PERSONAL_SOCIAL_HANDLE_RE.test(readme)).toBe(false);
     expect(readme.includes('—') || FORBIDDEN_AI_PHRASES.some((p) => readme.includes(p))).toBe(false);
     for (const m of readme.matchAll(/^#{1,6}\s+(.+)$/gm)) expect(hasDecorativePunctuation(m[1]!), m[1]).toBe(false);

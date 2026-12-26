@@ -107,7 +107,7 @@ if (socialLanding?.matchedByRefererOnly) {
   ogImageAlt={sharedOgMeta?.ogImageAlt ?? '라운드 연금저축 ISA 비교 계산기'}
   jsonLd={jsonLd}
 >
-  <div data-tool-page-id="tax-saving-accounts" class="mx-auto w-full max-w-[1160px] space-y-10">
+  <div data-tool-page-id="tax-saving-accounts" class="mx-auto -mt-4 w-full max-w-[1160px] space-y-6 sm:mt-0 sm:space-y-10">
     <!-- Tier 1: Interactive Simulator (Zero AdSlots inside manipulation zone) -->
     <section aria-label="연금저축 ISA 미국 직투 비교 시뮬레이터">
       <ToolSocialLandingBanner placement="top" context={socialLanding} />
@@ -120,7 +120,7 @@ if (socialLanding?.matchedByRefererOnly) {
         hasSharedCondition={hasSharedCondition}
       />
       <ToolSocialLandingBanner placement="next" toolId="tax-saving-accounts" />
-      <p class="mt-2.5 break-keep text-[11.5px] leading-[1.6] text-[var(--ink-muted)]">
+      <p class="mt-2 break-keep text-[11px] leading-[1.6] text-[var(--ink-muted)] sm:text-[11.5px]">
         2026년 세법 기준 추정치이며 실제 신고 세액 및 투자 결과와 다를 수 있습니다. ISA는 3년
         만기 해지·재가입을 기본 반영하며, 미국 배당금 15% 원천징수를 선차감한 뒤 ISA 만기 정산과
         2026년 7월 시행 연금 수령 시 외국납부세액 크레딧 상계를 반영합니다(중도 해지는 16.5%
@@ -131,9 +131,9 @@ if (socialLanding?.matchedByRefererOnly) {
     <nav
       aria-label="이 페이지 바로가기"
       data-testid="tool-section-jump"
-      class="-mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-y border-[var(--border-hairline)] py-2 text-xs"
+      class="-mt-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-y border-[var(--border-hairline)] py-1.5 text-xs sm:gap-x-4 sm:py-2"
     >
-      <div class="flex flex-wrap items-center gap-x-4 gap-y-0.5">
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 sm:gap-x-4">
         <a href="#tool-guide" class="inline-flex min-h-[32px] items-center font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)] sm:min-h-0">
           계좌별 세금 비교표
         </a>
@@ -173,14 +173,14 @@ if (socialLanding?.matchedByRefererOnly) {
         <section
           id="tool-faq"
           aria-label="자주 묻는 질문"
-          class="mt-10 border-t border-[var(--border-hairline)] pt-8"
+          class="mt-7 border-t border-[var(--border-hairline)] pt-6 sm:mt-10 sm:pt-9"
         >
-          <h2 class="font-editorial-serif text-[20px] font-bold tracking-[-0.024em] text-[var(--ink-primary)]">
+          <h2 class="font-editorial-serif text-[18px] font-bold tracking-[-0.024em] text-[var(--ink-primary)] sm:text-[20px]">
             자주 묻는 질문
           </h2>
           <div class="mt-4 divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]">
             {TAX_SAVING_ACCOUNTS_GUIDE.faqs.map((faq, idx) => (
-              <details open={idx < 2} class="group py-4">
+              <details open={idx < 2} class="group py-3.5 sm:py-4">
                 <summary class="flex cursor-pointer list-none items-center justify-between gap-3 text-[15px] font-bold leading-[1.5] text-[var(--ink-primary)] [&::-webkit-details-marker]:hidden">
                   <span class="break-keep">{faq.question}</span>
                   <span
@@ -213,12 +213,12 @@ if (socialLanding?.matchedByRefererOnly) {
     <section
       id="tool-next-tools"
       aria-label="다음 계산기 및 관련 리서치 노트"
-      class="round-deferred-section border-t border-[var(--border-hairline)] pt-9"
+      class="round-deferred-section border-t border-[var(--border-hairline)] pt-6 sm:pt-9"
     >
       <ToolCompletionStrip variant="next" currentToolId="tax-saving-accounts" />
 
       {relatedBriefings.length > 0 && (
-        <div id="tool-related-faq" class="mt-10 border-t border-[var(--border-ink)] pt-8 sm:mt-12">
+        <div id="tool-related-faq" class="mt-7 border-t border-[var(--border-ink)] pt-6 sm:mt-12 sm:pt-9">
           <div class="flex items-baseline justify-between gap-2">
             <h2 class="font-editorial-serif text-[18px] font-bold tracking-[-0.025em] text-[var(--ink-primary)]">
               이 계산기와 함께 보는 상세 FAQ

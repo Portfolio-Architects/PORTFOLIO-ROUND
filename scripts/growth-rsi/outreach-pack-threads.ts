@@ -387,7 +387,7 @@ export function validateThreadsPacks(
         errors.push(`[${tag}] 첫 답글 링크 계산기 경로 불일치: ${parsed.pathname}`);
       }
       if (parsed.searchParams.get('utm_source') !== 'threads') errors.push(`[${tag}] 첫 답글 링크 utm_source=threads 누락`);
-      if (parsed.searchParams.get('utm_medium') !== 'post') errors.push(`[${tag}] 첫 답글 링크 utm_medium=post 누락`);
+      if (parsed.searchParams.get('utm_medium') !== 'social') errors.push(`[${tag}] 첫 답글 링크 utm_medium=social 누락`);
       const expectedCampaign = `${weekCode}_${item.slug}`;
       if (parsed.searchParams.get('utm_campaign') !== expectedCampaign) {
         errors.push(`[${tag}] 첫 답글 링크 utm_campaign 불일치: expected ${expectedCampaign}`);
@@ -412,7 +412,7 @@ export function formatThreadsPacksMarkdown(threadsPacks: readonly ThreadsPostPac
   const lines: string[] = [
     '## 4. 채널 3. 쓰레드 2부작 실행팩',
     '',
-    '쓰레드 도달 저하를 피하기 위해 본글(1/2)에는 링크와 도메인을 0건으로 두고 정보 카드만 첨부하며, 게시 직후 첫 답글(2/2)에 1~2줄 안내와 UTM 프리셋 링크를 분리해 올린다.',
+    '쓰레드 도달 저하를 피하기 위해 본글(1/2)에는 링크와 도메인을 0건으로 두고 정보 카드만 첨부하며, 게시 직후 첫 답글(2/2)에 1~2줄 안내와 utm_medium=social 프리셋 링크(GA4 Organic Social 자동 분류, Unassigned 방지)를 분리해 올린다.',
     '',
   ];
   for (const [idx, item] of threadsPacks.entries()) {

@@ -49,7 +49,7 @@ export function buildOutreachUtmUrl(
 ): string {
   const params = new URLSearchParams(presetQuery);
   params.set('utm_source', source);
-  params.set('utm_medium', 'post');
+  params.set('utm_medium', source === 'threads' ? 'social' : 'post');
   params.set('utm_campaign', `${weekCode}_${campaignSlug}`);
   return `${baseUrl}${targetPath}?${params.toString()}`;
 }

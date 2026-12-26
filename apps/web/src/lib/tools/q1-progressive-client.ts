@@ -5,11 +5,10 @@ import type {
 } from '../analytics-events.js';
 import {
   bindToolOutboundClickTracking,
+  dispatchQ1Ga4Event,
   escapeCssAttrValue,
   Q1_SYNC_HEADER,
   Q1_SYNC_PARAM,
-  trackQ1FirstInteract,
-  trackQ1OptionSelect,
   trackQ1ShareEngage,
   trackQ1ShareLanding,
 } from './q1-share-dom.js';
@@ -17,6 +16,26 @@ import { runPrivacyCopyFromButton, runQuickShareFromButton } from './quick-share
 
 const DIVIDEND_BENCHMARK_KEYS = ['ct', 'cl', 'ld', 'tr', 'br', 'hd'] as const;
 const SYNC_ERROR_MESSAGE = '계산 결과를 불러오지 못했습니다. 잠시 후 다시 시도하거나 조건을 다시 선택해 주세요.';
+const THREADS_TOKEN_RE = /^threads(?:\.(?:net|com)|[_-]|$)/i;
+const THREADS_HOST_RE = /(?:^|\.)threads\.(?:net|com)$/i;
+
+export function detectQ1LandingSource(
+  search: string,
+  referrer = '',
+  bannerSource?: string | null,
+): 'threads' | undefined {
+  if (bannerSource === 'threads') return 'threads';
+  const sp = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
+  for (const key of ['utm_source', 'ref', 'src']) {
+    if (THREADS_TOKEN_RE.test((sp.get(key) ?? '').trim())) return 'threads';
+  }
+  try {
+    if (referrer && THREADS_HOST_RE.test(new URL(referrer.trim()).hostname)) return 'threads';
+  } catch {
+    // Ignore malformed referrer
+  }
+  return undefined;
+}
 
 export function formatRangeTemplate(template: string, rawVal: number): string {
   const num = Number.isFinite(rawVal) ? rawVal : 0;
@@ -196,6 +215,11 @@ export function initQ1ProgressiveTools(): void {
   const preservedBenchParams = extractPreservedBenchmarkParams(
     root.dataset.q1BenchQuery || window.location.search,
   );
+  const landingSource = detectQ1LandingSource(
+    window.location.search,
+    document.referrer || '',
+    document.querySelector<HTMLElement>('[data-testid="tool-social-landing-banner"]')?.dataset.landingSource,
+  );
 
   let trackedFirst = false;
   let timer = 0;
@@ -207,7 +231,12 @@ export function initQ1ProgressiveTools(): void {
   const recordFirst = (trigger: ToolInteractTrigger) => {
     if (trackedFirst || !toolId) return;
     trackedFirst = true;
-    trackQ1FirstInteract(toolId, trigger, hasShared ? { fromShare: true } : undefined);
+    dispatchQ1Ga4Event('tool_first_interact', {
+      tool_id: toolId,
+      trigger,
+      from_share: hasShared || undefined,
+      landing_source: landingSource,
+    });
     if (hasShared && surface) trackQ1ShareEngage({ surface, shareKind: 'scorecard', action: trigger });
   };
 
@@ -276,6 +305,7 @@ export function initQ1ProgressiveTools(): void {
 
   form.addEventListener('submit', (ev) => {
     ev.preventDefault();
+    recordFirst('input');
     scheduleSync(0);
   });
 
@@ -326,7 +356,12 @@ export function initQ1ProgressiveTools(): void {
     if (setBtn && form.contains(setBtn)) {
       recordFirst((setBtn.dataset.q1Trigger as ToolInteractTrigger | undefined) ?? 'mode_switch');
       if (toolId && setBtn.dataset.q1TrackGroup && setBtn.dataset.q1TrackValue) {
-        trackQ1OptionSelect({ toolId, optionGroup: setBtn.dataset.q1TrackGroup, optionValue: setBtn.dataset.q1TrackValue });
+        dispatchQ1Ga4Event('tool_option_select', {
+          tool_id: toolId,
+          option_group: setBtn.dataset.q1TrackGroup,
+          option_value: setBtn.dataset.q1TrackValue,
+          landing_source: landingSource,
+        });
       }
       try {
         applyFieldMap(form, Object.entries(JSON.parse(setBtn.dataset.q1Set || '{}') as Record<string, string>));

@@ -16,6 +16,7 @@ import {
   getSiblingScenarios,
   listPublishedScenarios,
 } from '../../../lib/scenarios/catalog.js';
+import { resolveToolOgImage } from '../../../lib/share/og-meta.js';
 
 const slug = Astro.params.slug ?? '';
 const scenario = getScenarioBySlug(slug);
@@ -41,7 +42,27 @@ if (!scenario) {
 }
 
 const categoryMeta = scenario ? getScenarioCategoryMeta(scenario.category) : null;
-const siblingScenarios = scenario ? getSiblingScenarios(scenario) : [];
+const parentToolPath = scenario ? (scenario.calculatorHref.split(/[?#]/, 1)[0] ?? '') : '';
+const ogImage = resolveToolOgImage(parentToolPath);
+const siblingScenarios = scenario
+  ? (() => {
+      const seen = new Set<string>([scenario.slug]);
+      const merged: Array<typeof scenario> = [];
+      for (const item of listPublishedScenarios()) {
+        if (seen.has(item.slug)) continue;
+        if ((item.calculatorHref.split(/[?#]/, 1)[0] ?? '') === parentToolPath) {
+          seen.add(item.slug);
+          merged.push(item);
+        }
+      }
+      for (const item of getSiblingScenarios(scenario)) {
+        if (seen.has(item.slug)) continue;
+        seen.add(item.slug);
+        merged.push(item);
+      }
+      return merged.slice(0, 4);
+    })()
+  : [];
 const fallbackScenarios = scenario ? [] : listPublishedScenarios().slice(0, 6);
 
 const verifiedOfficialLinks = scenario
@@ -55,7 +76,19 @@ const verifiedOfficialLinks = scenario
   : [];
 
 const scenarioJsonLd = scenario
-  ? buildScenarioPageJsonLd({ siteOrigin, scenario, brandName })
+  ? (() => {
+      const ld = buildScenarioPageJsonLd({ siteOrigin, scenario, brandName });
+      const graph = ld['@graph'] as Array<Record<string, unknown>>;
+      if (graph[0]) {
+        graph[0].image = {
+          '@type': 'ImageObject',
+          url: `${siteOrigin.replace(/\/+$/, '')}${ogImage}`,
+          width: 1200,
+          height: 630,
+        };
+      }
+      return ld;
+    })()
   : null;
 
 const pageTitle = scenario ? scenario.seoTitle : '시나리오를 찾을 수 없습니다';
@@ -82,7 +115,7 @@ function metricToneClass(tone?: 'neutral' | 'accent' | 'benefit' | 'pressure'): 
   activeTab="tools"
   texts={texts}
   canonicalPath={canonicalPath}
-  ogImage="/og/tools.png"
+  ogImage={ogImage}
   ogImageAlt={scenario ? scenario.title : '라운드 투자 계산기 시나리오'}
   robotsContent={robotsDirective}
   jsonLd={scenarioJsonLd}
@@ -113,7 +146,14 @@ function metricToneClass(tone?: 'neutral' | 'accent' | 'benefit' | 'pressure'): 
           {categoryMeta && (
             <>
               <li aria-hidden="true">/</li>
-              <li class="font-medium text-[var(--ink-secondary)]">{categoryMeta.shortLabel}</li>
+              <li>
+                <a
+                  href={`/tools/scenarios#cat-${scenario.category}`}
+                  class="font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                >
+                  {categoryMeta.shortLabel}
+                </a>
+              </li>
             </>
           )}
         </ol>
@@ -145,7 +185,13 @@ function metricToneClass(tone?: 'neutral' | 'accent' | 'benefit' | 'pressure'): 
 
         <div class="round-anchor-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-5">
           <div class="min-w-0">
-            <div class="text-xs font-semibold text-[var(--accent-ink)]">{scenario.calculatorName}</div>
+            <a
+              href={parentToolPath}
+              data-testid="scenario-parent-tool-link"
+              class="text-xs font-semibold text-[var(--accent-ink)] hover:underline"
+            >
+              {scenario.calculatorName}
+            </a>
             <p class="mt-1 break-keep text-[13.5px] leading-[1.6] text-[var(--ink-secondary)]">
               이 시나리오 조건이 미리 입력된 계산기에서 내 금액과 세율 구간으로 바로 바꿔 계산할 수 있습니다.
             </p>
@@ -353,19 +399,25 @@ function metricToneClass(tone?: 'neutral' | 'accent' | 'benefit' | 'pressure'): 
           </div>
         </div>
         <div class="mt-4 round-hairline-grid-2">
-          {siblingScenarios.map((sib) => (
-            <a
-              href={sib.canonicalPath}
-              class="round-hairline-cell group block px-2 py-4 sm:p-5"
-            >
-              <h3 class="font-editorial-serif break-keep text-[15.5px] font-bold leading-[1.45] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
-                {sib.title}
-              </h3>
-              <p class="mt-1.5 break-keep text-[12.5px] leading-[1.6] text-[var(--ink-secondary)]">
-                {sib.summary}
-              </p>
-            </a>
-          ))}
+          {siblingScenarios.map((sib, idx) => {
+            const isLastOdd =
+              siblingScenarios.length % 2 === 1 && idx === siblingScenarios.length - 1;
+            return (
+              <a
+                href={sib.canonicalPath}
+                data-grid-span={isLastOdd ? 'full' : undefined}
+                data-scenario-sibling={sib.slug}
+                class="round-hairline-cell group block px-2 py-4 sm:p-5"
+              >
+                <h3 class="font-editorial-serif break-keep text-[15.5px] font-bold leading-[1.45] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
+                  {sib.title}
+                </h3>
+                <p class="mt-1.5 break-keep text-[12.5px] leading-[1.6] text-[var(--ink-secondary)]">
+                  {sib.summary}
+                </p>
+              </a>
+            );
+          })}
         </div>
       </section>
     </div>

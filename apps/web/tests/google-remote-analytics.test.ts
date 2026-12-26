@@ -2276,4 +2276,298 @@ describe('google remote analytics (GA4 + Search Console)', () => {
       'External Outreach: Total 16 sessions (12 engaged) | bridge_blog 4 | stock_cafe 3 | threads 8 | other_external 1',
     );
   });
+
+  it('matches threads across all mediums, deduplicates Meta link shims with utm_source=threads, and separates KR mobile in-app browsers from headless crawlers', () => {
+    // 1. Meta/Threads in-app link shims classify under threads ONLY when paired with utm_source=threads
+    for (const shimHost of ['l.facebook.com', 'lm.facebook.com', 'm.facebook.com', 'l.instagram.com']) {
+      expect(
+        classifyOutreachChannelFromHost(
+          shimHost,
+          'roundfolio.net',
+          '/tools/us-stock-tax?gain=1000&utm_source=threads&utm_medium=social',
+        ),
+        `shim+threads=${shimHost}`,
+      ).toBe('threads');
+      expect(
+        classifyOutreachChannelFromHost(
+          shimHost,
+          'roundfolio.net',
+          '/tools/us-stock-tax?UTM_SOURCE=THREADS&utm_medium=comment',
+        ),
+        `shim+THREADS=${shimHost}`,
+      ).toBe('threads');
+      expect(
+        classifyOutreachChannelFromHost(shimHost, 'roundfolio.net', '/tools/us-stock-tax'),
+        `bare shim=${shimHost}`,
+      ).toBe('other_external');
+      expect(
+        classifyOutreachChannelFromHost(shimHost, 'roundfolio.net', '/tools/us-stock-tax?utm_source=facebook'),
+        `non-threads utm=${shimHost}`,
+      ).toBe('other_external');
+    }
+    expect(
+      classifyOutreachChannelFromHost(
+        'm.facebook.com.evil.example',
+        'roundfolio.net',
+        '/tools/us-stock-tax?utm_source=threads&utm_medium=social',
+      ),
+    ).toBe('other_external');
+
+    // 2. threads source matches regardless of medium (social, comment, post, referral, (none))
+    const allMediums = buildOutreachBreakdown(
+      [],
+      [
+        { channel: 'Organic Social', source: 'threads', medium: 'social', sessions: 4, activeUsers: 4, engagedSessions: 3, userEngagementDurationSec: 240 },
+        { channel: 'Unassigned', source: 'threads', medium: 'comment', sessions: 2, activeUsers: 2, engagedSessions: 1, userEngagementDurationSec: 40 },
+        { channel: 'Unassigned', source: 'threads', medium: 'post', sessions: 1, activeUsers: 1, engagedSessions: 1, userEngagementDurationSec: 30 },
+        { channel: 'Referral', source: 'threads', medium: 'referral', sessions: 1, activeUsers: 1, engagedSessions: 0, userEngagementDurationSec: 5 },
+        { channel: 'Unassigned', source: 'threads', medium: '(none)', sessions: 1, activeUsers: 1, engagedSessions: 0, userEngagementDurationSec: 0 },
+      ],
+    );
+    expect(allMediums.threads.sessions).toBe(9);
+    expect(allMediums.threads.engagedSessions).toBe(5);
+    expect(allMediums.other_external.sessions).toBe(0);
+    expect(allMediums.total.sessions).toBe(9);
+
+    // 3. Meta link shim + utm_source=threads dedupes cleanly against threads source (no double-count)
+    const shimWithUtm = buildOutreachBreakdown(
+      [
+        {
+          pageReferrer: 'https://l.facebook.com/?u=https%3A%2F%2Froundfolio.net%2Ftools%2Fus-stock-tax',
+          landingPage: '/tools/us-stock-tax?gain=1000&utm_source=threads&utm_medium=social',
+          referrerType: 'external',
+          sessions: 2,
+          activeUsers: 2,
+          engagedSessions: 2,
+          userEngagementDurationSec: 120,
+        },
+        {
+          pageReferrer: 'https://l.instagram.com/',
+          landingPage: '/tools/dividend-tax?utm_source=threads&utm_medium=comment',
+          referrerType: 'external',
+          sessions: 1,
+          activeUsers: 1,
+          engagedSessions: 1,
+          userEngagementDurationSec: 45,
+        },
+      ],
+      [
+        { channel: 'Organic Social', source: 'threads', medium: 'social', sessions: 2, activeUsers: 2, engagedSessions: 2, userEngagementDurationSec: 120 },
+        { channel: 'Unassigned', source: 'threads', medium: 'comment', sessions: 1, activeUsers: 1, engagedSessions: 1, userEngagementDurationSec: 45 },
+      ],
+    );
+    expect(shimWithUtm.threads.sessions).toBe(3);
+    expect(shimWithUtm.other_external.sessions).toBe(0);
+    expect(shimWithUtm.total.sessions).toBe(3);
+
+    // 4. Bare m.facebook.com / l.instagram.com referral without Threads UTM stays under other_external without dropping or double-counting
+    const liveLikeBareShim = buildOutreachBreakdown(
+      [],
+      [
+        { channel: 'Unassigned', source: 'threads', medium: 'comment', sessions: 2, activeUsers: 2, engagedSessions: 0, userEngagementDurationSec: 0 },
+        { channel: 'Organic Social', source: 'm.facebook.com', medium: 'referral', sessions: 2, activeUsers: 2, engagedSessions: 0, userEngagementDurationSec: 0 },
+      ],
+    );
+    expect(liveLikeBareShim.threads.sessions).toBe(2);
+    expect(liveLikeBareShim.other_external.sessions).toBe(2);
+    expect(liveLikeBareShim.total.sessions).toBe(4);
+
+    const mixedShimAndBare = buildOutreachBreakdown(
+      [
+        {
+          pageReferrer: 'https://m.facebook.com/',
+          landingPage: '/tools/us-stock-tax?utm_source=threads&utm_medium=social',
+          referrerType: 'external',
+          sessions: 1,
+          activeUsers: 1,
+          engagedSessions: 1,
+          userEngagementDurationSec: 60,
+        },
+        {
+          pageReferrer: 'https://m.facebook.com/',
+          landingPage: '/tools/us-stock-tax',
+          referrerType: 'external',
+          sessions: 2,
+          activeUsers: 2,
+          engagedSessions: 0,
+          userEngagementDurationSec: 4,
+        },
+        {
+          pageReferrer: 'https://t.co/abc',
+          landingPage: '/',
+          referrerType: 'external',
+          sessions: 1,
+          activeUsers: 1,
+          engagedSessions: 0,
+          userEngagementDurationSec: 3,
+        },
+      ],
+      [
+        { channel: 'Organic Social', source: 'threads', medium: 'social', sessions: 1, activeUsers: 1, engagedSessions: 1, userEngagementDurationSec: 60 },
+        { channel: 'Organic Social', source: 'm.facebook.com', medium: 'referral', sessions: 2, activeUsers: 2, engagedSessions: 0, userEngagementDurationSec: 4 },
+      ],
+    );
+    expect(mixedShimAndBare.threads.sessions).toBe(1);
+    expect(mixedShimAndBare.other_external.sessions).toBe(3);
+    expect(mixedShimAndBare.total.sessions).toBe(4);
+
+    // 5. Genuine South Korea mobile in-app WebView visits (<10s, engagedSessions=0) must NOT be flagged as suspected_bot
+    const krMobileInAppRows = [
+      {
+        country: 'South Korea',
+        deviceCategory: 'mobile',
+        operatingSystem: 'iOS',
+        browser: 'Safari (in-app)',
+        screenResolution: '390x844',
+        language: 'Korean',
+        landingPage: '/tools/us-stock-tax?utm_source=threads&utm_medium=social',
+        activeUsers: 1,
+        sessions: 1,
+        engagedSessions: 0,
+        screenPageViews: 1,
+        userEngagementDurationSec: 4,
+      },
+      {
+        country: 'South Korea',
+        deviceCategory: 'mobile',
+        operatingSystem: 'Android',
+        browser: 'Android Webview',
+        screenResolution: '360x800',
+        language: 'Korean',
+        landingPage: '/tools/dividend-tax?utm_source=threads&utm_medium=social',
+        activeUsers: 1,
+        sessions: 1,
+        engagedSessions: 0,
+        screenPageViews: 1,
+        userEngagementDurationSec: 2,
+      },
+      {
+        country: 'South Korea',
+        deviceCategory: 'mobile',
+        operatingSystem: 'iOS',
+        browser: '(not set)',
+        screenResolution: '393x852',
+        language: 'Korean',
+        landingPage: '/tools/us-stock-tax?utm_source=threads&utm_medium=comment',
+        activeUsers: 1,
+        sessions: 1,
+        engagedSessions: 0,
+        screenPageViews: 1,
+        userEngagementDurationSec: 3,
+      },
+      {
+        country: 'South Korea',
+        deviceCategory: 'mobile',
+        operatingSystem: '(not set)',
+        browser: '(not set)',
+        screenResolution: '412x915',
+        language: 'English',
+        landingPage: '/tools/us-stock-tax?utm_source=threads&utm_medium=social',
+        activeUsers: 1,
+        sessions: 1,
+        engagedSessions: 0,
+        screenPageViews: 1,
+        userEngagementDurationSec: 1,
+      },
+    ];
+    for (const row of krMobileInAppRows) {
+      expect(classifyGa4TechRowAnomalies(row), `${row.operatingSystem}/${row.browser}`).toEqual([]);
+    }
+
+    // 6. US / (not set) / "" headless link-preview crawlers & spoofed KR mobile headless remain accurately flagged
+    const crawlerRows = [
+      {
+        country: 'United States',
+        deviceCategory: 'desktop',
+        operatingSystem: 'Linux',
+        browser: 'Chrome',
+        screenResolution: '1600x1200',
+        language: 'English',
+        landingPage: '/tools/us-stock-tax?utm_source=threads&utm_medium=social',
+        activeUsers: 2,
+        sessions: 2,
+        engagedSessions: 0,
+        screenPageViews: 2,
+        userEngagementDurationSec: 0,
+      },
+      {
+        country: '(not set)',
+        deviceCategory: 'mobile',
+        operatingSystem: 'Android',
+        browser: 'Chrome',
+        screenResolution: '800x600',
+        language: 'English',
+        landingPage: '/',
+        activeUsers: 1,
+        sessions: 1,
+        engagedSessions: 0,
+        screenPageViews: 1,
+        userEngagementDurationSec: 0,
+      },
+      {
+        country: '',
+        deviceCategory: 'mobile',
+        operatingSystem: 'Android',
+        browser: 'Chrome',
+        screenResolution: '800x600',
+        language: 'English',
+        landingPage: '/',
+        activeUsers: 1,
+        sessions: 1,
+        engagedSessions: 0,
+        screenPageViews: 1,
+        userEngagementDurationSec: 0,
+      },
+    ];
+    for (const botRow of crawlerRows) {
+      expect(classifyGa4TechRowAnomalies(botRow)).toEqual(['headless_viewport', 'non_kr_zero_engagement']);
+    }
+    expect(
+      classifyGa4TechRowAnomalies({
+        country: 'South Korea',
+        deviceCategory: 'mobile',
+        operatingSystem: 'Android',
+        browser: 'Chrome',
+        screenResolution: '1600x1200',
+        language: 'Korean',
+        activeUsers: 1,
+        sessions: 1,
+        engagedSessions: 0,
+        screenPageViews: 1,
+        userEngagementDurationSec: 0,
+      }),
+    ).toEqual(['mobile_desktop_resolution', 'headless_viewport']);
+    expect(
+      classifyGa4TechRowAnomalies({
+        country: 'South Korea',
+        deviceCategory: 'mobile',
+        operatingSystem: '(not set)',
+        browser: '(not set)',
+        screenResolution: '(not set)',
+        language: 'Korean',
+        activeUsers: 1,
+        sessions: 1,
+        engagedSessions: 0,
+        screenPageViews: 1,
+        userEngagementDurationSec: 0,
+      }),
+    ).toEqual(['missing_client_metadata']);
+
+    const tqResult = buildGa4TrafficQualityAnalysis(
+      {
+        activeUsers: 8,
+        sessions: 8,
+        screenPageViews: 8,
+        engagedSessions: 0,
+        engagementRate: 0,
+        averageSessionDurationSec: 1.5,
+        userEngagementDurationSec: 10,
+      },
+      [...krMobileInAppRows, ...crawlerRows],
+    );
+    expect(tqResult.trafficQuality.koreaTotalSessions).toBe(4);
+    expect(tqResult.trafficQuality.koreaSuspectedBotSessions).toBe(0);
+    expect(tqResult.trafficQuality.suspectedBotSessions).toBe(4);
+    expect(tqResult.trafficQuality.humanLikelySessions).toBe(4);
+  });
 });

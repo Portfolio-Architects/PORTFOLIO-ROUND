@@ -13,6 +13,7 @@ import { UsEtfRealCostCalculator } from '../src/components/tools/UsEtfRealCostCa
 import { parseDividendTaxShare } from '../src/lib/tools/dividend-tax.js';
 import {
   buildQ1SyncPaths,
+  detectQ1LandingSource,
   extractPreservedBenchmarkParams,
   formatRangeTemplate,
   initQ1ProgressiveTools,
@@ -267,6 +268,7 @@ function installMockBrowser(options: {
   pathname?: string;
   search?: string;
   hostname?: string;
+  referrer?: string;
   fetchImpl?: typeof fetch;
   clipboardWrite?: (text: string) => Promise<void>;
   nativeShare?: (data: ShareData) => Promise<void>;
@@ -281,6 +283,7 @@ function installMockBrowser(options: {
 
   const mockDoc = {
     title: '라운드 테스트',
+    referrer: options.referrer ?? '',
     body: docRoot,
     querySelector: (sel: string) => docRoot.querySelector(sel),
     querySelectorAll: (sel: string) => docRoot.querySelectorAll(sel),
@@ -723,5 +726,55 @@ describe('Q1 Progressive Client: URL cache isolation, benchmark preservation, Ab
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
+  });
+
+  it('tracks deduplicated tool_first_interact once per page load with Threads landing_source on form submit, select/input, and preset clicks', async () => {
+    expect(detectQ1LandingSource('?utm_source=threads&utm_medium=social')).toBe('threads');
+    expect(detectQ1LandingSource('', 'https://www.threads.net/@demo/post/1')).toBe('threads');
+    expect(detectQ1LandingSource('', '', 'threads')).toBe('threads');
+    expect(detectQ1LandingSource('?utm_source=google', 'https://google.com/')).toBeUndefined();
+
+    const wrap = new MockElement('div');
+    const banner = new MockElement('div', { 'data-testid': 'tool-social-landing-banner', 'data-landing-source': 'threads' });
+    const root = new MockElement('div', { 'data-q1-tool-root': 'dependent-1m-check', 'data-q1-surface': 'dependent_1m_check', 'data-q1-has-shared': '0' });
+    const form = new MockFormElement({ action: '/tools/dependent-1m-check', 'data-q1-form': '1' });
+    const relInput = new MockInputElement({ type: 'hidden', name: 'rel', value: 'child' });
+    const bracketSelect = new MockSelectElement({ name: 'bracket', value: '26.4', 'data-q1-trigger': 'salary_bracket' });
+    const presetBtn = new MockElement('button', {
+      'data-q1-set': JSON.stringify({ rel: 'spouse' }),
+      'data-q1-trigger': 'preset',
+      'data-q1-track-group': 'preset',
+      'data-q1-track-value': 'spouse_div_safe',
+    });
+    form.appendChild(relInput);
+    form.appendChild(bracketSelect);
+    form.appendChild(presetBtn);
+    root.appendChild(form);
+    wrap.appendChild(banner);
+    wrap.appendChild(root);
+
+    const { gtag, replaceState } = installMockBrowser({
+      root: wrap,
+      pathname: '/tools/dependent-1m-check',
+      search: '?utm_source=threads&utm_medium=social&gain=180',
+      fetchImpl: (async () => ({ ok: true, text: async () => 'OK' }) as Response) as typeof fetch,
+    });
+
+    initQ1ProgressiveTools();
+    form.dispatchEvent('submit', { target: form });
+    form.dispatchEvent('change', { target: bracketSelect });
+    root.dispatchEvent('click', { target: presetBtn });
+    await vi.waitFor(() => expect(replaceState).toHaveBeenCalled());
+
+    const firstCalls = gtag.mock.calls.filter((c) => c[1] === 'tool_first_interact');
+    expect(firstCalls).toEqual([
+      ['event', 'tool_first_interact', { tool_id: 'dependent-1m-check', trigger: 'input', landing_source: 'threads' }],
+    ]);
+    expect(gtag).toHaveBeenCalledWith('event', 'tool_option_select', {
+      tool_id: 'dependent-1m-check',
+      option_group: 'preset',
+      option_value: 'spouse_div_safe',
+      landing_source: 'threads',
+    });
   });
 });
