@@ -457,9 +457,9 @@ describe('Phase 2 technical SEO, JSON-LD enrichment, RSS completeness & 404/craw
     }
   });
 
-  it('resolves parent-calculator dedicated OG images on scenarios/[slug].astro and emits 12-item ItemList JSON-LD on scenarios/index.astro', () => {
+  it('resolves parent-calculator dedicated OG images on scenarios/[slug].astro and emits 16-item ItemList JSON-LD on scenarios/index.astro', () => {
     const scenarios = listPublishedScenarios();
-    expect(scenarios).toHaveLength(12);
+    expect(scenarios).toHaveLength(16);
 
     // 1. scenarios/[slug].astro resolves parent calculator dedicated OG image via resolveToolOgImage instead of generic /og/tools.png
     const slugPageSrc = fs.readFileSync(
@@ -493,7 +493,7 @@ describe('Phase 2 technical SEO, JSON-LD enrichment, RSS completeness & 404/craw
       expect(graph.map((n) => n['@type'])).toEqual(['WebPage', 'FAQPage', 'BreadcrumbList']);
     }
 
-    // 2. scenarios/index.astro wires buildCollectionPageJsonLd to emit ItemList covering all 12 scenario URLs
+    // 2. scenarios/index.astro wires buildCollectionPageJsonLd dynamically for all 16 scenarios with zero stale '12가지'
     const scenariosIndexSrc = fs.readFileSync(
       path.join(WEB_SRC_DIR, 'pages', 'tools', 'scenarios', 'index.astro'),
       'utf8',
@@ -502,12 +502,14 @@ describe('Phase 2 technical SEO, JSON-LD enrichment, RSS completeness & 404/craw
     expect(scenariosIndexSrc).toContain('url: `${siteOrigin}/tools/scenarios`');
     expect(scenariosIndexSrc).toContain('items: scenarios.map');
     expect(scenariosIndexSrc).toContain('jsonLd={collectionJsonLd}');
+    expect(scenariosIndexSrc).toContain('${scenarios.length}가지 실전 계산표입니다.');
+    expect(scenariosIndexSrc).not.toContain('12가지');
 
     const directoryLd = buildCollectionPageJsonLd({
       siteOrigin: 'https://roundfolio.net',
       url: 'https://roundfolio.net/tools/scenarios',
-      name: '2026~2027 상황별 투자 절세 계산 시나리오 모음 (양도세, ETF, ISA, 건보료)',
-      description: '12가지 실전 계산표',
+      name: '2026~2027 상황별 투자 절세 계산 시나리오 모음 (양도세, 연금저축, ISA, ETF, 건보료)',
+      description: `${scenarios.length}가지 실전 계산표`,
       breadcrumbs: [
         { name: '홈', path: '/' },
         { name: '투자 계산기', path: '/tools' },
@@ -534,11 +536,20 @@ describe('Phase 2 technical SEO, JSON-LD enrichment, RSS completeness & 404/craw
       itemListElement: Array<{ position: number; name: string; url: string }>;
     };
     expect(itemList['@id']).toBe('https://roundfolio.net/tools/scenarios#itemlist');
-    expect(itemList.numberOfItems).toBe(12);
-    expect(itemList.itemListElement).toHaveLength(12);
-    expect(itemList.itemListElement.map((e) => e.url)).toEqual(
+    expect(itemList.numberOfItems).toBe(16);
+    expect(itemList.itemListElement).toHaveLength(16);
+    const emittedUrls = itemList.itemListElement.map((e) => e.url);
+    expect(emittedUrls).toEqual(
       scenarios.map((s) => `https://roundfolio.net${s.canonicalPath}`),
     );
+    for (const newSlug of [
+      'tax-saving-pension-600-irp-300-refund',
+      'tax-saving-isa-maturity-300m-transfer',
+      'us-stock-tax-loss-harvesting-rebuy',
+      'us-stock-tax-spouse-gift-30m',
+    ]) {
+      expect(emittedUrls).toContain(`https://roundfolio.net/tools/scenarios/${newSlug}`);
+    }
   });
 
   it('mounts ToolCompanionDiscovery across all 6 calculators and syncs us-stock-tax regular vs after-hours cutoff FAQ in #tool-faq and FAQPage JSON-LD', () => {

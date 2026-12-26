@@ -96,6 +96,21 @@ const pageDescription = scenario
   ? scenario.seoDescription
   : '요청한 계산 시나리오 페이지가 없거나 주소가 변경되었습니다. 상황별 세금 계산 시나리오 목록에서 원하는 주제를 선택해 주세요.';
 const canonicalPath = scenario ? scenario.canonicalPath : '/tools/scenarios';
+const canonicalUrl = `${siteOrigin.replace(/\/+$/, '')}${canonicalPath}`;
+const parentToolId = parentToolPath.startsWith('/tools/')
+  ? parentToolPath.slice('/tools/'.length)
+  : 'tools';
+const scenarioShareText = scenario
+  ? [
+      scenario.title,
+      scenario.keyMetrics
+        .slice(0, 2)
+        .map((m) => `${m.label} ${m.value}`)
+        .join(', '),
+    ]
+      .filter(Boolean)
+      .join('\n')
+  : '';
 const robotsDirective = scenario ? undefined : 'noindex, nofollow';
 
 function metricToneClass(tone?: 'neutral' | 'accent' | 'benefit' | 'pressure'): string {
@@ -188,6 +203,8 @@ function metricToneClass(tone?: 'neutral' | 'accent' | 'benefit' | 'pressure'): 
             <a
               href={parentToolPath}
               data-testid="scenario-parent-tool-link"
+              data-tool-next-from="tool-scenario"
+              data-tool-next-to={parentToolId}
               class="text-xs font-semibold text-[var(--accent-ink)] hover:underline"
             >
               {scenario.calculatorName}
@@ -196,13 +213,28 @@ function metricToneClass(tone?: 'neutral' | 'accent' | 'benefit' | 'pressure'): 
               이 시나리오 조건이 미리 입력된 계산기에서 내 금액과 세율 구간으로 바로 바꿔 계산할 수 있습니다.
             </p>
           </div>
-          <a
-            href={scenario.calculatorHref}
-            data-testid="scenario-primary-cta"
-            class="inline-flex w-fit shrink-0 items-center justify-center rounded-[4px] bg-[var(--ink-primary)] px-4 py-2.5 text-xs font-semibold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90"
-          >
-            {scenario.calculatorLabel}
-          </a>
+          <div class="flex shrink-0 flex-wrap items-center gap-2">
+            <a
+              href={scenario.calculatorHref}
+              data-testid="scenario-primary-cta"
+              data-tool-next-from="tool-scenario"
+              data-tool-next-to={parentToolId}
+              class="inline-flex min-h-[36px] w-fit shrink-0 items-center justify-center rounded-[4px] bg-[var(--ink-primary)] px-4 py-2 text-xs font-semibold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90"
+            >
+              {scenario.calculatorLabel}
+            </a>
+            <button
+              type="button"
+              data-testid="scenario-share-copy"
+              data-scenario-share-slug={scenario.slug}
+              data-scenario-share-text={scenarioShareText}
+              data-scenario-share-url={canonicalUrl}
+              class="inline-flex min-h-[36px] w-fit shrink-0 cursor-pointer items-center justify-center rounded-[4px] border border-[var(--border-strong)] bg-[var(--surface-canvas)] px-3.5 py-2 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--accent-border)] hover:text-[var(--accent-ink)]"
+            >
+              요약 복사
+            </button>
+            <span class="sr-only" role="status" aria-live="polite" data-scenario-share-status />
+          </div>
         </div>
       </section>
 
@@ -385,6 +417,8 @@ function metricToneClass(tone?: 'neutral' | 'accent' | 'benefit' | 'pressure'): 
             {scenario.relatedBriefingSlug && scenario.relatedBriefingTitle && (
               <a
                 href={`/briefings/${encodeURIComponent(scenario.relatedBriefingSlug)}`}
+                data-tool-briefing-from="tool-scenario"
+                data-tool-briefing-slug={scenario.relatedBriefingSlug}
                 class="text-[var(--ink-secondary)] hover:text-[var(--accent-ink)]"
               >
                 상세 가이드 읽기
@@ -392,6 +426,8 @@ function metricToneClass(tone?: 'neutral' | 'accent' | 'benefit' | 'pressure'): 
             )}
             <a
               href="/tools/scenarios"
+              data-tool-next-from="tool-scenario"
+              data-tool-next-to="tool-scenarios"
               class="text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
             >
               시나리오 전체 보기
@@ -407,6 +443,9 @@ function metricToneClass(tone?: 'neutral' | 'accent' | 'benefit' | 'pressure'): 
                 href={sib.canonicalPath}
                 data-grid-span={isLastOdd ? 'full' : undefined}
                 data-scenario-sibling={sib.slug}
+                data-tool-next-from="tool-scenario"
+                data-tool-next-to={`scenario:${sib.slug}`}
+                data-tool-scenario-slug={sib.slug}
                 class="round-hairline-cell group block px-2 py-4 sm:p-5"
               >
                 <h3 class="font-editorial-serif break-keep text-[15.5px] font-bold leading-[1.45] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">

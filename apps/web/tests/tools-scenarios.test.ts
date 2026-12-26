@@ -7,7 +7,11 @@ import {
   calculateSimpleUsStockTax,
   computeDependentTrapLoss,
   computeFifoVsMovingAverageCase,
+  computeIsaMaturity300mTransferCase,
+  computePension600Irp300RefundCase,
   computeProductiveIsaAllocation,
+  computeUsStockLossHarvestRebuyCase,
+  computeUsStockSpouseGift30mCase,
   formatKrwPrecise,
   formatManApprox,
   simulateEtfRealCostAccumulation,
@@ -28,6 +32,10 @@ import {
   validateScenarioCatalog,
   validateSingleScenario,
 } from '../src/lib/scenarios/validator.js';
+import {
+  parseTaxSavingAccountsPresetQuery,
+  parseUsStockTaxPresetQuery,
+} from '../src/lib/tools/tool-deeplink-presets.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -68,12 +76,40 @@ const EXPECTED_SCENARIO_MAP: ReadonlyArray<{ slug: string; calculatorHref: strin
     slug: 'dividend-tax-22m-employee-comprehensive',
     calculatorHref: '/tools/dividend-tax?kr=800&us=1400&int=0&other=5400&ins=employee',
   },
+  {
+    slug: 'tax-saving-pension-600-irp-300-refund',
+    calculatorHref:
+      '/tools/tax-saving-accounts?preset=sp500&bracket=band_50m_55m&monthly=80&years=15&strategy=pension_only&withdraw=pension_55',
+  },
+  {
+    slug: 'tax-saving-isa-maturity-300m-transfer',
+    calculatorHref:
+      '/tools/tax-saving-accounts?preset=sp500&bracket=over_55m&monthly=150&years=15&strategy=combo_optimal&withdraw=pension_55',
+  },
+  {
+    slug: 'us-stock-tax-loss-harvesting-rebuy',
+    calculatorHref: '/tools/us-stock-tax?gain=500&loss=250&tlh=1&split=0&gift=0',
+  },
+  {
+    slug: 'us-stock-tax-spouse-gift-30m',
+    calculatorHref: '/tools/us-stock-tax?gain=3000&loss=0&tlh=0&split=0&gift=1',
+  },
 ];
 
 describe('Programmatic utility scenarios catalog & automated anti-doorway quality gate', () => {
-  it('publishes all 12 required high-intent scenarios with exact slugs and pre-filled calculator deep-links', () => {
+  it('publishes all 16 required high-intent scenarios across 5 categories with exact slugs and pre-filled calculator deep-links', () => {
     const scenarios = listPublishedScenarios();
-    expect(scenarios).toHaveLength(12);
+    expect(scenarios).toHaveLength(16);
+    expect(SCENARIO_CATEGORIES).toHaveLength(5);
+
+    const taxSavingCategory = SCENARIO_CATEGORIES.find((cat) => cat.id === 'tax_saving_accounts');
+    expect(taxSavingCategory).toMatchObject({
+      id: 'tax_saving_accounts',
+      label: '연금저축 IRP ISA 세액공제 전략',
+      shortLabel: '절세계좌 세액공제',
+      primaryToolHref: '/tools/tax-saving-accounts',
+      primaryToolLabel: '절세계좌 조합 시뮬레이터',
+    });
 
     const actualPairs = scenarios.map((s) => ({
       slug: s.slug,
@@ -95,7 +131,9 @@ describe('Programmatic utility scenarios catalog & automated anti-doorway qualit
       (sum, cat) => sum + listScenariosByCategory(cat.id).length,
       0,
     );
-    expect(groupedTotal).toBe(12);
+    expect(groupedTotal).toBe(16);
+    expect(listScenariosByCategory('tax_saving_accounts')).toHaveLength(2);
+    expect(listScenariosByCategory('us_stock_tax')).toHaveLength(5);
   });
 
   it('passes every density, uniqueness (<0.45 Jaccard), official-source, structure, and AGENTS.md writing rule', () => {
@@ -104,7 +142,7 @@ describe('Programmatic utility scenarios catalog & automated anti-doorway qualit
 
     expect(audit.issues).toEqual([]);
     expect(audit.ok).toBe(true);
-    expect(audit.scenarioCount).toBe(12);
+    expect(audit.scenarioCount).toBe(16);
     expect(audit.maxPairwiseJaccard).toBeLessThan(SCENARIO_MAX_PAIRWISE_JACCARD);
 
     for (const s of scenarios) {
@@ -314,6 +352,83 @@ describe('Programmatic utility scenarios catalog & automated anti-doorway qualit
     expect(c12.comprehensiveTaxTriggered).toBe(true);
     expect(s12.keyMetrics[0]?.value).toBe(formatKrwPrecise(c12.additionalTotalTaxKrw));
     expect(s12.keyMetrics[1]?.value).toBe(formatKrwPrecise(c12.nhisImpact.annualTotalNhisKrw));
+
+    // Scenario 13: Pension 600만 + IRP 300만 (16.5% = 148.5만 vs 13.2% = 118.8만 vs early cancel 16.5%)
+    const s13 = getScenarioBySlug('tax-saving-pension-600-irp-300-refund')!;
+    const c13 = computePension600Irp300RefundCase();
+    expect(c13.fullRefundUnder55mKrw).toBe(1_485_000);
+    expect(c13.fullRefundOver55mKrw).toBe(1_188_000);
+    expect(c13.earlyCancelTaxOnPrincipalKrw).toBe(1_485_000);
+    expect(c13.over55mEarlyCancelNetPrincipalLossKrw).toBe(297_000);
+    expect(c13.simOver55mPension55NetKrw).toBeGreaterThan(c13.simOver55mEarlyCancelNetKrw);
+    expect(s13.keyMetrics[0]?.value).toBe('148만 5,000원');
+    expect(s13.keyMetrics[1]?.value).toBe('118만 8,000원');
+    expect(s13.keyMetrics[2]?.value).toBe('148만 5,000원');
+    expect(parseTaxSavingAccountsPresetQuery(new URL(s13.calculatorHref, 'https://roundfolio.net').searchParams)).toEqual({
+      presetId: 'sp500',
+      salaryBracket: 'band_50m_55m',
+      monthlyMan: 80,
+      horizonYears: 15,
+      selectedStrategy: 'pension_only',
+      withdrawalMode: 'pension_55',
+    });
+
+    // Scenario 14: ISA 3-year maturity 3,000만 transfer -> 300만 credit base & 3-year cycle advantage
+    const s14 = getScenarioBySlug('tax-saving-isa-maturity-300m-transfer')!;
+    const c14 = computeIsaMaturity300mTransferCase();
+    expect(c14.additionalCreditBaseKrw).toBe(3_000_000);
+    expect(c14.nonCreditedTransferPrincipalKrw).toBe(27_000_000);
+    expect(c14.extraRefundUnder55mKrw).toBe(495_000);
+    expect(c14.extraRefundOver55mKrw).toBe(396_000);
+    expect(c14.combinedRefundUnder55mKrw).toBe(1_980_000);
+    expect(c14.simComboWithTransferNetKrw).toBeGreaterThan(c14.simComboWithoutTransferNetKrw);
+    expect(s14.keyMetrics[0]?.value).toBe('300만 원');
+    expect(s14.keyMetrics[2]?.value).toBe(formatManApprox(c14.simComboWithTransferNetKrw));
+    expect(parseTaxSavingAccountsPresetQuery(new URL(s14.calculatorHref, 'https://roundfolio.net').searchParams)).toEqual({
+      presetId: 'sp500',
+      salaryBracket: 'over_55m',
+      monthlyMan: 150,
+      horizonYears: 15,
+      selectedStrategy: 'combo_optimal',
+      withdrawalMode: 'pension_55',
+    });
+
+    // Scenario 15: US Stock TLH rebuy (gain 500만 / loss 250만 -> 0원, 55만 saved, 52만 net after 0.3% fee)
+    const s15 = getScenarioBySlug('us-stock-tax-loss-harvesting-rebuy')!;
+    const c15 = computeUsStockLossHarvestRebuyCase();
+    expect(c15.baselineTaxKrw).toBe(550_000);
+    expect(c15.harvestedTaxKrw).toBe(0);
+    expect(c15.taxSavedKrw).toBe(550_000);
+    expect(c15.estimatedRoundTripFeeKrw).toBe(30_000);
+    expect(c15.netCashDefenseKrw).toBe(520_000);
+    expect(s15.keyMetrics[0]?.value).toBe('55만 원');
+    expect(s15.keyMetrics[1]?.value).toBe('0원');
+    expect(s15.keyMetrics[2]?.value).toBe('52만 원');
+    expect(parseUsStockTaxPresetQuery(new URL(s15.calculatorHref, 'https://roundfolio.net').searchParams)).toEqual({
+      grossGainMan: 500,
+      harvestableLossMan: 250,
+      enableTlh: true,
+      enableTwoYearSplit: false,
+      enableSpouseGift: false,
+    });
+
+    // Scenario 16: US Stock Spouse Gift 30m (solo 605만 vs 1y hold 0원 vs <1y carryover 605만 vs >6억 77만)
+    const s16 = getScenarioBySlug('us-stock-tax-spouse-gift-30m')!;
+    const c16 = computeUsStockSpouseGift30mCase();
+    expect(c16.soloSellTaxKrw).toBe(6_050_000);
+    expect(c16.afterOneYearGiftTaxKrw).toBe(0);
+    expect(c16.earlySellCarryoverTaxKrw).toBe(6_050_000);
+    expect(c16.overLimitRemainingTaxKrw).toBe(770_000);
+    expect(s16.keyMetrics[0]?.value).toBe('605만 원');
+    expect(s16.keyMetrics[1]?.value).toBe('0원');
+    expect(s16.keyMetrics[2]?.value).toBe('605만 원');
+    expect(parseUsStockTaxPresetQuery(new URL(s16.calculatorHref, 'https://roundfolio.net').searchParams)).toEqual({
+      grossGainMan: 3000,
+      harvestableLossMan: 0,
+      enableTlh: false,
+      enableTwoYearSplit: false,
+      enableSpouseGift: true,
+    });
   });
 
   it('builds WebPage + FAQPage + BreadcrumbList JSON-LD synced 1:1 with visible FAQs', () => {

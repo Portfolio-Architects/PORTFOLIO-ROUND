@@ -1,5 +1,6 @@
 import { DEPENDENT_AND_FIFO_SCENARIOS } from '../../data/scenarios/dependent-and-fifo-scenarios.js';
 import { ISA_AND_DIVIDEND_SCENARIOS } from '../../data/scenarios/isa-and-dividend-scenarios.js';
+import { TAX_SAVING_AND_YEAREND_SCENARIOS } from '../../data/scenarios/tax-saving-and-yearend-scenarios.js';
 import { US_ETF_COST_SCENARIOS } from '../../data/scenarios/us-etf-cost-scenarios.js';
 import { US_STOCK_TAX_SCENARIOS } from '../../data/scenarios/us-stock-tax-scenarios.js';
 import { buildBreadcrumbListNode } from '../seo/json-ld.js';
@@ -38,6 +39,14 @@ export const SCENARIO_CATEGORIES: readonly ScenarioCategoryMeta[] = [
     primaryToolHref: '/tools/dividend-tax',
     primaryToolLabel: '배당소득세 건보료 계산기',
   },
+  {
+    id: 'tax_saving_accounts',
+    label: '연금저축 IRP ISA 세액공제 전략',
+    shortLabel: '절세계좌 세액공제',
+    description: '연금저축 600만과 IRP 300만 세액공제 환급, ISA 3년 만기 연금전환 300만 원 추가 공제 비교',
+    primaryToolHref: '/tools/tax-saving-accounts',
+    primaryToolLabel: '절세계좌 조합 시뮬레이터',
+  },
 ] as const;
 
 const ALL_SCENARIOS: readonly UtilityScenario[] = [
@@ -45,6 +54,7 @@ const ALL_SCENARIOS: readonly UtilityScenario[] = [
   ...DEPENDENT_AND_FIFO_SCENARIOS,
   ...US_ETF_COST_SCENARIOS,
   ...ISA_AND_DIVIDEND_SCENARIOS,
+  ...TAX_SAVING_AND_YEAREND_SCENARIOS,
 ];
 
 const SCENARIO_BY_SLUG = new Map<string, UtilityScenario>(

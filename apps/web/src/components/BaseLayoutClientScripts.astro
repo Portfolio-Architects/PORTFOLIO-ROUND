@@ -130,5 +130,118 @@ window.history.back();
 } catch (err) {}
 });
 });
+var Q1_TOOL_IDS = { 'us-stock-tax': 1, 'tax-saving-accounts': 1, 'dividend-tax': 1, 'us-etf-real-cost': 1, 'productive-isa': 1, 'dependent-1m-check': 1 };
+var sendGaEvent = function (eventName, params) {
+try {
+var h = (window.location && window.location.hostname ? window.location.hostname : '').trim().toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
+if (!h || h === 'localhost' || h === '127.0.0.1' || h === '::1' || h.endsWith('.localhost') || h.endsWith('.pages.dev')) return;
+if (window.navigator && window.navigator.webdriver === true) return;
+try { var ls = window.localStorage || localStorage; if (ls && ls.getItem('round-ga-ignore') === '1') return; } catch (e) {}
+if (typeof window.gtag === 'function') window.gtag('event', eventName, params);
+} catch (e) {}
+};
+var shareTimers = typeof WeakMap === 'function' ? new WeakMap() : null;
+var lastShareAnnounce = '';
+var copyTextFallback = function (text) {
+if (!document.body) return false;
+var prevFocus = document.activeElement;
+var ta = document.createElement('textarea');
+ta.value = text;
+ta.setAttribute('readonly', '');
+ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none';
+document.body.appendChild(ta);
+ta.focus();
+ta.select();
+var ok = false;
+try {
+var legacyExec = typeof Reflect === 'object' && Reflect && typeof Reflect.get === 'function' ? Reflect.get(document, 'execCommand') : null;
+ok = typeof legacyExec === 'function' ? Boolean(legacyExec.call(document, 'copy')) : false;
+} catch (err) { ok = false; }
+finally {
+if (ta.parentNode) ta.parentNode.removeChild(ta);
+try { if (prevFocus && typeof prevFocus.focus === 'function') prevFocus.focus({ preventScroll: true }); } catch (err) {}
+}
+return ok;
+};
+document.addEventListener('click', function (e) {
+try {
+var rawTarget = e.target;
+var el = rawTarget && rawTarget.nodeType === 1 ? rawTarget : (rawTarget && rawTarget.parentElement ? rawTarget.parentElement : null);
+if (!el || typeof el.closest !== 'function') return;
+var nextLink = el.closest('a[data-tool-next-from][data-tool-next-to]');
+if (nextLink) {
+var fromTool = (nextLink.getAttribute('data-tool-next-from') || '').trim();
+var toTool = (nextLink.getAttribute('data-tool-next-to') || '').trim();
+var q1Bound = document.querySelector('[data-q1-tool-root][data-q1-bound="1"]');
+var q1BoundId = q1Bound ? (q1Bound.getAttribute('data-q1-tool-root') || '') : '';
+var skipQ1 = Boolean(nextLink.closest('[data-q1-progressive-root], [data-q1-tool-root]') || (q1BoundId && q1BoundId === fromTool && Q1_TOOL_IDS[toTool]));
+if (!skipQ1 && fromTool && toTool) {
+var nextParams = { from_tool: fromTool, to_tool: toTool };
+var scenSlug = (nextLink.getAttribute('data-tool-scenario-slug') || '').trim();
+if (scenSlug) nextParams.scenario_slug = scenSlug;
+sendGaEvent('tool_next_click', nextParams);
+}
+return;
+}
+var briefingLink = el.closest('a[data-tool-briefing-from][data-tool-briefing-slug]');
+if (briefingLink) {
+var briefingFrom = (briefingLink.getAttribute('data-tool-briefing-from') || '').trim();
+var briefingSlug = (briefingLink.getAttribute('data-tool-briefing-slug') || '').trim();
+var q1BriefingBound = document.querySelector('[data-q1-tool-root][data-q1-bound="1"]');
+var skipBriefingQ1 = Boolean(briefingLink.hasAttribute('data-tool-briefing-target') && (briefingLink.closest('[data-q1-progressive-root], [data-q1-tool-root]') || q1BriefingBound));
+if (!skipBriefingQ1 && briefingFrom && briefingSlug) {
+sendGaEvent('tool_briefing_click', { from_tool: briefingFrom, briefing_slug: briefingSlug });
+}
+return;
+}
+var shareBtn = el.closest('button[data-scenario-share-text]');
+if (shareBtn) {
+if (e.defaultPrevented) return;
+var shareText = (shareBtn.getAttribute('data-scenario-share-text') || '').trim();
+var shareUrl = (shareBtn.getAttribute('data-scenario-share-url') || (window.location ? window.location.href : '')).trim();
+var shareSlug = (shareBtn.getAttribute('data-scenario-share-slug') || '').trim();
+var payload = shareUrl && shareText && shareText.indexOf(shareUrl) === -1 ? (shareText + '\n' + shareUrl) : (shareText || shareUrl);
+if (!payload) return;
+var markCopied = function () {
+var orig = shareBtn.getAttribute('data-orig-label');
+if (!orig) {
+orig = (shareBtn.textContent || '').trim() || '요약 복사';
+shareBtn.setAttribute('data-orig-label', orig);
+}
+var prevTimer = shareTimers ? shareTimers.get(shareBtn) : 0;
+if (prevTimer) window.clearTimeout(prevTimer);
+shareBtn.textContent = '복사됨';
+shareBtn.setAttribute('data-copied', 'true');
+var statusEl = shareBtn.parentElement ? shareBtn.parentElement.querySelector('[data-scenario-share-status]') : null;
+if (statusEl) {
+var msg = '시나리오 요약이 복사되었습니다.';
+if (msg === lastShareAnnounce) msg += '\u00A0';
+lastShareAnnounce = msg;
+statusEl.textContent = msg;
+}
+sendGaEvent('share', { method: 'copy', content_type: 'tool_scenario', item_id: shareSlug });
+var tId = window.setTimeout(function () {
+shareBtn.textContent = orig;
+shareBtn.removeAttribute('data-copied');
+if (statusEl) statusEl.textContent = '';
+if (shareTimers) shareTimers.delete(shareBtn);
+}, 1800);
+if (shareTimers) shareTimers.set(shareBtn, tId);
+};
+var nav = window.navigator || (typeof navigator !== 'undefined' ? navigator : null);
+if (nav && nav.clipboard && typeof nav.clipboard.writeText === 'function') {
+try {
+Promise.resolve(nav.clipboard.writeText(payload)).then(markCopied, function () {
+if (copyTextFallback(payload)) markCopied();
+});
+} catch (err) {
+if (copyTextFallback(payload)) markCopied();
+}
+} else if (copyTextFallback(payload)) {
+markCopied();
+}
+}
+} catch (err) {}
+});
 })();
 </script>

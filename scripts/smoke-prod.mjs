@@ -2,7 +2,7 @@
 /**
  * Production Smoke Test Script
  * Verifies:
- * 1) Public routes (/, /about, /privacy, /robots.txt, /sitemap.xml, /rss.xml) return 200
+ * 1) Public routes (/, all 6 calculators, /tools, /tools/scenarios + representative detail, /investor-life, /research, /about, /privacy, /robots.txt, /sitemap.xml, /rss.xml) return 200 with canonical + JSON-LD
  * 2) Removed admin routes (/admin, /admin/drafts, /api/admin/texts) return 404 directly
  * 3) Unauthorized requests to /api/ingest/drafts, /api/ingest/editorial-draft, and /api/ingest/state are blocked with 401
  * 4) Invalid company paths return 404
@@ -125,6 +125,90 @@ async function readTextBounded(res, maxBytes = MAX_RESPONSE_BYTES) {
   return out;
 }
 
+const CORE_SEO_ROUTES = [
+  '/tools',
+  '/tools/us-stock-tax',
+  '/tools/tax-saving-accounts',
+  '/tools/dividend-tax',
+  '/tools/us-etf-real-cost',
+  '/tools/productive-isa',
+  '/tools/dependent-1m-check',
+  '/tools/scenarios',
+  '/tools/scenarios/us-stock-tax-gain-5m',
+  '/investor-life',
+  '/research',
+];
+
+const SITEMAP_REQUIRED_LASTMOD_ROUTES = [
+  '/',
+  '/investor-life',
+  '/tools',
+  '/tools/us-stock-tax',
+  '/tools/tax-saving-accounts',
+  '/tools/dividend-tax',
+  '/tools/us-etf-real-cost',
+  '/tools/productive-isa',
+  '/tools/dependent-1m-check',
+  '/tools/scenarios',
+  '/tools/scenarios/us-stock-tax-gain-5m',
+  '/research',
+];
+
+const CORE_SEO_CONCURRENCY = 4;
+
+function normalizePathname(pathname) {
+  const withoutQuery = String(pathname || '').split(/[?#]/, 1)[0] ?? '';
+  let decoded = withoutQuery;
+  try {
+    decoded = decodeURIComponent(withoutQuery);
+  } catch {
+    // Keep raw pathname when percent-encoding is malformed
+  }
+  return decoded.replace(/\/+$/, '') || '/';
+}
+
+function hasValidCanonicalLink(html, expectedPath) {
+  if (typeof html !== 'string' || !html) return false;
+  const linkTags = html.match(/<link\b[^>]*>/gi) ?? [];
+  const expectedNorm = expectedPath ? normalizePathname(expectedPath) : null;
+  for (const tag of linkTags) {
+    if (!/\brel\s*=\s*["']canonical["']/i.test(tag)) continue;
+    const hrefMatch = /\bhref\s*=\s*["']([^"']+)["']/i.exec(tag);
+    if (!hrefMatch?.[1]) continue;
+    try {
+      const parsed = new URL(hrefMatch[1].trim());
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') continue;
+      if (expectedNorm && normalizePathname(parsed.pathname) !== expectedNorm) continue;
+      return true;
+    } catch {
+      continue;
+    }
+  }
+  return false;
+}
+
+function hasValidJsonLdScript(html) {
+  if (typeof html !== 'string' || !html) return false;
+  const matches = html.matchAll(
+    /<script\b[^>]*type\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi,
+  );
+  for (const match of matches) {
+    const raw = (match[1] ?? '').trim();
+    if (!raw) continue;
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        if (Array.isArray(parsed) ? parsed.length > 0 : Object.keys(parsed).length > 0) {
+          return true;
+        }
+      }
+    } catch {
+      // Keep scanning other JSON-LD script blocks
+    }
+  }
+  return false;
+}
+
 const results = [];
 
 async function check(name, fn) {
@@ -150,8 +234,8 @@ await check('GET / (Home Dashboard, Signature Donut & SEO JSON-LD)', async () =>
   }
   homeHtml = await readTextBounded(res);
   if (!homeHtml.includes('signature-donut')) throw new Error('Missing signature-donut marker');
-  if (!homeHtml.includes('rel="canonical"')) throw new Error('Missing canonical link on /');
-  if (!homeHtml.includes('application/ld+json')) throw new Error('Missing JSON-LD on /');
+  if (!hasValidCanonicalLink(homeHtml, '/')) throw new Error('Missing valid canonical link on /');
+  if (!hasValidJsonLdScript(homeHtml)) throw new Error('Missing valid JSON-LD on /');
   const cc = res.headers.get('cache-control') || '';
   const cf1 = res.headers.get('cf-cache-status') || 'N/A (local)';
   const res2 = await fetchWithTimeout(`${baseUrl}/`);
@@ -160,26 +244,42 @@ await check('GET / (Home Dashboard, Signature Donut & SEO JSON-LD)', async () =>
   return `status=200, cache-control="${cc}", CF-Cache-Status=${cf1} -> ${cf2}`;
 });
 
-await check('Core SEO routes (/tools, /tools/us-stock-tax, /tools/tax-saving-accounts, /tools/dividend-tax, /investor-life, /research)', async () => {
-  const seoRoutes = [
-    '/tools',
-    '/tools/us-stock-tax',
-    '/tools/tax-saving-accounts',
-    '/tools/dividend-tax',
-    '/investor-life',
-    '/research',
-  ];
-  for (const route of seoRoutes) {
-    const res = await fetchWithTimeout(`${baseUrl}${route}`, { redirect: 'follow' });
-    if (res.status !== 200) {
-      await drainOrCancel(res);
-      throw new Error(`${route} expected 200, got ${res.status}`);
+await check('Core SEO routes (6 calculators, /tools, /tools/scenarios + detail, /investor-life, /research)', async () => {
+  const failures = new Array(CORE_SEO_ROUTES.length).fill(null);
+  let nextIdx = 0;
+  const runWorker = async () => {
+    while (nextIdx < CORE_SEO_ROUTES.length) {
+      const idx = nextIdx;
+      nextIdx += 1;
+      const route = CORE_SEO_ROUTES[idx];
+      try {
+        const res = await fetchWithTimeout(`${baseUrl}${route}`, { redirect: 'follow' });
+        if (res.status !== 200) {
+          await drainOrCancel(res);
+          failures[idx] = `${route} expected 200, got ${res.status}`;
+          continue;
+        }
+        const html = await readTextBounded(res);
+        if (!hasValidCanonicalLink(html, route)) {
+          failures[idx] = `${route} missing valid <link rel="canonical">`;
+          continue;
+        }
+        if (!hasValidJsonLdScript(html)) {
+          failures[idx] = `${route} missing valid JSON-LD`;
+        }
+      } catch (err) {
+        failures[idx] = `${route} fetch failed: ${err instanceof Error ? err.message : String(err)}`;
+      }
     }
-    const html = await readTextBounded(res);
-    if (!html.includes('rel="canonical"')) throw new Error(`${route} missing <link rel="canonical">`);
-    if (!html.includes('application/ld+json')) throw new Error(`${route} missing JSON-LD`);
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(CORE_SEO_CONCURRENCY, CORE_SEO_ROUTES.length) }, () => runWorker()),
+  );
+  const errors = failures.filter(Boolean);
+  if (errors.length > 0) {
+    throw new Error(errors.join('; '));
   }
-  return `${seoRoutes.length} core SEO routes verified (200 + canonical + JSON-LD)`;
+  return `${CORE_SEO_ROUTES.length} core SEO routes verified (200 + canonical + JSON-LD)`;
 });
 
 await check('GET /about (Editorial About Page)', async () => {
@@ -189,8 +289,8 @@ await check('GET /about (Editorial About Page)', async () => {
     throw new Error(`Expected 200, got ${res.status}`);
   }
   aboutHtml = await readTextBounded(res);
-  if (!aboutHtml.includes('rel="canonical"')) throw new Error('/about missing canonical');
-  if (!aboutHtml.includes('application/ld+json')) throw new Error('/about missing JSON-LD');
+  if (!hasValidCanonicalLink(aboutHtml, '/about')) throw new Error('/about missing valid canonical');
+  if (!hasValidJsonLdScript(aboutHtml)) throw new Error('/about missing valid JSON-LD');
   return `status=200 + canonical + JSON-LD`;
 });
 
@@ -201,8 +301,8 @@ await check('GET /privacy (Privacy Policy & Disclaimer)', async () => {
     throw new Error(`Expected 200, got ${res.status}`);
   }
   const html = await readTextBounded(res);
-  if (!html.includes('rel="canonical"')) throw new Error('/privacy missing canonical');
-  if (!html.includes('application/ld+json')) throw new Error('/privacy missing JSON-LD');
+  if (!hasValidCanonicalLink(html, '/privacy')) throw new Error('/privacy missing valid canonical');
+  if (!hasValidJsonLdScript(html)) throw new Error('/privacy missing valid JSON-LD');
   return `status=200 + canonical + JSON-LD`;
 });
 
@@ -217,17 +317,9 @@ await check('GET /robots.txt, /sitemap.xml (<lastmod>), /rss.xml -> 200', async 
     throw new Error(`/sitemap.xml expected 200, got ${sitemapRes.status}`);
   }
   sitemapXml = await readTextBounded(sitemapRes);
-  for (const staticPath of [
-    '/',
-    '/investor-life',
-    '/tools',
-    '/tools/us-stock-tax',
-    '/tools/tax-saving-accounts',
-    '/tools/dividend-tax',
-    '/research',
-  ]) {
+  for (const staticPath of SITEMAP_REQUIRED_LASTMOD_ROUTES) {
     const escapedPath = staticPath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const re = new RegExp(`<loc>[^<]*${escapedPath}</loc><lastmod>[^<]+</lastmod>`);
+    const re = new RegExp(`<loc>https?:\\/\\/[^<\\/]+${escapedPath}<\\/loc>\\s*<lastmod>[^<]+<\\/lastmod>`);
     if (!re.test(sitemapXml)) {
       throw new Error(`/sitemap.xml missing <lastmod> for static route ${staticPath}`);
     }
@@ -257,7 +349,7 @@ await check('GET first published /briefings/[slug] (Article JSON-LD image + cont
     throw new Error(`${slugPath} expected 200, got ${res.status}`);
   }
   const html = await readTextBounded(res);
-  if (!html.includes('rel="canonical"')) throw new Error(`${slugPath} missing canonical`);
+  if (!hasValidCanonicalLink(html)) throw new Error(`${slugPath} missing valid canonical`);
   const ldMatches = Array.from(
     html.matchAll(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi),
   );

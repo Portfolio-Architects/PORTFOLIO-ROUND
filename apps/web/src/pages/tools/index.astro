@@ -93,8 +93,7 @@ const collectionJsonLd = buildCollectionPageJsonLd({
     {
       name: '상황별 투자 세금 계산 시나리오',
       path: '/tools/scenarios',
-      description:
-        '해외주식 양도세 구간, 선입선출과 이동평균, 미국 ETF 실부담, 생산적금융 ISA와 배당 건보료 경계선 사전 계산 시나리오 모음',
+      description: `해외주식 양도세와 손익통산, 배우자 증여, 연금저축과 IRP 세액공제, ISA 만기 연금전환, 미국 ETF 실부담과 배당 건보료 ${publishedScenarios.length}가지 사전 계산 시나리오 모음`,
     },
     {
       name: INVESTOR_LIFE_CARD_META.title,
@@ -319,7 +318,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
       </div>
     </section>
 
-    <!-- Programmatic Tax Scenarios Directory (1-Hop Links to /tools/scenarios Hub + All 12 Scenarios) -->
+    <!-- Programmatic Tax Scenarios Directory (1-Hop Links to /tools/scenarios Hub + All Published Scenarios) -->
     <section
       id="tools-scenarios"
       data-testid="tools-scenarios-directory"
@@ -332,7 +331,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
             상황별 세금 계산 시나리오
           </h2>
           <p class="mt-1 break-keep text-[13px] leading-[1.6] text-[var(--ink-secondary)]">
-            수익 구간별 양도세, 미국 ETF 실부담, 생산적금융 ISA와 배당 건보료 경계선을 미리 계산했습니다.
+            수익 구간별 양도세와 손익통산, 연금저축과 IRP 세액공제, 미국 ETF 실부담, 생산적금융 ISA와 배당 건보료 경계선을 미리 계산했습니다.
           </p>
         </div>
         <a
@@ -345,49 +344,53 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
       </div>
 
       <div class="mt-5 round-hairline-grid-2">
-        {scenarioGroups.map(({ category, items }) => (
-          <div
-            data-tools-scenario-category={category.id}
-            class="round-hairline-cell flex flex-col px-2 py-5 sm:p-5"
-          >
-            <div class="flex items-baseline justify-between gap-2 border-b border-[var(--border-strong)] pb-2.5">
-              <h3 class="font-editorial-serif text-[15.5px] font-bold tracking-[-0.02em] text-[var(--ink-primary)]">
-                <a
-                  href={`/tools/scenarios#cat-${category.id}`}
-                  class="transition-colors duration-150 hover:text-[var(--accent-ink)]"
-                >
-                  {category.label}
-                </a>
-              </h3>
-              <a
-                href={category.primaryToolHref}
-                class="shrink-0 text-[11.5px] font-semibold text-[var(--accent-ink)] hover:underline"
-              >
-                계산기 열기
-              </a>
-            </div>
-            <ul class="mt-3 divide-y divide-[var(--border-hairline)]">
-              {items.map((scenario) => (
-                <li class="py-2.5">
+        {scenarioGroups.map(({ category, items }, idx) => {
+          const isLastOdd = scenarioGroups.length % 2 === 1 && idx === scenarioGroups.length - 1;
+          return (
+            <div
+              data-tools-scenario-category={category.id}
+              data-grid-span={isLastOdd ? 'full' : undefined}
+              class="round-hairline-cell flex flex-col px-2 py-5 sm:p-5"
+            >
+              <div class="flex items-baseline justify-between gap-2 border-b border-[var(--border-strong)] pb-2.5">
+                <h3 class="font-editorial-serif text-[15.5px] font-bold tracking-[-0.02em] text-[var(--ink-primary)]">
                   <a
-                    href={scenario.canonicalPath}
-                    data-tools-hub-scenario={scenario.slug}
-                    class="group flex items-baseline justify-between gap-3"
+                    href={`/tools/scenarios#cat-${category.id}`}
+                    class="transition-colors duration-150 hover:text-[var(--accent-ink)]"
                   >
-                    <span class="font-editorial-serif break-keep text-[14px] font-bold leading-[1.45] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
-                      {scenario.title}
-                    </span>
-                    {scenario.keyMetrics[0] && (
-                      <span class="tabular-num shrink-0 text-[11.5px] font-semibold text-[var(--ink-muted)]">
-                        {scenario.keyMetrics[0].value}
-                      </span>
-                    )}
+                    {category.label}
                   </a>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
+                </h3>
+                <a
+                  href={category.primaryToolHref}
+                  class="shrink-0 text-[11.5px] font-semibold text-[var(--accent-ink)] hover:underline"
+                >
+                  계산기 열기
+                </a>
+              </div>
+              <ul class="mt-3 divide-y divide-[var(--border-hairline)]">
+                {items.map((scenario) => (
+                  <li class="py-2.5">
+                    <a
+                      href={scenario.canonicalPath}
+                      data-tools-hub-scenario={scenario.slug}
+                      class="group flex items-baseline justify-between gap-3"
+                    >
+                      <span class="font-editorial-serif break-keep text-[14px] font-bold leading-[1.45] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
+                        {scenario.title}
+                      </span>
+                      {scenario.keyMetrics[0] && (
+                        <span class="tabular-num shrink-0 text-[11.5px] font-semibold text-[var(--ink-muted)]">
+                          {scenario.keyMetrics[0].value}
+                        </span>
+                      )}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          );
+        })}
       </div>
     </section>
 

@@ -117,6 +117,8 @@ const secondary = TOOL_META[secondaryNextId];
         href="/investor-life"
         data-testid="tool-investor-life-link"
         data-tool-briefing-target="investor_life"
+        data-tool-briefing-from={currentToolId}
+        data-tool-briefing-slug="investor_life"
         class="inline-flex min-h-[36px] items-center font-semibold text-[var(--ink-primary)] underline decoration-[var(--border-strong)] underline-offset-4 transition-colors duration-150 hover:text-[var(--accent-ink)] hover:decoration-current sm:min-h-0"
       >
         투자 인생 시뮬레이션 체험하기
@@ -124,6 +126,8 @@ const secondary = TOOL_META[secondaryNextId];
       <a
         href="/research"
         data-tool-briefing-target="research"
+        data-tool-briefing-from={currentToolId}
+        data-tool-briefing-slug="research"
         class="inline-flex min-h-[36px] items-center font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 transition-colors duration-150 hover:decoration-current sm:min-h-0"
       >
         종목과 산업 리서치 노트 보기

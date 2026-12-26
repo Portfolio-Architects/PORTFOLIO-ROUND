@@ -23,6 +23,8 @@ const { discovery, heading, ariaLabel } = Astro.props;
     </h2>
     <a
       href={discovery.scenariosHubHref}
+      data-tool-next-from={discovery.toolId}
+      data-tool-next-to="tool-scenarios"
       class="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
     >
       전체 시나리오 보기
@@ -38,6 +40,9 @@ const { discovery, heading, ariaLabel } = Astro.props;
             href={scenario.href}
             data-grid-span={isLastOdd ? 'full' : undefined}
             data-tool-scenario-link={scenario.slug}
+            data-tool-next-from={discovery.toolId}
+            data-tool-next-to={`scenario:${scenario.slug}`}
+            data-tool-scenario-slug={scenario.slug}
             class="round-hairline-cell group block px-2 py-4 sm:p-4.5"
           >
             <div class="flex items-baseline justify-between gap-3">

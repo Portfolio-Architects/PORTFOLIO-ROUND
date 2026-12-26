@@ -33,10 +33,9 @@ const calculatorLinks = INTERACTIVE_HUB_CARDS.filter((card) => card.id !== 'inve
 
 const mastheadTitle = '상황별 투자 세금 계산 시나리오';
 const mastheadSubtitle =
-  '해외주식 양도세, 연말정산 부양가족 100만 원, 미국 ETF 실부담, 생산적금융 ISA와 배당 건보료 핵심 경계선을 미리 계산했습니다.';
-const seoTitle = '2026~2027 상황별 투자 절세 계산 시나리오 모음 (양도세, ETF, ISA, 건보료)';
-const seoDescription =
-  '해외주식 수익 500만, 1,000만, 3,000만 원 양도세, 자녀 180만 원 부양가족 함정, S&P500과 나스닥100 실부담, 2027 생산적금융 ISA와 배당 건보료 경계선 12가지 실전 계산표입니다.';
+  '해외주식 양도세와 손익통산, 배우자 증여, 연금저축과 IRP 세액공제, ISA 만기 연금전환, 미국 ETF 실부담과 배당 건보료 핵심 경계선을 미리 계산했습니다.';
+const seoTitle = '2026~2027 상황별 투자 절세 계산 시나리오 모음 (양도세, 연금저축, ISA, ETF, 건보료)';
+const seoDescription = `해외주식 손익통산과 배우자 증여, 연금저축과 IRP 900만 원 세액공제, ISA 만기 연금전환, 미국 ETF 실부담, 생산적금융 ISA와 배당 건보료 경계선 ${scenarios.length}가지 실전 계산표입니다.`;
 
 const siteOrigin = resolveSiteOrigin(Astro.locals.runtime?.env?.PUBLIC_SITE_URL, Astro.url);
 const collectionJsonLd = buildCollectionPageJsonLd({
