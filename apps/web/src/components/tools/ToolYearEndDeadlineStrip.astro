@@ -1,6 +1,7 @@
 ---
 import {
   getYearEndDeadlineState,
+  isAsciiDDayLabel,
   type YearEndDeadlineTarget,
 } from '../../lib/tools/yearend-deadline.js';
 
@@ -13,6 +14,12 @@ interface Props {
 const { target, compact = false, now } = Astro.props;
 const deadline = getYearEndDeadlineState(target, now);
 const singleItem = deadline && deadline.target !== 'hub' ? (deadline.items[0] ?? null) : null;
+
+function badgeClass(dDayLabel: string, isUrgent: boolean): string {
+  const numClass = isAsciiDDayLabel(dDayLabel) ? 'font-mono-num' : 'tabular-num';
+  const toneClass = isUrgent ? 'text-[var(--semantic-pressure)]' : 'text-[var(--accent-ink)]';
+  return `${numClass} shrink-0 font-bold tracking-[-0.01em] ${toneClass}`;
+}
 ---
 
 {deadline && deadline.target === 'hub' && (
@@ -32,11 +39,7 @@ const singleItem = deadline && deadline.target !== 'hub' ? (deadline.items[0] ??
           data-deadline-dday={item.dDayLabel}
           class="group inline-flex min-h-[32px] flex-wrap items-baseline gap-x-1.5 transition-colors duration-150 hover:text-[var(--accent-ink)] sm:min-h-0"
         >
-          <span
-            class={`font-mono-num shrink-0 font-bold tracking-[-0.01em] ${
-              item.isUrgent ? 'text-[var(--semantic-pressure)]' : 'text-[var(--accent-ink)]'
-            }`}
-          >
+          <span class={badgeClass(item.dDayLabel, item.isUrgent)}>
             {item.dDayLabel}
           </span>
           <span class="font-semibold text-[var(--ink-primary)] underline decoration-[var(--border-strong)] underline-offset-4 transition-colors duration-150 group-hover:text-[var(--accent-ink)] group-hover:decoration-current">
@@ -61,11 +64,7 @@ const singleItem = deadline && deadline.target !== 'hub' ? (deadline.items[0] ??
     data-deadline-compact="1"
     class="-mt-2 mb-3 flex items-baseline gap-x-2 border-y border-[var(--border-hairline)] py-1.5 text-[11.5px] leading-snug text-[var(--ink-secondary)]"
   >
-    <span
-      class={`font-mono-num shrink-0 font-bold tracking-[-0.01em] ${
-        singleItem.isUrgent ? 'text-[var(--semantic-pressure)]' : 'text-[var(--accent-ink)]'
-      }`}
-    >
+    <span class={badgeClass(singleItem.dDayLabel, singleItem.isUrgent)}>
       {singleItem.dDayLabel}
     </span>
     <span class="min-w-0 truncate">
@@ -86,11 +85,7 @@ const singleItem = deadline && deadline.target !== 'hub' ? (deadline.items[0] ??
     class="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-y border-[var(--border-hairline)] py-2 text-xs text-[var(--ink-secondary)]"
   >
     <p class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 break-keep">
-      <span
-        class={`font-mono-num shrink-0 font-bold tracking-[-0.01em] ${
-          singleItem.isUrgent ? 'text-[var(--semantic-pressure)]' : 'text-[var(--accent-ink)]'
-        }`}
-      >
+      <span class={badgeClass(singleItem.dDayLabel, singleItem.isUrgent)}>
         {singleItem.dDayLabel}
       </span>
       <strong class="font-semibold text-[var(--ink-primary)]">{singleItem.title}</strong>

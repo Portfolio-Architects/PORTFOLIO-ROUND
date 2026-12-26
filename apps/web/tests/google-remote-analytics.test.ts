@@ -36,7 +36,14 @@ import {
   querySearchAnalytics,
   selectPreferredGscSite,
 } from '../../../scripts/analytics/gsc-client.js';
-import { mergeAttributionChannel } from '../../../scripts/analytics/ga4-traffic-quality.js';
+import {
+  buildToolConversionFunnel,
+  mergeAttributionChannel,
+  type Ga4ToolConversionFunnel,
+} from '../../../scripts/analytics/ga4-traffic-quality.js';
+import {
+  buildToolConversionFunnel as buildToolConversionFunnelFromOutreach,
+} from '../../../scripts/analytics/ga4-outreach-attribution.js';
 import {
   formatHumanReport,
   formatReferrerLandingPath,
@@ -2996,5 +3003,312 @@ describe('google remote analytics (GA4 + Search Console)', () => {
       engagedSessions: 1,
       userEngagementDurationSec: 20,
     });
+  });
+
+  it('builds tool-to-share conversion funnel & Threads engagement diagnostics across zero, zero-share, healthy, malformed, and CLI JSON/text outputs', async () => {
+    // 1. Re-export identity between ga4-traffic-quality.ts and ga4-outreach-attribution.ts
+    expect(buildToolConversionFunnel).toBe(buildToolConversionFunnelFromOutreach);
+
+    const emptyMetric = { sessions: 0, activeUsers: 0, engagedSessions: 0, userEngagementDurationSec: 0 };
+    const makeOutreach = (threadsSessions: number, threadsEngagedSessions: number) => ({
+      bridge_blog: { ...emptyMetric },
+      stock_cafe: { ...emptyMetric },
+      threads: {
+        sessions: threadsSessions,
+        activeUsers: threadsSessions,
+        engagedSessions: threadsEngagedSessions,
+        userEngagementDurationSec: threadsEngagedSessions * 40,
+      },
+      other_external: { ...emptyMetric },
+      total: {
+        sessions: threadsSessions,
+        activeUsers: threadsSessions,
+        engagedSessions: threadsEngagedSessions,
+        userEngagementDurationSec: threadsEngagedSessions * 40,
+      },
+    });
+
+    // 2. Zero-activity baseline -> no_tool_activity
+    const zeroFunnel: Ga4ToolConversionFunnel = buildToolConversionFunnel([], undefined);
+    expect(zeroFunnel).toEqual({
+      toolFirstInteractEvents: 0,
+      toolNextClickEvents: 0,
+      toolBriefingClickEvents: 0,
+      toolOptionSelectEvents: 0,
+      toolOtherEvents: 0,
+      totalToolEvents: 0,
+      shareClickEvents: 0,
+      shareLandingEvents: 0,
+      shareEngageEvents: 0,
+      totalShareEvents: 0,
+      shareToToolRate: 0,
+      threadsSessions: 0,
+      threadsEngagedSessions: 0,
+      threadsEngagementRate: 0,
+      conversionBottleNeck: 'no_tool_activity',
+    });
+
+    // Non-tool events + share_landing alone without tool_* activity still classify as no_tool_activity
+    const nonToolOnly = buildToolConversionFunnel(
+      [
+        { eventName: 'life_play_start', eventCount: 12, totalUsers: 9 },
+        { eventName: 'briefing_read_depth', eventCount: 8, totalUsers: 6 },
+        { eventName: 'share_landing', eventCount: 3, totalUsers: 3 },
+      ],
+      makeOutreach(5, 2),
+    );
+    expect(nonToolOnly.totalToolEvents).toBe(0);
+    expect(nonToolOnly.shareClickEvents).toBe(0);
+    expect(nonToolOnly.shareLandingEvents).toBe(3);
+    expect(nonToolOnly.totalShareEvents).toBe(3);
+    expect(nonToolOnly.shareToToolRate).toBe(0);
+    expect(nonToolOnly.threadsEngagementRate).toBe(0.4);
+    expect(nonToolOnly.conversionBottleNeck).toBe('no_tool_activity');
+
+    // 3. Live baseline: 23 tool events / 0 share / 16 Threads sessions -> zero_shares_with_tool_activity
+    const zeroShareFunnel = buildToolConversionFunnel(
+      [
+        { eventName: 'tool_first_interact', eventCount: 11, totalUsers: 9 },
+        { eventName: 'tool_option_select', eventCount: 5, totalUsers: 4 },
+        { eventName: 'tool_next_click', eventCount: 3, totalUsers: 3 },
+        { eventName: 'tool_briefing_click', eventCount: 2, totalUsers: 2 },
+        { eventName: 'tool_ranking_submit', eventCount: 2, totalUsers: 2 },
+        { eventName: 'briefing_read_depth', eventCount: 10, totalUsers: 7 },
+      ],
+      makeOutreach(16, 4),
+    );
+    expect(zeroShareFunnel).toEqual({
+      toolFirstInteractEvents: 11,
+      toolNextClickEvents: 3,
+      toolBriefingClickEvents: 2,
+      toolOptionSelectEvents: 5,
+      toolOtherEvents: 2,
+      totalToolEvents: 23,
+      shareClickEvents: 0,
+      shareLandingEvents: 0,
+      shareEngageEvents: 0,
+      totalShareEvents: 0,
+      shareToToolRate: 0,
+      threadsSessions: 16,
+      threadsEngagedSessions: 4,
+      threadsEngagementRate: 0.25,
+      conversionBottleNeck: 'zero_shares_with_tool_activity',
+    });
+
+    // 23 tool events with inbound share_landing/share_engage but 0 outbound share clicks stays zero_shares_with_tool_activity
+    const inboundOnlyShare = buildToolConversionFunnel(
+      [
+        { eventName: 'tool_first_interact', eventCount: 23, totalUsers: 18 },
+        { eventName: 'share_landing', eventCount: 4, totalUsers: 4 },
+        { eventName: 'share_engage', eventCount: 2, totalUsers: 2 },
+      ],
+      makeOutreach(16, 3),
+    );
+    expect(inboundOnlyShare.shareClickEvents).toBe(0);
+    expect(inboundOnlyShare.totalShareEvents).toBe(6);
+    expect(inboundOnlyShare.shareToToolRate).toBe(0);
+    expect(inboundOnlyShare.threadsEngagementRate).toBe(0.1875);
+    expect(inboundOnlyShare.conversionBottleNeck).toBe('zero_shares_with_tool_activity');
+
+    // 4. Healthy conversion funnel & rate clamping
+    const healthyFunnel = buildToolConversionFunnel(
+      [
+        { eventName: 'tool_first_interact', eventCount: 10, totalUsers: 8 },
+        { eventName: 'tool_next_click', eventCount: 4, totalUsers: 3 },
+        { eventName: 'tool_briefing_click', eventCount: 2, totalUsers: 2 },
+        { eventName: 'tool_option_select', eventCount: 3, totalUsers: 3 },
+        { eventName: 'tool_calc_run', eventCount: 1, totalUsers: 1 },
+        { eventName: 'share', eventCount: 5, totalUsers: 4 },
+        { eventName: 'share_landing', eventCount: 7, totalUsers: 6 },
+        { eventName: 'share_engage', eventCount: 3, totalUsers: 3 },
+        { eventName: 'share_copy_fallback', eventCount: 1, totalUsers: 1 },
+      ],
+      makeOutreach(16, 6),
+    );
+    expect(healthyFunnel).toEqual({
+      toolFirstInteractEvents: 10,
+      toolNextClickEvents: 4,
+      toolBriefingClickEvents: 2,
+      toolOptionSelectEvents: 3,
+      toolOtherEvents: 1,
+      totalToolEvents: 20,
+      shareClickEvents: 5,
+      shareLandingEvents: 7,
+      shareEngageEvents: 3,
+      totalShareEvents: 16,
+      shareToToolRate: 0.25,
+      threadsSessions: 16,
+      threadsEngagedSessions: 6,
+      threadsEngagementRate: 0.375,
+      conversionBottleNeck: 'healthy_share_funnel',
+    });
+
+    const clampedFunnel = buildToolConversionFunnel(
+      [
+        { eventName: 'tool_first_interact', eventCount: 2, totalUsers: 2 },
+        { eventName: 'share', eventCount: 5, totalUsers: 2 },
+      ],
+      makeOutreach(4, 9),
+    );
+    expect(clampedFunnel.shareToToolRate).toBe(1);
+    expect(clampedFunnel.threadsEngagedSessions).toBe(4);
+    expect(clampedFunnel.threadsEngagementRate).toBe(1);
+    expect(clampedFunnel.conversionBottleNeck).toBe('healthy_share_funnel');
+
+    // 5. NaN / negative / Infinity / null / malformed rows never throw or produce NaN / -0
+    type FunnelEventsInput = Parameters<typeof buildToolConversionFunnel>[0];
+    type FunnelOutreachInput = Parameters<typeof buildToolConversionFunnel>[1];
+    expect(buildToolConversionFunnel(null, null).conversionBottleNeck).toBe('no_tool_activity');
+    expect(
+      buildToolConversionFunnel(
+        'not-an-array' as unknown as FunnelEventsInput,
+        'not-an-object' as unknown as FunnelOutreachInput,
+      ),
+    ).toEqual(zeroFunnel);
+
+    const malformed = buildToolConversionFunnel(
+      [
+        null,
+        undefined,
+        { eventName: 123, eventCount: 10, totalUsers: 2 },
+        { eventName: 'tool_first_interact', eventCount: Number.NaN, totalUsers: 1 },
+        { eventName: 'tool_next_click', eventCount: -9, totalUsers: 1 },
+        { eventName: 'tool_briefing_click', eventCount: Number.POSITIVE_INFINITY, totalUsers: 1 },
+        { eventName: 'tool_option_select', eventCount: '8', totalUsers: 1 },
+        { eventName: 'tool_first_interact', eventCount: 4.6, totalUsers: 3 },
+        { eventName: 'share', eventCount: -0, totalUsers: 0 },
+        { eventName: 'share', eventCount: -5, totalUsers: 0 },
+        { eventName: 'share_landing', eventCount: Number.NEGATIVE_INFINITY, totalUsers: 0 },
+      ] as unknown as FunnelEventsInput,
+      {
+        threads: {
+          sessions: Number.NaN,
+          activeUsers: -1,
+          engagedSessions: Number.POSITIVE_INFINITY,
+          userEngagementDurationSec: -20,
+        },
+      } as unknown as FunnelOutreachInput,
+    );
+    expect(malformed).toEqual({
+      toolFirstInteractEvents: 5,
+      toolNextClickEvents: 0,
+      toolBriefingClickEvents: 0,
+      toolOptionSelectEvents: 0,
+      toolOtherEvents: 0,
+      totalToolEvents: 5,
+      shareClickEvents: 0,
+      shareLandingEvents: 0,
+      shareEngageEvents: 0,
+      totalShareEvents: 0,
+      shareToToolRate: 0,
+      threadsSessions: 0,
+      threadsEngagedSessions: 0,
+      threadsEngagementRate: 0,
+      conversionBottleNeck: 'zero_shares_with_tool_activity',
+    });
+    expect(Object.is(malformed.shareClickEvents, -0)).toBe(false);
+    expect(Object.is(malformed.shareToToolRate, -0)).toBe(false);
+    expect(Object.is(malformed.threadsEngagementRate, -0)).toBe(false);
+
+    // 6. End-to-end runRemoteAnalytics JSON payload + concise 2-line CLI Tool-to-Share Funnel output
+    const cliResult = await runRemoteAnalytics({
+      cli: parseCliArgs(['--ga4-only', '--json', '--days', '7']),
+      env: {
+        GOOGLE_ANALYTICS_KEY_JSON: JSON.stringify({
+          type: 'authorized_user',
+          client_id: '12345.apps.googleusercontent.com',
+          client_secret: 'secret-val',
+          refresh_token: '1//mock-refresh',
+          quota_project_id: 'portfolio-asset-489611',
+        }),
+      },
+      fetchImpl: async (input, init) => {
+        const url = String(input);
+        if (url === 'https://oauth2.googleapis.com/token') {
+          return makeJsonResponse({ access_token: 'ya29.funnel', expires_in: 3600, token_type: 'Bearer' });
+        }
+        if (url.includes('accountSummaries')) {
+          return makeJsonResponse({
+            accountSummaries: [
+              {
+                displayName: 'Round',
+                propertySummaries: [{ property: 'properties/545224328', displayName: 'roundfolio.net' }],
+              },
+            ],
+          });
+        }
+        const body = JSON.parse(String(init?.body ?? '{}')) as {
+          dimensions?: Array<{ name: string }>;
+          dimensionFilter?: { filter?: { stringFilter?: { value?: string } } };
+        };
+        const dims = (body.dimensions ?? []).map((d) => d.name);
+        if (dims.length === 1 && dims[0] === 'eventName') {
+          return makeJsonResponse({
+            rows: [
+              { dimensionValues: [{ value: 'tool_first_interact' }], metricValues: [{ value: '11' }, { value: '9' }] },
+              { dimensionValues: [{ value: 'tool_option_select' }], metricValues: [{ value: '5' }, { value: '4' }] },
+              { dimensionValues: [{ value: 'tool_next_click' }], metricValues: [{ value: '3' }, { value: '3' }] },
+              { dimensionValues: [{ value: 'tool_briefing_click' }], metricValues: [{ value: '2' }, { value: '2' }] },
+              { dimensionValues: [{ value: 'tool_ranking_submit' }], metricValues: [{ value: '2' }, { value: '2' }] },
+            ],
+          });
+        }
+        if (dims.includes('sessionSource')) {
+          return makeJsonResponse({
+            rows: [
+              {
+                dimensionValues: [{ value: 'Organic Social' }, { value: 'threads' }, { value: 'social' }],
+                metricValues: [{ value: '16' }, { value: '14' }, { value: '4' }, { value: '320' }],
+              },
+            ],
+          });
+        }
+        return makeJsonResponse({ rows: [] });
+      },
+    });
+
+    expect(cliResult.ga4.status).toBe('ok');
+    expect(cliResult.ga4.summary?.toolInteractionEvents?.totalEvents).toBe(23);
+    expect(cliResult.ga4.summary?.shareEvents?.totalEvents).toBe(0);
+    expect(cliResult.ga4.toolConversionFunnel).toEqual(zeroShareFunnel);
+
+    // JSON serialization retains all existing fields and includes toolConversionFunnel
+    const serialized = JSON.parse(JSON.stringify(cliResult)) as typeof cliResult;
+    expect(serialized.ga4.summary?.propertyId).toBe('545224328');
+    expect(serialized.ga4.toolConversionFunnel).toEqual(zeroShareFunnel);
+
+    const textReport = formatHumanReport(cliResult);
+    expect(textReport).toContain('Tool & Share Summary: Tool Events 23 (20 users) | Share Events 0 (0 users)');
+    expect(textReport).toContain(
+      'Tool-to-Share Funnel: interact 11 / next 3 / briefing 2 / share 0 (tool 23, share 0)\n' +
+        '  Share Rate 0.0% (zero_shares_with_tool_activity) | Threads Engagement 4/16 (25.0%)',
+    );
+
+    // Manual RemoteAnalyticsResult without precomputed toolConversionFunnel computes fallback in formatHumanReport
+    const healthyReport = formatHumanReport({
+      authIdentity: 'OAuth Read-Only',
+      authKind: 'authorized_user',
+      ga4: {
+        status: 'ok',
+        discoveredProperties: [],
+        summary: {
+          ...cliResult.ga4.summary!,
+          outreachBreakdown: makeOutreach(16, 6),
+          roundCustomEvents: [
+            { eventName: 'tool_first_interact', eventCount: 10, totalUsers: 8 },
+            { eventName: 'tool_next_click', eventCount: 4, totalUsers: 3 },
+            { eventName: 'tool_briefing_click', eventCount: 2, totalUsers: 2 },
+            { eventName: 'tool_option_select', eventCount: 4, totalUsers: 3 },
+            { eventName: 'share', eventCount: 5, totalUsers: 4 },
+            { eventName: 'share_landing', eventCount: 3, totalUsers: 3 },
+          ],
+        },
+      },
+      gsc: { status: 'skipped', discoveredSites: [] },
+    });
+    expect(healthyReport).toContain(
+      'Tool-to-Share Funnel: interact 10 / next 4 / briefing 2 / share 5 (tool 20, share 8)\n' +
+        '  Share Rate 25.0% (healthy_share_funnel) | Threads Engagement 6/16 (37.5%)',
+    );
   });
 });

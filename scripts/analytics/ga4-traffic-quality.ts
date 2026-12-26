@@ -7,6 +7,7 @@ import { extractLandingQueryPart } from './ga4-outreach-attribution.js';
 export {
   buildNaverSearchBreakdown,
   buildOutreachBreakdown,
+  buildToolConversionFunnel,
   classifyNaverSearchHost,
   classifyOutreachChannelFromHost,
   classifyOutreachChannelFromSource,
@@ -15,10 +16,12 @@ export {
   mergeAttributionChannel,
   summarizeToolAndShareEvents,
   type Ga4AttributionMetrics,
+  type Ga4ConversionBottleNeck,
   type Ga4EventGroupSummary,
   type Ga4NaverSearchBreakdown,
   type Ga4OutreachBreakdown,
   type Ga4OutreachChannel,
+  type Ga4ToolConversionFunnel,
 } from './ga4-outreach-attribution.js';
 
 export interface Ga4CountryMetricRow {
