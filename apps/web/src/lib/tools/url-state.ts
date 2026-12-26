@@ -83,8 +83,32 @@ export function buildConditionShareUrl(
   return `${safeOrigin}${cleanPath}?${sp.toString()}`;
 }
 
+function stripShareMarkdown(text: string): string {
+  return text.replace(/\*\*|==/g, '').replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Formats a concise 2–3 line SNS/Threads-ready result summary (key number upfront,
+ * zero raw markdown `**`/`==`, bare `roundfolio.net` link on the final line).
+ */
+export function buildShareSummary(params: {
+  headline: string;
+  detail?: string;
+  conditionUrl?: string;
+  includeUrl?: boolean;
+}): string {
+  const lines = [stripShareMarkdown(params.headline)];
+  const detail = params.detail ? stripShareMarkdown(params.detail) : '';
+  if (detail) lines.push(detail);
+  const url = params.conditionUrl?.trim();
+  if (params.includeUrl !== false && url) {
+    lines.push(url);
+  }
+  return lines.join('\n');
+}
+
 /* -------------------------------------------------------------------------- */
-/* 1. /tools/us-stock-tax condition URL + cafe/blog summary                   */
+/* 1. /tools/us-stock-tax condition URL + Threads/SNS summary                 */
 /* -------------------------------------------------------------------------- */
 
 export interface UsStockTaxConditionState {
@@ -135,15 +159,12 @@ export function buildUsStockTaxConditionSummary(params: {
   conditionUrl: string;
   includeUrl?: boolean;
 }): string {
-  const lines = [
-    '[라운드 해외주식 양도소득세 계산 결과]',
-    `조건: 수익 ${params.gainMan.toLocaleString('ko-KR')}만 원 / 손실 ${params.lossMan.toLocaleString('ko-KR')}만 원 (${params.strategyLabel})`,
-    `예상 양도세: ${formatKrwKorean(params.finalTaxKrw)} (기존 ${formatKrwKorean(params.naiveTaxKrw)} 대비 ${formatKrwKorean(params.taxSavedKrw)} 절감, 방어율 ${params.defenseRatePct}%)`,
-  ];
-  if (params.includeUrl !== false) {
-    lines.push(`같은 조건으로 다시 보기: ${params.conditionUrl}`);
-  }
-  return lines.join('\n');
+  return buildShareSummary({
+    headline: `해외주식 예상 양도세 ${formatKrwKorean(params.finalTaxKrw)} (기존 ${formatKrwKorean(params.naiveTaxKrw)} 대비 ${formatKrwKorean(params.taxSavedKrw)} 절감, 방어율 ${params.defenseRatePct}%)`,
+    detail: `수익 ${params.gainMan.toLocaleString('ko-KR')}만 원, 손실 ${params.lossMan.toLocaleString('ko-KR')}만 원 기준 (${params.strategyLabel})`,
+    conditionUrl: params.conditionUrl,
+    includeUrl: params.includeUrl,
+  });
 }
 
 export function buildUsStockTaxConditionShareConfig(params: {
@@ -184,7 +205,7 @@ export function buildUsStockTaxConditionShareConfig(params: {
 }
 
 /* -------------------------------------------------------------------------- */
-/* 2. /tools/tax-saving-accounts condition URL + cafe/blog summary            */
+/* 2. /tools/tax-saving-accounts condition URL + Threads/SNS summary          */
 /* -------------------------------------------------------------------------- */
 
 export interface TaxSavingAccountsConditionState {
@@ -226,15 +247,12 @@ export function buildTaxSavingAccountsConditionSummary(params: {
     params.diffKrw >= 0
       ? `+${formatKrwKorean(params.diffKrw)}`
       : `-${formatKrwKorean(Math.abs(params.diffKrw))}`;
-  const lines = [
-    '[라운드 연금저축 ISA 미국 직투 비교 결과]',
-    `조건: ${params.presetLabel} / 총급여 ${params.bracketLabel} / 월 ${params.monthlyMan.toLocaleString('ko-KR')}만 원 · ${params.years}년`,
-    `${params.strategyLabel}: 세후 ${formatKrwKorean(params.selectedNetKrw)} (직투 ${formatKrwKorean(params.directNetKrw)} 대비 ${diffText})`,
-  ];
-  if (params.includeUrl !== false) {
-    lines.push(`같은 조건으로 다시 보기: ${params.conditionUrl}`);
-  }
-  return lines.join('\n');
+  return buildShareSummary({
+    headline: `${params.strategyLabel} 세후 ${formatKrwKorean(params.selectedNetKrw)} (미국 직투 ${formatKrwKorean(params.directNetKrw)} 대비 ${diffText})`,
+    detail: `${params.presetLabel}, 총급여 ${params.bracketLabel}, 월 ${params.monthlyMan.toLocaleString('ko-KR')}만 원 ${params.years}년 적립`,
+    conditionUrl: params.conditionUrl,
+    includeUrl: params.includeUrl,
+  });
 }
 
 /* -------------------------------------------------------------------------- */
@@ -267,16 +285,12 @@ export function buildDividendTaxConditionSummary(
     : result.nhisImpact.annualTotalNhisKrw > 0
       ? `추가 건보료 연 ${formatKrwKorean(result.nhisImpact.annualTotalNhisKrw)}`
       : '추가 건보료 0원';
-  const lines = [
-    '[라운드 배당소득세 건보료 계산 결과]',
-    `조건: 연 금융소득 ${formatKrwKorean(result.totalFinancialIncomeKrw)} / ${statusLabel}`,
-    `세후 월 실수령: ${formatKrwKorean(result.monthlyNetAfterAllKrw)} (세금 ${formatKrwKorean(result.totalTaxKrw)}, 실효 총부담 ${result.effectiveTotalBurdenPct}%)`,
-    `판정: ${compText} / ${nhisText}`,
-  ];
-  if (options?.includeUrl !== false) {
-    lines.push(`같은 조건으로 다시 보기: ${conditionUrl}`);
-  }
-  return lines.join('\n');
+  return buildShareSummary({
+    headline: `배당 세후 월 실수령 ${formatKrwKorean(result.monthlyNetAfterAllKrw)} (세금 ${formatKrwKorean(result.totalTaxKrw)}, 실효 부담 ${result.effectiveTotalBurdenPct}%)`,
+    detail: `연 금융소득 ${formatKrwKorean(result.totalFinancialIncomeKrw)} ${statusLabel} 기준, ${compText}, ${nhisText}`,
+    conditionUrl,
+    includeUrl: options?.includeUrl,
+  });
 }
 
 export function buildDividendTaxShareCardPayload(

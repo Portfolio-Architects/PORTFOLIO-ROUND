@@ -218,6 +218,7 @@ export interface GrowthHistoryEntry {
   dau7dAvg?: number | null;
   naverSearchSessions?: number | null;
   outreachSessions?: number | null;
+  threadsSessions?: number | null;
   toolInteractionEvents?: number | null;
   shareEvents?: number | null;
 }
@@ -301,6 +302,7 @@ export interface DauChannelAttribution {
   externalOutreach: {
     bridgeBlogSessions: number | null;
     stockCafeSessions: number | null;
+    threadsSessions: number | null;
     otherExternalSessions: number | null;
     totalSessions: number | null;
     totalEngagedSessions: number | null;

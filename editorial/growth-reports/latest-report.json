@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-26T05:14:21.901Z",
+  "generatedAt": "2026-12-26T07:00:23.403Z",
   "prodUrl": "https://roundfolio.net",
   "days": 28,
   "offline": false,
   "git": {
-    "branch": "feat/growth-rsi-multicycle-swarm",
-    "commitSha": "9850829",
+    "branch": "feat/threads-tax-rsi",
+    "commitSha": "6570e46",
     "dirty": true
   },
   "leading": {
     "totalScore": 100,
     "maxScore": 100,
-    "publishedCount": 22,
+    "publishedCount": 24,
     "targetPublishedCount": 20,
     "draftPendingCount": 0,
     "batchProgress": {
@@ -38,14 +38,14 @@
         "label": "콘텐츠 볼륨 진도",
         "score": 40,
         "maxScore": 40,
-        "summary": "발행 22/20편 (초안 대기 0편은 0점)"
+        "summary": "발행 24/20편 (초안 대기 0편은 0점)"
       },
       {
         "id": "content_quality",
         "label": "발행 콘텐츠 품질·밀도",
         "score": 20,
         "maxScore": 20,
-        "summary": "1,500자+ 22/22, Article+허브 22/22, 마크다운 누출 0건"
+        "summary": "1,500자+ 24/24, Article+허브 24/24, 마크다운 누출 0건"
       },
       {
         "id": "adsense_readiness",
@@ -259,11 +259,12 @@
       "externalOutreach": {
         "bridgeBlogSessions": 0,
         "stockCafeSessions": 0,
+        "threadsSessions": 0,
         "otherExternalSessions": 0,
         "totalSessions": 0,
         "totalEngagedSessions": 0,
         "loggedPacksCount": 0,
-        "loggedSharesCount": 0
+        "loggedSharesCount": 1
       },
       "toolAndShare": {
         "toolEvents": 0,
@@ -307,6 +308,8 @@
       "/tools/scenarios/productive-isa-us-etf-investor-split",
       "/tools/scenarios/dividend-tax-10m-nhis-dependent-cliff",
       "/tools/scenarios/dividend-tax-22m-employee-comprehensive",
+      "/briefings/us-stock-tax-loss-harvesting-rebuy-250m-rule",
+      "/briefings/isa-maturity-pension-transfer-300m-tax-credit-2026",
       "/briefings/spouse-us-stock-gift-4month-average-tax-guide",
       "/briefings/trinity-4-percent-rule-sequence-risk-cash-bucket",
       "/briefings/private-pension-15m-limit-withdrawal-order-55",
@@ -319,11 +322,11 @@
   },
   "engineeringGuard": {
     "available": true,
-    "generatedAt": "2026-12-26T05:14:20.881Z",
+    "generatedAt": "2026-12-26T07:00:02.491Z",
     "ageDays": 0,
     "totalScore": 100,
-    "clientJsGzipKb": 458.66,
-    "workerGzipKb": 686.32,
+    "clientJsGzipKb": 458.41,
+    "workerGzipKb": 688.92,
     "totalSuppressions": 0,
     "budgetBreaches": [],
     "passed": true,
@@ -332,7 +335,7 @@
   "prodProbe": {
     "mode": "live",
     "prodUrl": "https://roundfolio.net",
-    "checkedAt": "2026-12-26T05:14:32.251Z",
+    "checkedAt": "2026-12-26T07:00:36.434Z",
     "coreRoutes": [
       {
         "path": "/",
@@ -440,6 +443,8 @@
     "adminBlocked404": true,
     "ingestBlocked401": true,
     "publishedSlugs": [
+      "us-stock-tax-loss-harvesting-rebuy-250m-rule",
+      "isa-maturity-pension-transfer-300m-tax-credit-2026",
       "year-end-pension-irp-deposit-deadline-isa-carryover",
       "us-stock-tax-year-end-2026-sell-deadline-t1",
       "irp-severance-pension-tax-50-percent-reduction-2026",
@@ -464,6 +469,34 @@
       "semco-apple-mlcc-price-negotiation"
     ],
     "publishedAudits": [
+      {
+        "slug": "us-stock-tax-loss-harvesting-rebuy-250m-rule",
+        "url": "https://roundfolio.net/briefings/us-stock-tax-loss-harvesting-rebuy-250m-rule",
+        "status": 200,
+        "ok": true,
+        "readableCharCount": 2440,
+        "meets1500Chars": true,
+        "hasArticleJsonLd": true,
+        "hasArticleImage": true,
+        "hasContextualHubs": true,
+        "hasRawMarkdownLeak": false,
+        "rawMarkdownMatches": [],
+        "publishedAt": "2026-12-26T06:05:55.516Z"
+      },
+      {
+        "slug": "isa-maturity-pension-transfer-300m-tax-credit-2026",
+        "url": "https://roundfolio.net/briefings/isa-maturity-pension-transfer-300m-tax-credit-2026",
+        "status": 200,
+        "ok": true,
+        "readableCharCount": 2427,
+        "meets1500Chars": true,
+        "hasArticleJsonLd": true,
+        "hasArticleImage": true,
+        "hasContextualHubs": true,
+        "hasRawMarkdownLeak": false,
+        "rawMarkdownMatches": [],
+        "publishedAt": "2026-12-26T06:05:54.516Z"
+      },
       {
         "slug": "year-end-pension-irp-deposit-deadline-isa-carryover",
         "url": "https://roundfolio.net/briefings/year-end-pension-irp-deposit-deadline-isa-carryover",
@@ -793,7 +826,7 @@
         "id": "gate_sustained_cadence",
         "label": "지속 발행 리듬",
         "passed": false,
-        "current": "발행 22편 (기준일 이후 2편, 2일 분산)",
+        "current": "발행 24편 (기준일 이후 4편, 3일 분산)",
         "target": "29편 이상, 기준일(2026-12-20) 이후 4편+ 및 3일 이상 분산"
       },
       {
@@ -822,7 +855,9 @@
         "2026-12-22: day1"
       ],
       "naverSubmittedAt": "2026-12-22",
-      "naturalShareLogs": [],
+      "naturalShareLogs": [
+        "2026-12-26: [threads] 미국주식 양도세 250만원 공제 및 12월 30일 매도 마감 요약 카드 게시 (https://roundfolio.net/tools/us-stock-tax)"
+      ],
       "outreachPackLogs": [],
       "reviewWindowDeferredReason": "2027-01-05..2027-01-12 심사 창 유예: 홈 계산기 허브 개편과 Q1 Wave 1 도구, 롱테일 시나리오, 주간 바깥작업으로 한국 실유저 DAU 20~30+ 선행 확보 후 2월 중하순 애드센스 재진입",
       "trustAudit": {
@@ -833,41 +868,40 @@
   },
   "topBottlenecks": [
     {
-      "id": "p3_gsc_missing_live_urls",
-      "priority": "P3",
-      "title": "GSC 노출 URL 중 실서버 미노출 5건",
-      "evidence": "총 24회 노출 (/briefings/tsmc-asml-samsung-foundry-high-na-euv-gap (HTTP 404, 15회, 순위 6.93), /briefings/eli-lilly-vs-novo-nordisk-glp1-oral-pill-race (HTTP 404, 5회, 순위 5.4), /briefings/ai-power-grid-transformer-hd-hyundai-ge-vernova-vertiv (HTTP 404, 2회, 순위 4.5))",
-      "action": "재발행 여부 검토 또는 404 복구와 리다이렉트 처리로 검색 유입 이탈 차단"
-    },
-    {
-      "id": "p3_outreach_pack_missing",
-      "priority": "P3",
-      "title": "주간 바깥작업 실행 기록 미등록",
-      "evidence": "최근 7일 내 기존 블로그 브리지와 주식 카페 게시 로그 0건 (DAU 100 마감 D-95)",
-      "action": "주간 바깥작업 실행팩 생성 후 근무 외 시간에 게시하고 --record-maturation --share-note로 기록",
-      "command": "npm run rsi:growth -- --outreach-pack"
-    },
-    {
       "id": "p4_adsense_maturation_pending",
       "priority": "P4",
       "title": "애드센스 심사 숙성 게이트 2건 미달",
-      "evidence": "지속 발행 리듬 (발행 22편 (기준일 이후 2편, 2일 분산) / 기준 29편 이상, 기준일(2026-12-20) 이후 4편+ 및 3일 이상 분산) | 초기 검색 노출과 실유저 (GSC 28일 노출 108건, GA4 한국 유저 6명 / 기준 GSC 노출 100건 이상 + GA4 한국 유저 20명 이상)",
+      "evidence": "지속 발행 리듬 (발행 24편 (기준일 이후 4편, 3일 분산) / 기준 29편 이상, 기준일(2026-12-20) 이후 4편+ 및 3일 이상 분산) | 초기 검색 노출과 실유저 (GSC 28일 노출 108건, GA4 한국 유저 6명 / 기준 GSC 노출 100건 이상 + GA4 한국 유저 20명 이상)",
       "action": "미달 게이트(지속 발행 리듬, 초기 검색 노출과 한국 실유저) 충족 후 애드센스 1차 심사 신청"
+    },
+    {
+      "id": "p4_gsc_quick_win_6_25",
+      "priority": "P4",
+      "title": "GSC 순위 6~25위 1페이지 전환 후보 2건",
+      "evidence": "https://roundfolio.net/briefings/semco-apple-mlcc-price-negotiation (노출 8, 클릭 0, CTR 0.00%, 순위 7.13)",
+      "action": "제목과 메타 설명 검색 의도 정렬, FAQ 스키마 및 계산기 내부링크 밀도 보강"
+    },
+    {
+      "id": "p4_unindexed_live_urls",
+      "priority": "P4",
+      "title": "구글과 네이버 미색인 라이브 URL 26건",
+      "evidence": "/tools/dividend-tax, /tools/us-etf-real-cost, /tools/productive-isa, /tools/dependent-1m-check, /tools/scenarios, /tools/scenarios/us-stock-tax-gain-5m",
+      "action": "GSC URL 검사 색인 요청과 네이버 서치어드바이저 웹페이지 수집 요청 일괄 제출"
     }
   ],
   "nextAction": {
-    "id": "p3_gsc_missing_live_urls",
-    "priority": "P3",
-    "title": "GSC 노출 URL 중 실서버 미노출 5건",
-    "evidence": "총 24회 노출 (/briefings/tsmc-asml-samsung-foundry-high-na-euv-gap (HTTP 404, 15회, 순위 6.93), /briefings/eli-lilly-vs-novo-nordisk-glp1-oral-pill-race (HTTP 404, 5회, 순위 5.4), /briefings/ai-power-grid-transformer-hd-hyundai-ge-vernova-vertiv (HTTP 404, 2회, 순위 4.5))",
-    "action": "재발행 여부 검토 또는 404 복구와 리다이렉트 처리로 검색 유입 이탈 차단"
+    "id": "p4_adsense_maturation_pending",
+    "priority": "P4",
+    "title": "애드센스 심사 숙성 게이트 2건 미달",
+    "evidence": "지속 발행 리듬 (발행 24편 (기준일 이후 4편, 3일 분산) / 기준 29편 이상, 기준일(2026-12-20) 이후 4편+ 및 3일 이상 분산) | 초기 검색 노출과 실유저 (GSC 28일 노출 108건, GA4 한국 유저 6명 / 기준 GSC 노출 100건 이상 + GA4 한국 유저 20명 이상)",
+    "action": "미달 게이트(지속 발행 리듬, 초기 검색 노출과 한국 실유저) 충족 후 애드센스 1차 심사 신청"
   },
   "nextRoadmapTarget": null,
   "deltaFromPrevious": {
-    "previousTimestamp": "2026-12-26T04:42:43.613Z",
-    "leadingScoreDelta": 7,
+    "previousTimestamp": "2026-12-26T05:14:21.901Z",
+    "leadingScoreDelta": 0,
     "laggingScoreDelta": 0,
-    "publishedCountDelta": 0,
+    "publishedCountDelta": 2,
     "gscImpressionsDelta": 0,
     "gscClicksDelta": 0
   }

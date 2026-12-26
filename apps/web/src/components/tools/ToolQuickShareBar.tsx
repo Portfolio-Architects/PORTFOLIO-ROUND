@@ -29,7 +29,7 @@ export function ToolQuickShareBar({
   pngFilename,
   strategyCode = 'condition_share',
   compact = false,
-  hint = '입력 조건이 담긴 링크와 요약 텍스트를 블로그·카페에 바로 붙여넣을 수 있습니다.',
+  hint = '입력 조건이 담긴 링크와 요약 텍스트를 쓰레드·블로그·카페에 바로 붙여넣을 수 있습니다.',
 }: ToolQuickShareBarProps) {
   const trigger = (btn: HTMLButtonElement, kind: QuickShareKind) => {
     void runQuickShareFromButton(btn.closest<HTMLElement>('[data-q1-share-bar="1"]'), btn, kind);

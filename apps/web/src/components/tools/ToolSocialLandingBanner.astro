@@ -1,0 +1,69 @@
+---
+import {
+  getToolNextCheckLinks,
+  type SocialLandingContext,
+  type SocialLandingToolId,
+} from '../../lib/tools/tool-deeplink-presets.js';
+
+interface Props {
+  placement?: 'top' | 'next';
+  context?: SocialLandingContext | null;
+  toolId?: SocialLandingToolId;
+}
+
+const { placement = 'top', context = null, toolId } = Astro.props;
+const showTop = placement === 'top' && Boolean(context);
+const nextLinks = placement === 'next' && toolId ? getToolNextCheckLinks(toolId) : null;
+---
+
+{showTop && context && (
+  <div
+    role="status"
+    data-testid="tool-social-landing-banner"
+    data-landing-source={context.isThreads ? 'threads' : context.isSharedCondition ? 'shared' : 'preset'}
+    class="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-y border-[var(--border-hairline)] py-2 text-xs text-[var(--ink-secondary)]"
+  >
+    <p class="min-w-0 break-keep">
+      {context.leadLabel && (
+        <strong class="mr-1.5 font-semibold text-[var(--accent-ink)]">{context.leadLabel}</strong>
+      )}
+      <span>{context.message}</span>
+    </p>
+    {context.resetHref && (
+      <a
+        href={context.resetHref}
+        data-testid="tool-social-landing-reset"
+        class="inline-flex min-h-[32px] shrink-0 items-center font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current sm:min-h-0"
+      >
+        기본값 초기화
+      </a>
+    )}
+  </div>
+)}
+
+{nextLinks && toolId && (
+  <nav
+    aria-label="다음 절세 체크"
+    data-testid="tool-next-tax-checks"
+    data-tool-next-strip={toolId}
+    class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-[var(--border-hairline)] pt-3 text-xs"
+  >
+    <span class="font-semibold text-[var(--ink-muted)]">다음 절세 체크</span>
+    {nextLinks.map((item) => (
+      <a
+        href={item.href}
+        data-tool-next-from={toolId}
+        data-tool-next-to={item.id}
+        class="inline-flex min-h-[32px] items-center font-semibold text-[var(--ink-primary)] underline decoration-[var(--border-strong)] underline-offset-4 transition-colors duration-150 hover:text-[var(--accent-ink)] hover:decoration-current sm:min-h-0"
+      >
+        {item.label}
+      </a>
+    ))}
+  </nav>
+)}
+
+<style is:global>
+  [data-testid='tool-social-landing-banner'] ~ * [data-testid='tool-preset-notice'] {
+    display: none;
+  }
+</style>

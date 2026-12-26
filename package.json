@@ -26,6 +26,7 @@
     "pipeline:run": "npm run run-pipeline --workspace=packages/pipeline --",
     "improve:investor-life": "tsx scripts/investor-life-improve/cli.ts",
     "og:generate": "node scripts/generate-og-assets.mjs",
+    "threads:cards": "node scripts/generate-threads-cards.mjs",
     "report:engineering": "tsx scripts/app-rsi/cli.ts --report",
     "rsi:app": "tsx scripts/app-rsi/cli.ts",
     "rsi:pipeline": "tsx scripts/pipeline-rsi/cli.ts",

@@ -4,11 +4,13 @@ import AdSlot from '../../components/AdSlot.astro';
 import { UsStockTaxCalculator } from '../../components/tools/UsStockTaxCalculator.tsx';
 import ToolCompletionStrip from '../../components/tools/ToolCompletionStrip.astro';
 import ToolCompanionDiscovery from '../../components/tools/ToolCompanionDiscovery.astro';
+import ToolSocialLandingBanner from '../../components/tools/ToolSocialLandingBanner.astro';
 import { US_STOCK_TAX_GUIDE } from '../../data/tools/us-stock-tax-guide.js';
 import {
   getDbFromLocals,
   loadSiteContext,
   resolveSiteOrigin,
+  setNoStoreHeaders,
   setPublicCacheHeaders,
 } from '../../lib/db.js';
 import { renderSafeMarkdown } from '../../lib/markdown.js';
@@ -23,7 +25,10 @@ import {
   buildUsStockTaxShareOgMeta,
   parseUsStockTaxShare,
 } from '../../lib/share/share-og.js';
-import { parseUsStockTaxPresetQuery } from '../../lib/tools/tool-deeplink-presets.js';
+import {
+  parseUsStockTaxPresetQuery,
+  resolveSocialLandingContext,
+} from '../../lib/tools/tool-deeplink-presets.js';
 
 const db = getDbFromLocals(Astro.locals);
 const initialSharedBenchmark = parseUsStockTaxShare(Astro.url.searchParams);
@@ -41,6 +46,13 @@ const initialPreset = initialSharedBenchmark
 const hasSharedCondition = Boolean(
   !initialSharedBenchmark && isExplicitShareParam && parsedPresetQuery,
 );
+const socialLanding = resolveSocialLandingContext({
+  toolId: 'us-stock-tax',
+  searchParams: Astro.url.searchParams,
+  referer: Astro.request.headers.get('referer'),
+  hasActivePreset: initialPreset !== null,
+  hasSharedBenchmark: initialSharedBenchmark !== null,
+});
 const [{ texts, sectors }, marketPulse, initialRanking, relatedBriefings] = await Promise.all([
   loadSiteContext(db),
   readCachedMarketPulse(db),
@@ -90,7 +102,11 @@ const jsonLd = buildToolPageJsonLd({
   ],
 });
 
-setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 300 });
+if (socialLanding?.matchedByRefererOnly) {
+  setNoStoreHeaders(Astro.response.headers);
+} else {
+  setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 300 });
+}
 ---
 
 <BaseLayout
@@ -112,6 +128,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
   <div data-tool-page-id="us-stock-tax" class="mx-auto w-full max-w-[1160px] space-y-10">
     <!-- Tier 1: Interactive Calculator (Zero AdSlots inside manipulation zone) -->
     <section aria-label="해외주식 양도소득세 시뮬레이터">
+      <ToolSocialLandingBanner placement="top" context={socialLanding} />
       <UsStockTaxCalculator
         client:load
         initialUsdKrwRate={initialUsdKrwRate}
@@ -123,7 +140,8 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
         isReverseShareLanding={isReverseShareLanding}
         hasSharedCondition={hasSharedCondition}
       />
-      <p class="mt-4 break-keep border-t border-[var(--border-hairline)] pt-3 text-[11.5px] leading-[1.6] text-[var(--ink-muted)]">
+      <ToolSocialLandingBanner placement="next" toolId="us-stock-tax" />
+      <p class="mt-2.5 break-keep text-[11.5px] leading-[1.6] text-[var(--ink-muted)]">
         2026년 세법 기준 추정치이며 실제 신고 세액 및 투자 결과와 다를 수 있습니다.
       </p>
     </section>

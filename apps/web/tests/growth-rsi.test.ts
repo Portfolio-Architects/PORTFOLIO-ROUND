@@ -38,6 +38,11 @@ import {
   validatePermanentRedirectLocation,
 } from '../../../scripts/growth-rsi/prod-growth-probe.js';
 import {
+  evaluateDauObjective,
+  hasRecentOutreachLog,
+} from '../../../scripts/growth-rsi/dau-objective.js';
+import {
+  createGrowthHistoryEntry,
   formatGrowthConsoleSummary,
   formatGrowthReportMarkdown,
 } from '../../../scripts/growth-rsi/reporter.js';
@@ -1490,6 +1495,204 @@ describe('Growth Objective RSI two-tier scoring, bottlenecks & 5-layer draft val
     ]);
     for (const b of redirectedOnlyReport.topBottlenecks) {
       expect(hasDecorativePunctuation(b.title), `AGENTS.md violation in ${b.title}`).toBe(false);
+    }
+  });
+
+  it('surfaces first-class Threads outreach attribution in DAU objective, reporter, bottlenecks, and repo maturation-state.json', async () => {
+    const guardOk = makePassingEngineeringGuard();
+    const liveSlugs = Array.from({ length: 25 }, (_, i) => `threads-guide-${i + 1}`);
+    const liveProbe = makeProdProbe({
+      publishedSlugs: liveSlugs,
+      publishedAudits: liveSlugs.map((slug) => makePublishedAudit(slug)),
+      aboutHasMailto: true,
+      aboutCoversCoreTools: true,
+      hasAdsenseMeta: true,
+      adsTxtStatus: 200,
+    });
+
+    const analytics = makeAnalytics({
+      impressions: 140,
+      clicks: 8,
+      activePages: [
+        {
+          key: 'https://roundfolio.net/tools/us-stock-tax',
+          impressions: 120,
+          clicks: 8,
+          ctr: 0.0667,
+          position: 7.4,
+        },
+      ],
+      krUsers: 28,
+      organicEngaged: 19,
+      customEvents: 35,
+    });
+    analytics.ga4.summary!.koreaDaily = Array.from({ length: 7 }, (_, i) => ({
+      date: `2026-12-${String(20 + i).padStart(2, '0')}`,
+      activeUsers: 12,
+      sessions: 16,
+      screenPageViews: 32,
+    }));
+    analytics.ga4.summary!.koreaHuman7dAvgDau = 12;
+    analytics.ga4.summary!.sources = [
+      {
+        channel: 'Organic Social',
+        source: 'threads',
+        medium: 'social',
+        sessions: 9,
+        activeUsers: 8,
+        engagedSessions: 7,
+        userEngagementDurationSec: 640,
+      },
+      {
+        channel: 'Organic Social',
+        source: 'barcelona',
+        medium: 'social',
+        sessions: 2,
+        activeUsers: 2,
+        engagedSessions: 2,
+        userEngagementDurationSec: 180,
+      },
+      {
+        channel: 'Referral',
+        source: 'bridge_blog',
+        medium: 'post',
+        sessions: 5,
+        activeUsers: 4,
+        engagedSessions: 4,
+        userEngagementDurationSec: 420,
+      },
+      {
+        channel: 'Referral',
+        source: 'stock_cafe',
+        medium: 'post',
+        sessions: 4,
+        activeUsers: 4,
+        engagedSessions: 3,
+        userEngagementDurationSec: 310,
+      },
+    ];
+    analytics.ga4.summary!.koreaReferrers = [
+      {
+        pageReferrer: 'https://l.threads.net/',
+        landingPage: '/tools/us-stock-tax',
+        referrerType: 'external',
+        sessions: 6,
+        activeUsers: 5,
+        engagedSessions: 5,
+        userEngagementDurationSec: 450,
+      },
+      {
+        pageReferrer: 'https://www.threads.com/t/us-stock-tax',
+        landingPage: '/tools/us-stock-tax',
+        referrerType: 'external',
+        sessions: 2,
+        activeUsers: 2,
+        engagedSessions: 2,
+        userEngagementDurationSec: 160,
+      },
+      {
+        pageReferrer: 'https://t.co/tax',
+        landingPage: '/tools/us-stock-tax',
+        referrerType: 'external',
+        sessions: 1,
+        activeUsers: 1,
+        engagedSessions: 1,
+        userEngagementDurationSec: 75,
+      },
+    ];
+
+    const emptyMatState = createDefaultMaturationState();
+    const dauObj = evaluateDauObjective({
+      analytics,
+      prodProbe: liveProbe,
+      maturationState: emptyMatState,
+      nowMs: Date.parse('2026-12-26T09:00:00Z'),
+    });
+    expect(dauObj.channels.externalOutreach.bridgeBlogSessions).toBe(5);
+    expect(dauObj.channels.externalOutreach.stockCafeSessions).toBe(4);
+    expect(dauObj.channels.externalOutreach.threadsSessions).toBe(11);
+    expect(dauObj.channels.externalOutreach.otherExternalSessions).toBe(1);
+    expect(dauObj.channels.externalOutreach.totalSessions).toBe(21);
+    expect(dauObj.channels.externalOutreach.totalEngagedSessions).toBe(17);
+
+    // Bottleneck mentions Threads alongside Naver Blog & Cafe when no outreach log exists
+    const leading = computeLeadingScore({ prodProbe: liveProbe, engineeringGuard: guardOk });
+    const lagging = computeLaggingScore({
+      analytics,
+      days: 28,
+      publishedAudits: liveProbe.publishedAudits,
+      nowMs: Date.parse('2026-12-26T09:00:00Z'),
+    });
+    const emptyBottlenecks = selectGrowthBottlenecks({
+      prodProbe: liveProbe,
+      leading,
+      lagging,
+      engineeringGuard: guardOk,
+      nextRoadmapTarget: null,
+      adsenseMaturation: evaluateAdsenseMaturation({
+        state: emptyMatState,
+        leading,
+        lagging,
+        engineeringGuard: guardOk,
+        prodProbe: liveProbe,
+      }),
+      dauObjective: dauObj,
+      nowMs: Date.parse('2026-12-26T09:00:00Z'),
+    });
+    const outreachBn = emptyBottlenecks.find((b) => b.id === 'p3_outreach_pack_missing');
+    expect(outreachBn).toBeDefined();
+    expect(outreachBn?.evidence).toContain('네이버 블로그');
+    expect(outreachBn?.evidence).toContain('주식 카페');
+    expect(outreachBn?.evidence).toContain('스레드(Threads)');
+    expect(outreachBn?.evidence).toContain('스레드 11');
+    expect(outreachBn?.action).toContain('스레드');
+    expect(hasDecorativePunctuation(outreachBn?.title ?? '')).toBe(false);
+
+    // Repo maturation-state.json records 2026-12-26 organic Threads post cleanly without personal handles
+    const repoMat = loadMaturationState(REPO_ROOT);
+    expect(repoMat.schemaVersion).toBe(1);
+    expect(
+      repoMat.naturalShareLogs.some(
+        (entry) =>
+          entry.startsWith('2026-12-26:') &&
+          entry.includes('threads') &&
+          entry.includes('https://roundfolio.net/tools/us-stock-tax'),
+      ),
+    ).toBe(true);
+    for (const entry of [...repoMat.naturalShareLogs, ...(repoMat.outreachPackLogs ?? [])]) {
+      expect(/@[a-z0-9._-]+/i.test(entry), `Personal handle leaked in maturation log: ${entry}`).toBe(
+        false,
+      );
+    }
+    expect(hasRecentOutreachLog(repoMat, Date.parse('2026-12-26T12:00:00Z'), 7)).toBe(true);
+
+    // Full report using repo maturation-state clears p3_outreach_pack_missing and surfaces Threads in MD, console & history
+    const report = await evaluateGrowthRsi({
+      repoRoot: REPO_ROOT,
+      prodProbeOverride: liveProbe,
+      analyticsOverride: analytics,
+      nowMs: Date.parse('2026-12-26T12:00:00Z'),
+    });
+    expect(report.topBottlenecks.some((b) => b.id === 'p3_outreach_pack_missing')).toBe(false);
+    expect(report.dauObjective?.channels.externalOutreach.threadsSessions).toBe(11);
+    expect(report.dauObjective?.channels.externalOutreach.loggedSharesCount).toBeGreaterThanOrEqual(1);
+
+    const historyEntry = createGrowthHistoryEntry(report);
+    expect(historyEntry.threadsSessions).toBe(11);
+    expect(historyEntry.outreachSessions).toBe(21);
+
+    const md = formatGrowthReportMarkdown(report);
+    const consoleText = formatGrowthConsoleSummary(report);
+    expect(md).toContain('외부 유입 (네이버 블로그, 카페, Threads)');
+    expect(md).toContain('스레드 11');
+    expect(md).not.toContain('—');
+    expect(consoleText).toContain('Outreach 21 sess (blog 5 / cafe 4 / threads 11)');
+    expect(consoleText).not.toContain('—');
+    for (const line of md.split(/\r?\n/)) {
+      const hm = /^#{1,6}\s+(.+)$/.exec(line);
+      if (hm) {
+        expect(hasDecorativePunctuation(hm[1]!), `Heading failed AGENTS.md: ${hm[1]}`).toBe(false);
+      }
     }
   });
 });

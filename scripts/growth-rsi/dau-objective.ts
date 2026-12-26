@@ -303,6 +303,7 @@ export function evaluateDauObjective(input: {
     externalOutreach: {
       bridgeBlogSessions: outreachBreakdown ? outreachBreakdown.bridge_blog.sessions : null,
       stockCafeSessions: outreachBreakdown ? outreachBreakdown.stock_cafe.sessions : null,
+      threadsSessions: outreachBreakdown ? (outreachBreakdown.threads?.sessions ?? 0) : null,
       otherExternalSessions: outreachBreakdown ? outreachBreakdown.other_external.sessions : null,
       totalSessions: outreachBreakdown ? outreachBreakdown.total.sessions : null,
       totalEngagedSessions: outreachBreakdown ? outreachBreakdown.total.engagedSessions : null,

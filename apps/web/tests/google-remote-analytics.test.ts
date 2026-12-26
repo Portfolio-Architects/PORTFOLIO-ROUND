@@ -19,7 +19,10 @@ import {
 } from '../../../scripts/analytics/google-auth.js';
 import {
   buildGa4TrafficQualityAnalysis,
+  buildOutreachBreakdown,
   classifyGa4TechRowAnomalies,
+  classifyOutreachChannelFromHost,
+  classifyOutreachChannelFromSource,
   collectRoundGa4Summary,
   discoverGa4Properties,
   isGaIgnoreProbeLandingPage,
@@ -2011,5 +2014,266 @@ describe('google remote analytics (GA4 + Search Console)', () => {
     expect(formatted).toContain('MOBILE: 0 clicks, 37 imp, CTR 0.0%, pos 10.86');
     expect(formatted).toContain('Query x Page (striking distance <=20 highlighted):');
     expect(formatted).toContain('해외주식 양도소득세 계산 -> /tools/us-stock-tax: 0 clicks, 2 imp, CTR 0.0%, pos 5 [striking]');
+  });
+
+  it('attributes Threads referrer hosts and UTM/source tokens without double-counting and surfaces threads in CLI report', async () => {
+    for (const host of [
+      'threads.net',
+      'www.threads.net',
+      'l.threads.net',
+      'm.threads.net',
+      'threads.com',
+      'www.threads.com',
+      'l.threads.com',
+      'sub.threads.com',
+      'L.THREADS.COM.',
+    ]) {
+      expect(classifyOutreachChannelFromHost(host), `host=${host}`).toBe('threads');
+    }
+    for (const spoof of ['threads.net.evil.example', 'evilthreads.net', 'notthreads.com', 'threads.org']) {
+      expect(classifyOutreachChannelFromHost(spoof), `spoof=${spoof}`).toBe('other_external');
+    }
+    expect(classifyOutreachChannelFromHost('roundfolio.net')).toBeNull();
+    expect(classifyOutreachChannelFromHost('search.naver.com')).toBeNull();
+
+    for (const src of [
+      'threads',
+      'THREADS',
+      'threads.net',
+      'www.threads.net',
+      'l.threads.net',
+      'threads.com',
+      'www.threads.com',
+      'l.threads.com',
+      'm.threads.com',
+      'barcelona',
+    ]) {
+      expect(classifyOutreachChannelFromSource(src), `source=${src}`).toBe('threads');
+    }
+    expect(classifyOutreachChannelFromSource('threads.net.evil.example')).toBeNull();
+    expect(classifyOutreachChannelFromSource('evilthreads.com')).toBeNull();
+
+    // 1. Source > Referrer: takes source bucket cleanly without double-counting or leaking into other_external
+    const srcHeavy = buildOutreachBreakdown(
+      [
+        {
+          pageReferrer: 'https://l.threads.net/?u=https%3A%2F%2Froundfolio.net%2Ftools%2Fus-stock-tax',
+          landingPage: '/tools/us-stock-tax',
+          referrerType: 'external',
+          sessions: 5,
+          activeUsers: 4,
+          engagedSessions: 4,
+          userEngagementDurationSec: 400,
+        },
+        {
+          pageReferrer: 'https://www.threads.com/t/us-stock-tax-card',
+          landingPage: '/tools/us-stock-tax',
+          referrerType: 'external',
+          sessions: 3,
+          activeUsers: 3,
+          engagedSessions: 2,
+          userEngagementDurationSec: 210,
+        },
+        {
+          pageReferrer: 'https://m.blog.naver.com/post/1',
+          landingPage: '/tools/us-stock-tax',
+          referrerType: 'external',
+          sessions: 6,
+          activeUsers: 5,
+          engagedSessions: 5,
+          userEngagementDurationSec: 500,
+        },
+        {
+          pageReferrer: 'https://cafe.naver.com/stock/2',
+          landingPage: '/tools/us-stock-tax',
+          referrerType: 'external',
+          sessions: 4,
+          activeUsers: 4,
+          engagedSessions: 3,
+          userEngagementDurationSec: 320,
+        },
+        {
+          pageReferrer: 'https://t.co/sample',
+          landingPage: '/tools/us-stock-tax',
+          referrerType: 'external',
+          sessions: 2,
+          activeUsers: 2,
+          engagedSessions: 1,
+          userEngagementDurationSec: 90,
+        },
+      ],
+      [
+        {
+          channel: 'Organic Social',
+          source: 'threads',
+          medium: 'social',
+          sessions: 7,
+          activeUsers: 6,
+          engagedSessions: 6,
+          userEngagementDurationSec: 600,
+        },
+        {
+          channel: 'Organic Social',
+          source: 'barcelona',
+          medium: 'social',
+          sessions: 3,
+          activeUsers: 3,
+          engagedSessions: 2,
+          userEngagementDurationSec: 180,
+        },
+        {
+          channel: 'Referral',
+          source: 'l.threads.net',
+          medium: 'referral',
+          sessions: 2,
+          activeUsers: 2,
+          engagedSessions: 2,
+          userEngagementDurationSec: 150,
+        },
+        {
+          channel: 'Referral',
+          source: 'bridge_blog',
+          medium: 'post',
+          sessions: 6,
+          activeUsers: 5,
+          engagedSessions: 5,
+          userEngagementDurationSec: 500,
+        },
+        {
+          channel: 'Referral',
+          source: 'stock_cafe',
+          medium: 'post',
+          sessions: 2,
+          activeUsers: 2,
+          engagedSessions: 1,
+          userEngagementDurationSec: 100,
+        },
+      ],
+    );
+    expect(srcHeavy.bridge_blog.sessions).toBe(6);
+    expect(srcHeavy.stock_cafe.sessions).toBe(4);
+    expect(srcHeavy.threads.sessions).toBe(12);
+    expect(srcHeavy.threads.engagedSessions).toBe(10);
+    expect(srcHeavy.other_external.sessions).toBe(2);
+    expect(srcHeavy.total.sessions).toBe(24);
+    expect(srcHeavy.total.engagedSessions).toBe(19);
+
+    // 2. Referrer > Source: takes referrer bucket cleanly without double-counting
+    const refHeavy = buildOutreachBreakdown(
+      [
+        {
+          pageReferrer: 'https://threads.net/',
+          landingPage: '/tools/us-stock-tax',
+          referrerType: 'external',
+          sessions: 9,
+          activeUsers: 8,
+          engagedSessions: 7,
+          userEngagementDurationSec: 700,
+        },
+        {
+          pageReferrer: 'https://l.threads.com/',
+          landingPage: '/tools/us-stock-tax',
+          referrerType: 'external',
+          sessions: 4,
+          activeUsers: 4,
+          engagedSessions: 3,
+          userEngagementDurationSec: 300,
+        },
+      ],
+      [
+        {
+          channel: 'Organic Social',
+          source: 'barcelona',
+          medium: 'social',
+          sessions: 3,
+          activeUsers: 3,
+          engagedSessions: 2,
+          userEngagementDurationSec: 200,
+        },
+      ],
+    );
+    expect(refHeavy.threads.sessions).toBe(13);
+    expect(refHeavy.other_external.sessions).toBe(0);
+    expect(refHeavy.total.sessions).toBe(13);
+
+    // 3. End-to-end collectRoundGa4Summary + formatHumanReport surfaces threads channel
+    const summary = await collectRoundGa4Summary({
+      accessToken: 'tok-threads',
+      propertyId: '545224328',
+      days: 7,
+      fetchImpl: async (_input, init) => {
+        const body = JSON.parse(String(init?.body ?? '{}')) as {
+          dimensions?: Array<{ name: string }>;
+          dimensionFilter?: { filter?: { stringFilter?: { value?: string } } };
+        };
+        const dims = (body.dimensions ?? []).map((d) => d.name);
+        const isKr = body.dimensionFilter?.filter?.stringFilter?.value === 'South Korea';
+        if (dims.includes('pageReferrer') && isKr) {
+          return makeJsonResponse({
+            rows: [
+              {
+                dimensionValues: [
+                  { value: 'https://l.threads.com/' },
+                  { value: '/tools/us-stock-tax' },
+                ],
+                metricValues: [{ value: '5' }, { value: '5' }, { value: '4' }, { value: '380' }],
+              },
+              {
+                dimensionValues: [
+                  { value: 'https://cafe.naver.com/stock/1' },
+                  { value: '/tools/us-stock-tax' },
+                ],
+                metricValues: [{ value: '3' }, { value: '3' }, { value: '2' }, { value: '210' }],
+              },
+              {
+                dimensionValues: [
+                  { value: 'https://news.ycombinator.com/' },
+                  { value: '/' },
+                ],
+                metricValues: [{ value: '1' }, { value: '1' }, { value: '1' }, { value: '60' }],
+              },
+            ],
+          });
+        }
+        if (dims.includes('sessionSource')) {
+          return makeJsonResponse({
+            rows: [
+              {
+                dimensionValues: [
+                  { value: 'Organic Social' },
+                  { value: 'threads' },
+                  { value: 'social' },
+                ],
+                metricValues: [{ value: '8' }, { value: '7' }, { value: '6' }, { value: '620' }],
+              },
+              {
+                dimensionValues: [
+                  { value: 'Referral' },
+                  { value: 'bridge_blog' },
+                  { value: 'post' },
+                ],
+                metricValues: [{ value: '4' }, { value: '4' }, { value: '3' }, { value: '300' }],
+              },
+            ],
+          });
+        }
+        return makeJsonResponse({ rows: [] });
+      },
+    });
+    expect(summary.outreachBreakdown?.bridge_blog.sessions).toBe(4);
+    expect(summary.outreachBreakdown?.stock_cafe.sessions).toBe(3);
+    expect(summary.outreachBreakdown?.threads.sessions).toBe(8);
+    expect(summary.outreachBreakdown?.other_external.sessions).toBe(1);
+    expect(summary.outreachBreakdown?.total.sessions).toBe(16);
+
+    const human = formatHumanReport({
+      authIdentity: 'OAuth Read-Only',
+      authKind: 'authorized_user',
+      ga4: { status: 'ok', discoveredProperties: [], summary },
+      gsc: { status: 'skipped', discoveredSites: [] },
+    });
+    expect(human).toContain(
+      'External Outreach: Total 16 sessions (12 engaged) | bridge_blog 4 | stock_cafe 3 | threads 8 | other_external 1',
+    );
   });
 });

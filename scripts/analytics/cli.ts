@@ -238,7 +238,7 @@ export function formatHumanReport(result: RemoteAnalyticsResult): string {
       if (s.outreachBreakdown) {
         const ob = s.outreachBreakdown;
         lines.push(
-          `External Outreach: Total ${ob.total.sessions} sessions (${ob.total.engagedSessions} engaged) | bridge_blog ${ob.bridge_blog.sessions} | stock_cafe ${ob.stock_cafe.sessions} | other_external ${ob.other_external.sessions}`,
+          `External Outreach: Total ${ob.total.sessions} sessions (${ob.total.engagedSessions} engaged) | bridge_blog ${ob.bridge_blog.sessions} | stock_cafe ${ob.stock_cafe.sessions} | threads ${ob.threads?.sessions ?? 0} | other_external ${ob.other_external.sessions}`,
         );
       }
 

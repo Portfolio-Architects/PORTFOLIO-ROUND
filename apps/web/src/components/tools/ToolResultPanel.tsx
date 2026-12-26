@@ -571,7 +571,6 @@ export function ToolResultPanel({
             pngFilename={conditionShare.pngFilename}
             strategyCode={strategyCode}
             compact={true}
-            hint="현재 입력 조건 그대로 다시 열 수 있는 링크·요약·PNG 카드입니다."
           />
         )}
       </div>

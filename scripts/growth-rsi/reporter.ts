@@ -36,6 +36,7 @@ export function createGrowthHistoryEntry(report: GrowthReport): GrowthHistoryEnt
           dau7dAvg: dau.currentKoreaHuman7dAvgDau,
           naverSearchSessions: dau.channels.naverSearch.sessions,
           outreachSessions: dau.channels.externalOutreach.totalSessions,
+          threadsSessions: dau.channels.externalOutreach.threadsSessions,
           toolInteractionEvents: dau.channels.toolAndShare.toolEvents,
           shareEvents: dau.channels.toolAndShare.shareEvents,
         }
@@ -107,7 +108,7 @@ export function formatGrowthReportMarkdown(report: GrowthReport): string {
       `| 네이버 검색 | 세션 ${naverCh.sessions ?? 'N/A'} · 유저 ${naverCh.activeUsers ?? 'N/A'} | PC ${naverCh.pcSessions ?? 'N/A'} · 모바일 ${naverCh.mobileSessions ?? 'N/A'} · 참여 ${naverCh.engagedSessions ?? 'N/A'} |`,
     );
     lines.push(
-      `| 외부 브리지와 주식 카페 | 총 세션 ${outCh.totalSessions ?? 'N/A'} · 참여 ${outCh.totalEngagedSessions ?? 'N/A'} | 블로그 ${outCh.bridgeBlogSessions ?? 'N/A'} · 카페 ${outCh.stockCafeSessions ?? 'N/A'} · 기타 ${outCh.otherExternalSessions ?? 'N/A'} (실행 로그 ${outCh.loggedPacksCount}건 / 공유 ${outCh.loggedSharesCount}건) |`,
+      `| 외부 유입 (네이버 블로그, 카페, Threads) | 총 세션 ${outCh.totalSessions ?? 'N/A'} · 참여 ${outCh.totalEngagedSessions ?? 'N/A'} | 블로그 ${outCh.bridgeBlogSessions ?? 'N/A'} · 카페 ${outCh.stockCafeSessions ?? 'N/A'} · 스레드 ${outCh.threadsSessions ?? 'N/A'} · 기타 ${outCh.otherExternalSessions ?? 'N/A'} (실행 로그 ${outCh.loggedPacksCount}건 / 공유 ${outCh.loggedSharesCount}건) |`,
     );
     lines.push(
       `| 도구 사용과 공유 | 도구 ${toolCh.toolEvents ?? 'N/A'}건 · 공유 ${toolCh.shareEvents ?? 'N/A'}건 | 라이브 핵심 허브 ${toolCh.liveHubCount}/${toolCh.targetHubCount}개 · 전체 이벤트 ${toolCh.totalCustomEvents ?? 'N/A'}건 |`,
@@ -306,7 +307,7 @@ export function formatGrowthConsoleSummary(report: GrowthReport): string {
       `North Star DAU 100: ${dauVal} | D-${dau.daysRemaining} (${dau.deadlineDate}) | Next ${dau.currentMilestone.id} (${dau.currentMilestone.targetDau}/day by ${dau.currentMilestone.targetDate})`,
     );
     lines.push(
-      `4-Channel Split:    GSC ${dau.channels.googleSearch.clicks ?? 0} clicks | Naver ${dau.channels.naverSearch.sessions ?? 0} sess | Outreach ${dau.channels.externalOutreach.totalSessions ?? 0} sess (blog ${dau.channels.externalOutreach.bridgeBlogSessions ?? 0} / cafe ${dau.channels.externalOutreach.stockCafeSessions ?? 0}) | Tool/Share ${dau.channels.toolAndShare.toolEvents ?? 0}/${dau.channels.toolAndShare.shareEvents ?? 0}`,
+      `4-Channel Split:    GSC ${dau.channels.googleSearch.clicks ?? 0} clicks | Naver ${dau.channels.naverSearch.sessions ?? 0} sess | Outreach ${dau.channels.externalOutreach.totalSessions ?? 0} sess (blog ${dau.channels.externalOutreach.bridgeBlogSessions ?? 0} / cafe ${dau.channels.externalOutreach.stockCafeSessions ?? 0} / threads ${dau.channels.externalOutreach.threadsSessions ?? 0}) | Tool/Share ${dau.channels.toolAndShare.toolEvents ?? 0}/${dau.channels.toolAndShare.shareEvents ?? 0}`,
     );
   }
   lines.push(

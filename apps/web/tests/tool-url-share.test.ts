@@ -307,4 +307,83 @@ describe('Condition-preserving URL serialization, restoration & 1-click share pa
       expect(src).not.toContain('client:load');
     }
   });
+
+  it('formats crisp 2-3 line Threads-ready share summaries without raw markdown and mentions Threads in ToolQuickShareBar hint', async () => {
+    const urlState = await import('../src/lib/tools/url-state.js');
+    const clean = urlState.buildShareSummary({
+      headline: '**해외주식 예상 양도세 165만 원**',
+      detail: '==수익 1,000만 원== 기준',
+      conditionUrl: `${ORIGIN}/tools/us-stock-tax?gain=1000&sh=1`,
+    });
+    const cleanLines = clean.split('\n');
+    expect(cleanLines).toHaveLength(3);
+    expect(cleanLines[0]).toBe('해외주식 예상 양도세 165만 원');
+    expect(cleanLines[1]).toBe('수익 1,000만 원 기준');
+    expect(cleanLines[2]).toBe(`${ORIGIN}/tools/us-stock-tax?gain=1000&sh=1`);
+    expect(clean).not.toContain('**');
+    expect(clean).not.toContain('==');
+
+    const noUrl = urlState.buildShareSummary({
+      headline: '세후 월 실수령 143만 원',
+      detail: '연 금융소득 2,200만 원 피부양자 기준',
+      conditionUrl: `${ORIGIN}/tools/dividend-tax?sh=1`,
+      includeUrl: false,
+    });
+    expect(noUrl.split('\n')).toHaveLength(2);
+    expect(noUrl).not.toContain('https://');
+
+    const usTaxCfg = urlState.buildUsStockTaxConditionShareConfig({
+      origin: ORIGIN,
+      gainMan: 1_000,
+      lossMan: 0,
+      tlh: false,
+      split: false,
+      gift: false,
+      naiveTaxKrw: 1_650_000,
+      finalTaxKrw: 1_650_000,
+      taxSavedKrw: 0,
+      defenseRatePct: 0,
+      strategyLabel: '기본 공제',
+    });
+    const usLines = usTaxCfg.summaryText.split('\n');
+    expect(usLines).toHaveLength(3);
+    expect(usLines[2]).toBe(usTaxCfg.conditionUrl);
+    expect(usTaxCfg.summaryText).not.toContain('**');
+
+    const accSummary = urlState.buildTaxSavingAccountsConditionSummary({
+      presetLabel: 'S&P500',
+      bracketLabel: '5,500만 이하',
+      monthlyMan: 50,
+      years: 15,
+      strategyLabel: '연금·ISA 절세 조합',
+      selectedNetKrw: 185_000_000,
+      directNetKrw: 168_000_000,
+      diffKrw: 17_000_000,
+      conditionUrl: `${ORIGIN}/tools/tax-saving-accounts?sh=1`,
+    });
+    expect(accSummary.split('\n')).toHaveLength(3);
+    expect(accSummary.split('\n')[2]).toBe(`${ORIGIN}/tools/tax-saving-accounts?sh=1`);
+    expect(accSummary).not.toContain('**');
+
+    const divResult = calculateDividendTax(DIVIDEND_PRESETS[2]!.input);
+    const divUrl = urlState.buildDividendTaxConditionUrl(ORIGIN, DIVIDEND_PRESETS[2]!.input);
+    const divSummary = urlState.buildDividendTaxConditionSummary(divResult, divUrl);
+    expect(divSummary.split('\n')).toHaveLength(3);
+    expect(divSummary.split('\n')[2]).toBe(divUrl);
+    expect(divSummary).not.toContain('**');
+
+    const shareBarSrc = fs.readFileSync(
+      path.resolve(import.meta.dirname, '../src/components/tools/ToolQuickShareBar.tsx'),
+      'utf-8',
+    );
+    expect(shareBarSrc).toContain('쓰레드·블로그·카페에 바로 붙여넣을 수 있습니다');
+
+    const resultPanelSrc = fs.readFileSync(
+      path.resolve(import.meta.dirname, '../src/components/tools/ToolResultPanel.tsx'),
+      'utf-8',
+    );
+    expect(resultPanelSrc).toContain('<ToolQuickShareBar');
+    expect(resultPanelSrc).not.toMatch(/<ToolQuickShareBar[\s\S]*?hint=/);
+  });
 });
+

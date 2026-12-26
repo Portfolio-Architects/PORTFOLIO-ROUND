@@ -434,3 +434,283 @@ export function getCuratedSiblingBriefingSlugs(slug: string): readonly string[] 
   const key = typeof slug === 'string' ? slug.trim() : '';
   return key ? (TOOLS_FAQ_SIBLING_CLUSTER_MAP[key] ?? []) : [];
 }
+
+export type SocialLandingToolId = Exclude<InteractiveHubId, 'investor-life'>;
+
+export interface SocialLandingContext {
+  toolId: SocialLandingToolId;
+  isThreads: boolean;
+  hasPreset: boolean;
+  isSharedCondition: boolean;
+  matchedByRefererOnly: boolean;
+  leadLabel: string | null;
+  message: string;
+  resetHref: string | null;
+}
+
+export interface ToolNextCheckLink {
+  id: SocialLandingToolId;
+  href: string;
+  label: string;
+}
+
+const TOOL_NEXT_CHECK_LINKS: Readonly<
+  Record<SocialLandingToolId, readonly [ToolNextCheckLink, ToolNextCheckLink]>
+> = {
+  'us-stock-tax': [
+    { id: 'dependent-1m-check', href: '/tools/dependent-1m-check', label: '부양가족 100만 원 체크' },
+    { id: 'tax-saving-accounts', href: '/tools/tax-saving-accounts', label: '절세 3종 계좌 비교' },
+  ],
+  'tax-saving-accounts': [
+    { id: 'us-etf-real-cost', href: '/tools/us-etf-real-cost', label: '미국 ETF 실부담비용 비교' },
+    { id: 'productive-isa', href: '/tools/productive-isa', label: '2027 생산적금융 ISA 비교' },
+  ],
+  'dividend-tax': [
+    { id: 'tax-saving-accounts', href: '/tools/tax-saving-accounts', label: '절세 3종 계좌 비교' },
+    { id: 'productive-isa', href: '/tools/productive-isa', label: '2027 생산적금융 ISA 비교' },
+  ],
+  'us-etf-real-cost': [
+    { id: 'tax-saving-accounts', href: '/tools/tax-saving-accounts', label: '절세 3종 계좌 비교' },
+    { id: 'productive-isa', href: '/tools/productive-isa', label: '2027 생산적금융 ISA 비교' },
+  ],
+  'productive-isa': [
+    { id: 'tax-saving-accounts', href: '/tools/tax-saving-accounts', label: '절세 3종 계좌 비교' },
+    { id: 'dividend-tax', href: '/tools/dividend-tax', label: '배당소득세 건보료 체크' },
+  ],
+  'dependent-1m-check': [
+    { id: 'us-stock-tax', href: '/tools/us-stock-tax', label: '해외주식 양도세 계산' },
+    { id: 'dividend-tax', href: '/tools/dividend-tax', label: '배당소득세 건보료 체크' },
+  ],
+};
+
+export function getToolNextCheckLinks(
+  toolId: SocialLandingToolId,
+): readonly [ToolNextCheckLink, ToolNextCheckLink] {
+  return TOOL_NEXT_CHECK_LINKS[toolId];
+}
+
+const TOOL_PRESET_KEYS: Readonly<Record<SocialLandingToolId, readonly string[]>> = {
+  'us-stock-tax': ['mode', 'limit', 'intent', 'realized', 'buy', 'cur', 'gain', 'loss', 'tlh', 'split', 'gift'],
+  'tax-saving-accounts': ['preset', 'bracket', 'monthly', 'years', 'strategy', 'withdraw'],
+  'dividend-tax': ['kr', 'us', 'int', 'other', 'ins', 'gu', 'ns', 'hp', 'dividend'],
+  'us-etf-real-cost': ['index', 'monthly', 'years', 'bracket', 'provider'],
+  'productive-isa': ['age', 'salary', 'military', 'fin_tax', 'annual', 'us_pct', 'yield', 'years'],
+  'dependent-1m-check': ['rel', 'child_count', 'gain', 'loss', 'div', 'dividend', 'other', 'bracket', 'medical', 'tuition'],
+};
+
+const INDEX_SHORT_LABELS: Readonly<Record<string, string>> = {
+  sp500: 'S&P500',
+  nasdaq100: '나스닥100',
+  us_dividend: '미국 배당성장',
+};
+
+const RELATION_SHORT_LABELS: Readonly<Record<string, string>> = {
+  child: '자녀',
+  spouse: '배우자',
+  parent: '부모님',
+};
+
+const NHIS_SHORT_LABELS: Readonly<Record<string, string>> = {
+  employee: '직장가입자',
+  dependent: '피부양자',
+  local: '지역가입자',
+};
+
+function isThreadsSourceToken(raw: string | null | undefined): boolean {
+  if (!raw) return false;
+  const v = raw.trim().toLowerCase();
+  return (
+    v === 'threads' ||
+    v === 'threads.net' ||
+    v === 'threads.com' ||
+    v.startsWith('threads_') ||
+    v.startsWith('threads-')
+  );
+}
+
+function isThreadsRefererUrl(referer: string | null | undefined): boolean {
+  if (!referer) return false;
+  try {
+    const host = new URL(referer.trim()).hostname.toLowerCase();
+    return host === 'threads.net' || host === 'threads.com' || host.endsWith('.threads.net') || host.endsWith('.threads.com');
+  } catch {
+    return false;
+  }
+}
+
+function hasAnyPresetQueryParam(
+  toolId: SocialLandingToolId,
+  sp: URLSearchParams | null | undefined,
+): boolean {
+  if (!sp) return false;
+  if (toolId === 'us-stock-tax') return parseUsStockTaxPresetQuery(sp) !== null;
+  if (toolId === 'tax-saving-accounts') return parseTaxSavingAccountsPresetQuery(sp) !== null;
+  if (toolId === 'dividend-tax' && sp.get('sh') === '1' && sp.has('ct') && sp.has('br')) {
+    return ['kr', 'us', 'int', 'other', 'ns', 'gu', 'hp', 'dividend'].some((k) => Boolean(sp.get(k)?.trim()));
+  }
+  return TOOL_PRESET_KEYS[toolId].some((k) => Boolean(sp.get(k)?.trim()));
+}
+
+function parseLoosePositiveInt(raw: string | null): number | null {
+  if (!raw) return null;
+  const clean = raw.trim().replace(/,/g, '');
+  if (!/^\d{1,7}$/.test(clean)) return null;
+  const num = Number(clean);
+  return Number.isFinite(num) ? num : null;
+}
+
+function describeToolPresetDetail(
+  toolId: SocialLandingToolId,
+  sp: URLSearchParams | null | undefined,
+): string | null {
+  if (!sp) return null;
+  if (toolId === 'us-stock-tax') {
+    if (sp.get('mode') === 'reverse') {
+      return sp.get('limit') === 'dependent_100m'
+        ? '부양가족 100만 원 매도 수량'
+        : '250만 원 비과세 매도 수량';
+    }
+    const gain = parseLoosePositiveInt(sp.get('gain'));
+    const loss = parseLoosePositiveInt(sp.get('loss'));
+    if (gain !== null && loss !== null && loss > 0) {
+      return `수익 ${gain.toLocaleString('ko-KR')}만 원, 손실 ${loss.toLocaleString('ko-KR')}만 원`;
+    }
+    if (gain !== null) return `수익 ${gain.toLocaleString('ko-KR')}만 원`;
+    return null;
+  }
+
+  if (toolId === 'tax-saving-accounts' || toolId === 'us-etf-real-cost') {
+    const parts: string[] = [];
+    const idxKey = sp.get(toolId === 'tax-saving-accounts' ? 'preset' : 'index');
+    if (idxKey && INDEX_SHORT_LABELS[idxKey]) parts.push(INDEX_SHORT_LABELS[idxKey]!);
+    const monthly = parseLoosePositiveInt(sp.get('monthly'));
+    if (monthly !== null && monthly > 0) parts.push(`월 ${monthly.toLocaleString('ko-KR')}만 원`);
+    const years = parseLoosePositiveInt(sp.get('years'));
+    if (years !== null && years > 0) parts.push(`${years}년`);
+    return parts.length > 0 ? parts.join(', ') : null;
+  }
+
+  if (toolId === 'dividend-tax') {
+    const kr = parseLoosePositiveInt(sp.get('kr')) ?? 0;
+    const us = parseLoosePositiveInt(sp.get('us')) ?? 0;
+    const intr = parseLoosePositiveInt(sp.get('int')) ?? 0;
+    const divAlias = parseLoosePositiveInt(sp.get('dividend')) ?? 0;
+    const total = kr + us + intr + divAlias;
+    const ins = sp.get('ins');
+    const insLabel = ins ? NHIS_SHORT_LABELS[ins] : undefined;
+    if (total > 0 && insLabel) return `연 금융소득 ${total.toLocaleString('ko-KR')}만 원, ${insLabel}`;
+    if (total > 0) return `연 금융소득 ${total.toLocaleString('ko-KR')}만 원`;
+    return insLabel ? `${insLabel} 기준` : null;
+  }
+
+  if (toolId === 'productive-isa') {
+    const parts: string[] = [];
+    const age = parseLoosePositiveInt(sp.get('age'));
+    if (age !== null && age > 0) parts.push(`만 ${age}세`);
+    const salary = parseLoosePositiveInt(sp.get('salary'));
+    if (salary !== null && salary > 0) parts.push(`연봉 ${salary.toLocaleString('ko-KR')}만 원`);
+    const annual = parseLoosePositiveInt(sp.get('annual'));
+    if (annual !== null && annual > 0 && parts.length < 2) {
+      parts.push(`연 투자 ${annual.toLocaleString('ko-KR')}만 원`);
+    }
+    return parts.length > 0 ? parts.join(', ') : null;
+  }
+
+  if (toolId === 'dependent-1m-check') {
+    const rel = sp.get('rel');
+    const relLabel = rel ? RELATION_SHORT_LABELS[rel] : undefined;
+    const gain = parseLoosePositiveInt(sp.get('gain'));
+    const div = parseLoosePositiveInt(sp.get('div')) ?? parseLoosePositiveInt(sp.get('dividend'));
+    if (relLabel && gain !== null && gain > 0) {
+      return `${relLabel} 해외주식 차익 ${gain.toLocaleString('ko-KR')}만 원`;
+    }
+    if (gain !== null && gain > 0) return `해외주식 차익 ${gain.toLocaleString('ko-KR')}만 원`;
+    if (relLabel && div !== null && div > 0) return `${relLabel} 배당 ${div.toLocaleString('ko-KR')}만 원`;
+    return relLabel ? `${relLabel} 공제 기준` : null;
+  }
+
+  return null;
+}
+
+/**
+ * Resolves a lightweight SSR landing context notice when a visitor arrives from Threads
+ * (`utm_source=threads`/`threads.net`/`threads.com` or Threads Referer) or with active
+ * calculator preset query parameters. Returns `null` on clean direct/organic visits.
+ */
+export function resolveSocialLandingContext(params: {
+  toolId: SocialLandingToolId;
+  searchParams: URLSearchParams | null | undefined;
+  referer?: string | null;
+  hasActivePreset?: boolean;
+  hasSharedBenchmark?: boolean;
+}): SocialLandingContext | null {
+  const { toolId, searchParams, referer, hasActivePreset, hasSharedBenchmark = false } = params;
+  const isThreadsQuery =
+    isThreadsSourceToken(searchParams?.get('utm_source')) ||
+    isThreadsSourceToken(searchParams?.get('ref')) ||
+    isThreadsSourceToken(searchParams?.get('src'));
+  const isThreadsRef = isThreadsRefererUrl(referer);
+  const isThreads = isThreadsQuery || isThreadsRef;
+
+  const hasPreset =
+    typeof hasActivePreset === 'boolean'
+      ? hasActivePreset
+      : hasAnyPresetQueryParam(toolId, searchParams);
+
+  if (!isThreads && (!hasPreset || hasSharedBenchmark)) {
+    return null;
+  }
+
+  const isSharedCondition = Boolean(hasPreset && searchParams?.get('sh') === '1');
+  const detail = hasPreset ? describeToolPresetDetail(toolId, searchParams) : null;
+  const canonicalPath = `/tools/${toolId}`;
+  const matchedByRefererOnly = Boolean(
+    isThreadsRef && !isThreadsQuery && !hasPreset && (!searchParams || [...searchParams.keys()].length === 0),
+  );
+
+  if (isThreads && hasPreset) {
+    return {
+      toolId,
+      isThreads: true,
+      hasPreset: true,
+      isSharedCondition,
+      matchedByRefererOnly,
+      leadLabel: '쓰레드 예시',
+      message: detail
+        ? `${detail} 값이 미리 채워졌습니다. 내 숫자로 바로 바꿔 계산해 보세요.`
+        : '예시 값이 미리 채워졌습니다. 내 숫자로 바로 바꿔 계산해 보세요.',
+      resetHref: canonicalPath,
+    };
+  }
+
+  if (isThreads) {
+    return {
+      toolId,
+      isThreads: true,
+      hasPreset: false,
+      isSharedCondition: false,
+      matchedByRefererOnly,
+      leadLabel: '쓰레드에서 연결됨',
+      message: hasSharedBenchmark
+        ? '공유된 결과와 내 조건을 로그인 없이 바로 비교해 보세요.'
+        : '내 숫자를 넣으면 로그인 없이 바로 계산됩니다.',
+      resetHref: null,
+    };
+  }
+
+  return {
+    toolId,
+    isThreads: false,
+    hasPreset: true,
+    isSharedCondition,
+    matchedByRefererOnly: false,
+    leadLabel: isSharedCondition ? '공유된 조건' : '예시 조건',
+    message: detail
+      ? `${detail} 값이 미리 채워졌습니다. 내 숫자로 바로 바꿔 계산해 보세요.`
+      : isSharedCondition
+        ? '공유된 입력 조건이 미리 채워졌습니다. 내 숫자로 바로 바꿔 계산해 보세요.'
+        : '예시 조건이 미리 채워졌습니다. 내 숫자로 바로 바꿔 계산해 보세요.',
+    resetHref: canonicalPath,
+  };
+}
+

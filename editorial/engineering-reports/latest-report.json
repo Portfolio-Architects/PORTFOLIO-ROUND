@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-26T05:14:20.881Z",
+  "generatedAt": "2026-12-26T07:21:35.804Z",
   "git": {
-    "branch": "feat/growth-rsi-multicycle-swarm",
-    "commitSha": "9850829",
+    "branch": "feat/threads-tax-rsi",
+    "commitSha": "6570e46",
     "dirty": true
   },
   "budgets": {
@@ -57,14 +57,14 @@
         "label": "테스트와 회귀 방어",
         "score": 18,
         "maxScore": 18,
-        "summary": "단위 테스트 781통과/0실패, 억제 주석 0건, E2E skipped"
+        "summary": "단위 테스트 796통과/0실패, 억제 주석 0건, E2E skipped"
       },
       {
         "id": "performance_bundle",
         "label": "성능과 번들 효율",
         "score": 20,
         "maxScore": 20,
-        "summary": "클라이언트 JS 458.7KB(최대 청크 77.9KB), 워커 686.3KB, 외부 JSON 105.1KB, 평균 TTFB 477ms"
+        "summary": "클라이언트 JS 458.4KB(최대 청크 77.9KB), 워커 688.8KB, 외부 JSON 105.1KB, 평균 TTFB 640ms"
       },
       {
         "id": "security_infra",
@@ -95,7 +95,7 @@
       "label": "ESLint",
       "command": "npm run lint",
       "status": "passed",
-      "durationMs": 26146,
+      "durationMs": 28026,
       "exitCode": 0,
       "summary": "0 errors, 0 warnings",
       "errorCount": 0,
@@ -103,14 +103,14 @@
     },
     "typecheck": {
       "status": "passed",
-      "durationMs": 88420,
+      "durationMs": 88469,
       "workspaces": [
         {
           "id": "typecheck:packages/shared",
           "label": "packages/shared",
           "command": "npm run typecheck --workspace=packages/shared",
           "status": "passed",
-          "durationMs": 3345,
+          "durationMs": 4077,
           "exitCode": 0,
           "summary": "0 errors"
         },
@@ -119,7 +119,7 @@
           "label": "packages/pipeline",
           "command": "npm run typecheck --workspace=packages/pipeline",
           "status": "passed",
-          "durationMs": 3422,
+          "durationMs": 3732,
           "exitCode": 0,
           "summary": "0 errors"
         },
@@ -128,7 +128,7 @@
           "label": "apps/web",
           "command": "npm run typecheck --workspace=apps/web",
           "status": "passed",
-          "durationMs": 67256,
+          "durationMs": 66940,
           "exitCode": 0,
           "summary": "0 errors, 0 warnings, 0 hints"
         },
@@ -137,7 +137,7 @@
           "label": "scripts/app-rsi",
           "command": "npm run typecheck:app-rsi",
           "status": "passed",
-          "durationMs": 10689,
+          "durationMs": 10178,
           "exitCode": 0,
           "summary": "0 errors"
         },
@@ -146,7 +146,7 @@
           "label": "scripts/pipeline-rsi",
           "command": "npm run typecheck:pipeline-rsi",
           "status": "passed",
-          "durationMs": 3708,
+          "durationMs": 3542,
           "exitCode": 0,
           "summary": "0 errors"
         }
@@ -158,14 +158,14 @@
     },
     "build": {
       "status": "passed",
-      "durationMs": 30284,
+      "durationMs": 30621,
       "workspaces": [
         {
           "id": "build:packages/shared",
           "label": "packages/shared",
           "command": "npm run build --workspace=packages/shared",
           "status": "passed",
-          "durationMs": 3631,
+          "durationMs": 3585,
           "exitCode": 0,
           "summary": "built in 3.6s"
         },
@@ -174,7 +174,7 @@
           "label": "packages/pipeline",
           "command": "npm run build --workspace=packages/pipeline",
           "status": "passed",
-          "durationMs": 3748,
+          "durationMs": 3657,
           "exitCode": 0,
           "summary": "built in 3.7s"
         },
@@ -183,25 +183,25 @@
           "label": "apps/web",
           "command": "npm run build --workspace=apps/web",
           "status": "passed",
-          "durationMs": 22905,
+          "durationMs": 23379,
           "exitCode": 0,
-          "summary": "built in 22.9s"
+          "summary": "built in 23.4s"
         }
       ]
     },
     "unitTests": {
       "status": "passed",
-      "durationMs": 94756,
-      "totalFilesPassed": 85,
+      "durationMs": 87033,
+      "totalFilesPassed": 86,
       "totalFilesFailed": 0,
-      "totalTestsPassed": 781,
+      "totalTestsPassed": 796,
       "totalTestsFailed": 0,
       "totalTestsSkipped": 0,
       "workspaces": [
         {
           "workspace": "packages/shared",
           "status": "passed",
-          "durationMs": 1843,
+          "durationMs": 1660,
           "testFilesPassed": 2,
           "testFilesFailed": 0,
           "testsPassed": 25,
@@ -211,7 +211,7 @@
         {
           "workspace": "packages/pipeline",
           "status": "passed",
-          "durationMs": 4545,
+          "durationMs": 4365,
           "testFilesPassed": 8,
           "testFilesFailed": 0,
           "testsPassed": 80,
@@ -221,10 +221,10 @@
         {
           "workspace": "apps/web",
           "status": "passed",
-          "durationMs": 88368,
-          "testFilesPassed": 75,
+          "durationMs": 81008,
+          "testFilesPassed": 76,
           "testFilesFailed": 0,
-          "testsPassed": 676,
+          "testsPassed": 691,
           "testsFailed": 0,
           "testsSkipped": 0
         }
@@ -242,8 +242,8 @@
   "bundle": {
     "available": true,
     "distDir": "apps/web/dist",
-    "totalClientJsRawBytes": 1492654,
-    "totalClientJsGzipBytes": 469665,
+    "totalClientJsRawBytes": 1491830,
+    "totalClientJsGzipBytes": 469378,
     "largestClientChunk": {
       "path": "_astro/react-core.CyIeX5uT.js",
       "category": "client_js",
@@ -263,13 +263,13 @@
         "gzipBytes": 107585
       }
     ],
-    "totalWorkerRawBytes": 2366567,
-    "totalWorkerGzipBytes": 702795,
+    "totalWorkerRawBytes": 2377589,
+    "totalWorkerGzipBytes": 705379,
     "largestWorkerChunk": {
-      "path": "_worker.js/chunks/market-sector-server_DZzVhvtL.mjs",
+      "path": "_worker.js/chunks/market-sector-server_D15TdueI.mjs",
       "category": "worker_js",
-      "rawBytes": 888576,
-      "gzipBytes": 248572
+      "rawBytes": 896140,
+      "gzipBytes": 250311
     },
     "totalStaticAssetBytes": 6880392,
     "clientJsCount": 25,
@@ -289,16 +289,16 @@
         "gzipBytes": 66276
       },
       {
-        "path": "_astro/home-dashboard.dq2ZENzD.js",
-        "category": "client_js",
-        "rawBytes": 240380,
-        "gzipBytes": 65374
-      },
-      {
         "path": "_astro/investor-life-stage-shared.tTewB7kt.js",
         "category": "client_js",
         "rawBytes": 174324,
         "gzipBytes": 65361
+      },
+      {
+        "path": "_astro/home-dashboard.CujeutBo.js",
+        "category": "client_js",
+        "rawBytes": 239566,
+        "gzipBytes": 65134
       },
       {
         "path": "_astro/investor-life-birth.BksSrJbM.js",
@@ -313,27 +313,27 @@
         "gzipBytes": 45691
       },
       {
-        "path": "_astro/TaxSavingAccountsCalculator.DTjJ2qE9.js",
+        "path": "_astro/TaxSavingAccountsCalculator.CYeaTJSP.js",
         "category": "client_js",
-        "rawBytes": 136473,
-        "gzipBytes": 37253
+        "rawBytes": 136463,
+        "gzipBytes": 37243
       },
       {
-        "path": "_astro/editor-suite.DdeKg9ME.js",
+        "path": "_astro/editor-suite.DHGPIVAr.js",
         "category": "client_js",
         "rawBytes": 98461,
-        "gzipBytes": 27618
+        "gzipBytes": 27614
       }
     ],
     "topWorkerChunks": [
       {
-        "path": "_worker.js/chunks/market-sector-server_DZzVhvtL.mjs",
+        "path": "_worker.js/chunks/market-sector-server_D15TdueI.mjs",
         "category": "worker_js",
-        "rawBytes": 888576,
-        "gzipBytes": 248572
+        "rawBytes": 896140,
+        "gzipBytes": 250311
       },
       {
-        "path": "_worker.js/chunks/_@astro-renderers_CNNy1dYi.mjs",
+        "path": "_worker.js/chunks/_@astro-renderers_CKN6e-yG.mjs",
         "category": "worker_js",
         "rawBytes": 228808,
         "gzipBytes": 71664
@@ -348,25 +348,25 @@
         "path": "_worker.js/pages/investor-life.astro.mjs",
         "category": "worker_js",
         "rawBytes": 107920,
-        "gzipBytes": 33827
+        "gzipBytes": 33826
       },
       {
         "path": "_worker.js/pages/index.astro.mjs",
         "category": "worker_js",
-        "rawBytes": 118512,
-        "gzipBytes": 30912
-      },
-      {
-        "path": "_worker.js/chunks/editor-ssr-shared_Bp4XIgwh.mjs",
-        "category": "worker_js",
-        "rawBytes": 77097,
-        "gzipBytes": 19538
+        "rawBytes": 117629,
+        "gzipBytes": 30684
       },
       {
         "path": "_worker.js/pages/tools/us-stock-tax.astro.mjs",
         "category": "worker_js",
-        "rawBytes": 80491,
-        "gzipBytes": 19462
+        "rawBytes": 80820,
+        "gzipBytes": 19577
+      },
+      {
+        "path": "_worker.js/chunks/editor-ssr-shared_BYpKK-Tj.mjs",
+        "category": "worker_js",
+        "rawBytes": 77097,
+        "gzipBytes": 19537
       },
       {
         "path": "_worker.js/chunks/render-context_DnfafpjZ.mjs",
@@ -849,7 +849,7 @@
       "guideWritingViolations": []
     },
     "codeHygiene": {
-      "sourceFileCount": 493,
+      "sourceFileCount": 497,
       "tsIgnoreCount": 0,
       "tsExpectErrorCount": 0,
       "eslintDisableCount": 0,
@@ -903,7 +903,7 @@
       "investorLife": {
         "reportPresent": true,
         "generatedAt": "2026-12-20T12:21:49.023Z",
-        "ageDays": 5.7,
+        "ageDays": 5.8,
         "fitnessScore": 98.18,
         "bottleneckCount": 0,
         "invariantErrorCount": 0,
@@ -921,7 +921,7 @@
       "pipelineRsi": {
         "reportPresent": true,
         "generatedAt": "2026-12-23T10:32:49.227Z",
-        "ageDays": 2.8,
+        "ageDays": 2.9,
         "healthScore": 100,
         "bottleneckCount": 0,
         "goldenAccuracyPct": 100,
@@ -945,15 +945,15 @@
   "prodProbe": {
     "mode": "live",
     "baseUrl": "https://roundfolio.net",
-    "checkedAt": "2026-12-26T05:14:18.931Z",
+    "checkedAt": "2026-12-26T07:21:33.149Z",
     "routeChecks": [
       {
         "path": "/",
         "expectedStatus": 200,
         "actualStatus": 200,
         "ok": true,
-        "ttfbMs": 1356,
-        "bytes": 264316,
+        "ttfbMs": 1226,
+        "bytes": 264257,
         "cacheControl": "public, max-age=0, must-revalidate, s-maxage=300",
         "cfCacheStatus": "EXPIRED",
         "seoIssues": []
@@ -963,8 +963,8 @@
         "expectedStatus": 200,
         "actualStatus": 200,
         "ok": true,
-        "ttfbMs": 893,
-        "bytes": 118327,
+        "ttfbMs": 1115,
+        "bytes": 133340,
         "cacheControl": "public, max-age=0, must-revalidate, s-maxage=300",
         "cfCacheStatus": "EXPIRED",
         "seoIssues": []
@@ -974,8 +974,8 @@
         "expectedStatus": 200,
         "actualStatus": 200,
         "ok": true,
-        "ttfbMs": 956,
-        "bytes": 65508,
+        "ttfbMs": 1083,
+        "bytes": 81716,
         "cacheControl": "public, max-age=0, must-revalidate, s-maxage=300",
         "cfCacheStatus": "EXPIRED",
         "seoIssues": []
@@ -985,8 +985,8 @@
         "expectedStatus": 200,
         "actualStatus": 200,
         "ok": true,
-        "ttfbMs": 724,
-        "bytes": 104276,
+        "ttfbMs": 794,
+        "bytes": 126974,
         "cacheControl": "public, max-age=0, must-revalidate, s-maxage=300",
         "cfCacheStatus": "EXPIRED",
         "seoIssues": []
@@ -996,8 +996,8 @@
         "expectedStatus": 200,
         "actualStatus": 200,
         "ok": true,
-        "ttfbMs": 576,
-        "bytes": 108754,
+        "ttfbMs": 877,
+        "bytes": 130423,
         "cacheControl": "public, max-age=0, must-revalidate, s-maxage=300",
         "cfCacheStatus": "EXPIRED",
         "seoIssues": []
@@ -1007,8 +1007,8 @@
         "expectedStatus": 200,
         "actualStatus": 200,
         "ok": true,
-        "ttfbMs": 791,
-        "bytes": 96996,
+        "ttfbMs": 752,
+        "bytes": 118994,
         "cacheControl": "public, max-age=0, must-revalidate, s-maxage=300",
         "cfCacheStatus": "EXPIRED",
         "seoIssues": []
@@ -1018,10 +1018,10 @@
         "expectedStatus": 200,
         "actualStatus": 200,
         "ok": true,
-        "ttfbMs": 41,
-        "bytes": 151940,
+        "ttfbMs": 895,
+        "bytes": 172816,
         "cacheControl": "public, max-age=0, must-revalidate, s-maxage=300",
-        "cfCacheStatus": "UPDATING",
+        "cfCacheStatus": "EXPIRED",
         "seoIssues": []
       },
       {
@@ -1029,10 +1029,10 @@
         "expectedStatus": 200,
         "actualStatus": 200,
         "ok": true,
-        "ttfbMs": 47,
-        "bytes": 45018,
+        "ttfbMs": 490,
+        "bytes": 60031,
         "cacheControl": "public, max-age=0, must-revalidate, s-maxage=3600",
-        "cfCacheStatus": "HIT",
+        "cfCacheStatus": "EXPIRED",
         "seoIssues": []
       },
       {
@@ -1040,10 +1040,10 @@
         "expectedStatus": 200,
         "actualStatus": 200,
         "ok": true,
-        "ttfbMs": 44,
-        "bytes": 44013,
+        "ttfbMs": 475,
+        "bytes": 59026,
         "cacheControl": "public, max-age=0, must-revalidate, s-maxage=3600",
-        "cfCacheStatus": "HIT",
+        "cfCacheStatus": "EXPIRED",
         "seoIssues": []
       },
       {
@@ -1051,10 +1051,10 @@
         "expectedStatus": 200,
         "actualStatus": 200,
         "ok": true,
-        "ttfbMs": 25,
+        "ttfbMs": 196,
         "bytes": 275,
         "cacheControl": "public, max-age=0, must-revalidate, s-maxage=3600",
-        "cfCacheStatus": "HIT",
+        "cfCacheStatus": "EXPIRED",
         "seoIssues": []
       },
       {
@@ -1062,8 +1062,8 @@
         "expectedStatus": 200,
         "actualStatus": 200,
         "ok": true,
-        "ttfbMs": 352,
-        "bytes": 16033,
+        "ttfbMs": 350,
+        "bytes": 16798,
         "cacheControl": "public, max-age=0, must-revalidate, s-maxage=600",
         "cfCacheStatus": "EXPIRED",
         "seoIssues": []
@@ -1073,8 +1073,8 @@
         "expectedStatus": 200,
         "actualStatus": 200,
         "ok": true,
-        "ttfbMs": 494,
-        "bytes": 25716,
+        "ttfbMs": 523,
+        "bytes": 27709,
         "cacheControl": "public, max-age=0, must-revalidate, s-maxage=600",
         "cfCacheStatus": "EXPIRED",
         "seoIssues": []
@@ -1084,7 +1084,7 @@
         "expectedStatus": 200,
         "actualStatus": 200,
         "ok": true,
-        "ttfbMs": 263,
+        "ttfbMs": 267,
         "bytes": 2095,
         "cacheControl": "public, max-age=30, s-maxage=60, stale-while-revalidate=300",
         "cfCacheStatus": "EXPIRED",
@@ -1095,7 +1095,7 @@
         "expectedStatus": 200,
         "actualStatus": 200,
         "ok": true,
-        "ttfbMs": 340,
+        "ttfbMs": 299,
         "bytes": 12876,
         "cacheControl": "public, max-age=30, s-maxage=60, stale-while-revalidate=300",
         "cfCacheStatus": "EXPIRED",
@@ -1106,7 +1106,7 @@
         "expectedStatus": 200,
         "actualStatus": 200,
         "ok": true,
-        "ttfbMs": 256,
+        "ttfbMs": 251,
         "bytes": 863,
         "cacheControl": "public, max-age=0, must-revalidate, s-maxage=120",
         "cfCacheStatus": "DYNAMIC",
@@ -1164,8 +1164,8 @@
       }
     ],
     "availabilityPct": 100,
-    "avgTtfbMs": 477,
-    "maxTtfbMs": 1356,
+    "avgTtfbMs": 640,
+    "maxTtfbMs": 1226,
     "securityHeadersPresent": [
       "strict-transport-security",
       "x-content-type-options",
@@ -1174,20 +1174,20 @@
       "x-frame-options"
     ],
     "securityHeadersMissing": [],
-    "sitemapUrlCount": 47,
+    "sitemapUrlCount": 49,
     "marketDataHealth": {
       "sectorFlowExpected": 9,
       "sectorFlowItemCount": 9,
       "sectorFlowStale": true,
-      "sectorFlowFetchedAt": "2026-12-26T04:47:09.118Z",
-      "sectorFlowAgeHours": 0.5,
+      "sectorFlowFetchedAt": "2026-12-26T06:58:33.209Z",
+      "sectorFlowAgeHours": 0.4,
       "forwardPeCount": 9,
       "trailingPeCount": 9,
       "marketPulseExpected": 10,
       "marketPulseItemCount": 10,
       "marketPulseStale": true,
-      "marketPulseFetchedAt": "2026-12-26T04:45:22.824Z",
-      "marketPulseAgeHours": 0.5,
+      "marketPulseFetchedAt": "2026-12-26T07:00:01.542Z",
+      "marketPulseAgeHours": 0.4,
       "warnings": []
     },
     "issues": []
@@ -1201,7 +1201,7 @@
       "openIssues": 0,
       "highlights": [
         "홈 페이지 SEO 규약 정상",
-        "실서버 / HTTP 200 (1356ms)",
+        "실서버 / HTTP 200 (1226ms)",
         "버블 맵·시세 스트립 단위 테스트 통과"
       ],
       "topIssue": null
@@ -1274,7 +1274,7 @@
       "openIssues": 0,
       "highlights": [
         "전역 보안 헤더 4/4종, 마이그레이션 18건",
-        "워커 번들 686.3KB gzip / 클라이언트 JS 458.7KB gzip"
+        "워커 번들 688.8KB gzip / 클라이언트 JS 458.4KB gzip"
       ],
       "topIssue": null
     }
@@ -1287,10 +1287,10 @@
     "modeComparable": true,
     "scoreDelta": 0,
     "coreLocalScoreDelta": 0,
-    "clientJsGzipKbDelta": 38.8,
-    "workerGzipKbDelta": 61.7,
+    "clientJsGzipKbDelta": 38.5,
+    "workerGzipKbDelta": 64.2,
     "suppressionDelta": 0,
     "bottleneckDelta": 0,
-    "testsPassedDelta": 192
+    "testsPassedDelta": 207
   }
 }

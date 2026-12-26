@@ -43,7 +43,7 @@ export function buildOutreachUtmUrl(
   baseUrl: string,
   targetPath: string,
   presetQuery: string,
-  source: 'bridge_blog' | 'stock_cafe',
+  source: 'bridge_blog' | 'stock_cafe' | 'threads',
   weekCode: string,
   campaignSlug: string,
 ): string {
