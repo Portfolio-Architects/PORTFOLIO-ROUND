@@ -30,16 +30,16 @@ export function ResearchPerspectivesSection({
       aria-label="라운드의 시선"
       className="mb-10"
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-ink)] pb-2.5">
-        <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+      <div className="flex items-baseline justify-between gap-2 border-b border-[var(--border-ink)] pb-2.5">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1">
           <h2 className="font-editorial-serif text-[19px] font-bold leading-[1.35] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[21px]">
             라운드의 시선
           </h2>
-          <span className="text-xs text-[var(--ink-muted)] sm:text-[13px]">
+          <span className="hidden text-xs text-[var(--ink-muted)] sm:inline sm:text-[13px]">
             뉴스와 숫자 너머 힘의 이동을 읽는 관점 노트
           </span>
         </div>
-        <span className="text-xs font-medium text-[var(--ink-muted)]">
+        <span className="shrink-0 text-xs font-medium text-[var(--ink-muted)]">
           <strong className="font-mono-num font-semibold text-[var(--ink-primary)]">
             {perspectiveCount}
           </strong>
@@ -81,7 +81,7 @@ export function ResearchPerspectivesSection({
               readingMinutes={lead.kind === 'briefing' ? lead.readingMinutes : undefined}
             />
           </div>
-          <h3 className="font-editorial-serif break-keep text-[21px] font-bold leading-[1.35] tracking-[-0.028em] text-[var(--ink-primary)] sm:text-[24px]">
+          <h3 className="font-editorial-serif text-balance break-keep line-clamp-2 text-[21px] font-bold leading-[1.38] tracking-[-0.028em] text-[var(--ink-primary)] sm:text-[24px]">
             <a
               href={leadHref}
               className="transition-colors duration-150 hover:text-[var(--accent-ink)]"
@@ -90,18 +90,10 @@ export function ResearchPerspectivesSection({
             </a>
           </h3>
           {leadExcerpt && (
-            <p className="mt-2.5 line-clamp-3 break-keep text-[14px] leading-[1.75] text-[var(--ink-secondary)] sm:text-[14.5px]">
+            <p className="mt-2.5 line-clamp-2 text-pretty break-normal text-[14px] leading-[1.65] text-[var(--ink-secondary)] sm:break-keep sm:text-[14.5px]">
               {leadExcerpt}
             </p>
           )}
-          <div className="mt-4">
-            <a
-              href={leadHref}
-              className="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 transition-colors duration-150 hover:decoration-current"
-            >
-              전문 읽기
-            </a>
-          </div>
         </div>
       </article>
 

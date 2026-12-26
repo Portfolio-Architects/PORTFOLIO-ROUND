@@ -11,7 +11,6 @@ import {
   FeedCoverThumb,
   FeedDateReadingMeta,
   FeedParentBriefingRow,
-  FeedSourceLink,
   GroupedCompanyList,
 } from './FeedCompanyLinks.js';
 
@@ -55,7 +54,6 @@ export function ResearchArchiveCard({
   item,
   sector,
   shelfTopic,
-  compact,
   enableCompanyPages,
   colSide,
   onSelectQuery,
@@ -66,22 +64,17 @@ export function ResearchArchiveCard({
     item.kind === 'briefing' &&
     resolveEditorialTrack(item.editorialTrack, item.sectorCode) === 'perspective';
   const mappedTopic = shelfTopic ?? getResearchTopicForSector(item.sectorCode);
-
-  // In a shelf that bundles multiple sectors (e.g. 산업·에너지, 소비·바이오), show the specific
-  // sub-sector label for real signal; skip redundant repetition on 1:1 shelves (경제·환율, AI·반도체).
-  const showContextLabel = isPerspective
-    ? true
-    : compact
-      ? Boolean(shelfTopic && shelfTopic.sectorCodes.length > 1 && sector)
-      : Boolean(mappedTopic || sector);
   const contextLabel = isPerspective
     ? '라운드의 시선'
-    : compact
-      ? sector?.displayLabel
-      : (mappedTopic?.label ?? sector?.displayLabel);
+    : (sector?.displayLabel ?? mappedTopic?.label);
 
-  const visibleChips = compact ? item.companies.slice(0, 3) : item.companies;
+  const visibleChips = item.companies.slice(0, 3);
   const hiddenChipCount = Math.max(0, item.companies.length - visibleChips.length);
+  const parentBriefing = item.kind === 'briefing' ? (item.parentBriefing ?? null) : null;
+  const followupBriefingCount =
+    item.kind === 'briefing' ? (item.followupBriefingCount ?? 0) : 0;
+  const hasRelationRow = Boolean(parentBriefing || followupBriefingCount > 0);
+  const hasBottomZone = visibleChips.length > 0 || hasRelationRow;
 
   return (
     <article
@@ -96,14 +89,9 @@ export function ResearchArchiveCard({
             {item.isPinned && (
               <span className="shrink-0 text-[11px] font-bold text-[var(--ink-primary)]">고정</span>
             )}
-            {showContextLabel && contextLabel && (
+            {contextLabel && (
               <span className="truncate font-semibold text-[var(--accent-ink)]">
                 {contextLabel}
-              </span>
-            )}
-            {item.kind === 'briefing' && item.parentBriefing && (
-              <span className="shrink-0 font-medium text-[var(--ink-secondary)]">
-                이어지는 글
               </span>
             )}
           </div>
@@ -114,13 +102,9 @@ export function ResearchArchiveCard({
           />
         </div>
 
-        {item.kind === 'briefing' && item.parentBriefing && (
-          <FeedParentBriefingRow parent={item.parentBriefing} dataAttr="research" />
-        )}
-
         <div className="flex flex-col gap-3.5 sm:flex-row">
           <div className="min-w-0 flex-1">
-            <h3 className="font-editorial-serif break-keep text-[17.5px] font-bold leading-[1.4] tracking-[-0.026em] text-[var(--ink-primary)] sm:text-[19px]">
+            <h3 className="font-editorial-serif text-balance break-keep line-clamp-2 text-[17px] font-bold leading-[1.42] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[18.5px]">
               <a
                 href={href}
                 className="transition-colors duration-150 hover:text-[var(--accent-ink)]"
@@ -129,11 +113,7 @@ export function ResearchArchiveCard({
               </a>
             </h3>
             {excerpt && (
-              <p
-                className={`mt-2 break-keep text-[13.5px] leading-[1.7] tracking-[-0.01em] text-[var(--ink-secondary)] sm:text-[14px] ${
-                  compact ? 'line-clamp-2' : 'line-clamp-3'
-                }`}
-              >
+              <p className="mt-2 line-clamp-2 text-pretty break-normal text-[13.5px] leading-[1.65] tracking-[-0.01em] text-[var(--ink-secondary)] sm:break-keep">
                 {excerpt}
               </p>
             )}
@@ -145,38 +125,34 @@ export function ResearchArchiveCard({
         </div>
       </div>
 
-      <div className="mt-3.5">
-        <GroupedCompanyList
-          companies={visibleChips}
-          hiddenCount={hiddenChipCount}
-          enableCompanyPages={enableCompanyPages}
-          fallbackPath="/research"
-          compact
-          onSelectQuery={onSelectQuery}
-        />
+      {hasBottomZone && (
+        <div className="mt-3.5">
+          <GroupedCompanyList
+            companies={visibleChips}
+            hiddenCount={hiddenChipCount}
+            enableCompanyPages={enableCompanyPages}
+            fallbackPath="/research"
+            compact
+            onSelectQuery={onSelectQuery}
+          />
 
-        <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2 text-xs">
-          <div className="flex flex-wrap items-baseline gap-3.5">
-            <a
-              href={href}
-              className="font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 transition-colors duration-150 hover:decoration-current"
-            >
-              전문 읽기
-            </a>
-            {item.kind === 'briefing' && (item.followupBriefingCount ?? 0) > 0 && (
-              <a
-                href={`${href}#followup-logs`}
-                className="font-medium text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)] hover:underline"
-              >
-                이어지는 글 <span className="font-mono-num">{item.followupBriefingCount}</span>편
-              </a>
-            )}
-          </div>
-          {!compact && item.kind === 'briefing' && item.sourceName && item.sourceUrl && (
-            <FeedSourceLink sourceName={item.sourceName} sourceUrl={item.sourceUrl} />
+          {hasRelationRow && (
+            <div className="mt-2.5 flex min-w-0 items-center justify-between gap-3 text-[11.5px]">
+              {parentBriefing && (
+                <FeedParentBriefingRow parent={parentBriefing} dataAttr="research" />
+              )}
+              {followupBriefingCount > 0 && (
+                <a
+                  href={`${href}#followup-logs`}
+                  className="shrink-0 font-medium text-[var(--ink-muted)] transition-colors duration-150 hover:text-[var(--accent-ink)] hover:underline hover:underline-offset-4"
+                >
+                  후속 <span className="font-mono-num">{followupBriefingCount}</span>편
+                </a>
+              )}
+            </div>
           )}
         </div>
-      </div>
+      )}
     </article>
   );
 }
