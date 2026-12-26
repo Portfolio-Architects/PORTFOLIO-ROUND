@@ -37,7 +37,10 @@
     "sync:check": "node scripts/hooks/parallel-work-guard.mjs",
     "branch:start": "node scripts/hooks/start-work-branch.mjs",
     "branch:pull": "node scripts/hooks/start-work-branch.mjs --mode pull",
-    "check:writing-kit": "node scripts/hooks/check-writing-kit-sync.mjs"
+    "check:writing-kit": "node scripts/hooks/check-writing-kit-sync.mjs",
+    "remote:preflight": "node scripts/remote-swarm-ops.mjs preflight",
+    "remote:wal": "node scripts/remote-swarm-ops.mjs wal",
+    "remote:roi": "node scripts/remote-swarm-ops.mjs roi"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
