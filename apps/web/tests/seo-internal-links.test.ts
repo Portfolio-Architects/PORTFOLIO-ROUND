@@ -19,7 +19,12 @@ import {
   fetchToolFaqBriefingsForCalculator,
   fetchToolFaqGroupsForHub,
 } from '../src/lib/queries/tools.js';
-import { getScenarioBySlug, listPublishedScenarios } from '../src/lib/scenarios/catalog.js';
+import {
+  getScenarioBySlug,
+  listPublishedScenarios,
+  listScenariosByCategory,
+  SCENARIO_CATEGORIES,
+} from '../src/lib/scenarios/catalog.js';
 import {
   getToolCompanionDiscovery,
   SCENARIO_RECOMMENDATION_CARDS,
@@ -1942,6 +1947,85 @@ describe('Cycle 1 CTR & 0-impression Q1 hub/scenario discovery (c1-ctr-links)', 
     expect(SCENARIO_RECOMMENDATION_CARDS.map((c) => c.slug)).toEqual(publishedSlugs);
     for (const slug of publishedSlugs) {
       expect(coveredScenarioSlugs.has(slug), `Missing legacy cross-link for scenario ${slug}`).toBe(true);
+    }
+  });
+
+  it('guarantees 1-hop crawl discovery of all 12 /tools/scenarios/<slug> URLs from parent calculators, /tools hub, /tools/scenarios directory, and sibling cross-links', () => {
+    const webSrcDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'src');
+    const scenarios = listPublishedScenarios();
+    expect(scenarios).toHaveLength(12);
+
+    // 1. Every scenario belongs to its parent calculator's ToolCompanionDiscovery list (1 hop from parent calculator)
+    for (const scenario of scenarios) {
+      const parentToolId = (scenario.calculatorHref.split(/[?#]/, 1)[0] ?? '')
+        .replace(/^\/tools\//, '') as CalculatorHubId;
+      const discovery = getToolCompanionDiscovery(parentToolId);
+      const linkedSlugs = discovery.scenarios.map((s) => s.slug);
+      expect(
+        linkedSlugs,
+        `Parent calculator ${parentToolId} must link to ${scenario.slug} in 1 hop`,
+      ).toContain(scenario.slug);
+      const matched = discovery.scenarios.find((s) => s.slug === scenario.slug);
+      expect(matched?.href).toBe(`/tools/scenarios/${scenario.slug}`);
+    }
+
+    // 2. /tools hub directly renders all 4 scenario categories and links all 12 canonical scenario URLs + /tools/scenarios
+    const toolsHubSrc = fs.readFileSync(path.join(webSrcDir, 'pages', 'tools', 'index.astro'), 'utf-8');
+    expect(toolsHubSrc).toContain('data-testid="tools-scenarios-directory"');
+    expect(toolsHubSrc).toContain('data-testid="tools-open-scenarios"');
+    expect(toolsHubSrc).toContain('href="/tools/scenarios"');
+    expect(toolsHubSrc).toContain('data-tools-hub-scenario={scenario.slug}');
+    expect(toolsHubSrc).toContain('href={scenario.canonicalPath}');
+    expect(toolsHubSrc).toContain('href={`/tools/scenarios#cat-${category.id}`}');
+    const groupedFromCategories = SCENARIO_CATEGORIES.flatMap((cat) =>
+      listScenariosByCategory(cat.id).map((s) => s.canonicalPath),
+    );
+    expect(new Set(groupedFromCategories)).toEqual(new Set(scenarios.map((s) => s.canonicalPath)));
+
+    // 3. /tools/scenarios directory links all 12 scenarios and all 6 canonical parent calculators cleanly
+    const scenariosIndexSrc = fs.readFileSync(
+      path.join(webSrcDir, 'pages', 'tools', 'scenarios', 'index.astro'),
+      'utf-8',
+    );
+    expect(scenariosIndexSrc).toContain('data-scenario-card={scenario.slug}');
+    expect(scenariosIndexSrc).toContain('href={scenario.canonicalPath}');
+    expect(scenariosIndexSrc).toContain('data-testid="scenarios-parent-calculators"');
+    const scenariosDescMatch = scenariosIndexSrc.match(/const seoDescription\s*=\s*\n?\s*'([^']+)'/);
+    expect(scenariosDescMatch?.[1]).toBeTruthy();
+    expect(scenariosDescMatch![1]!).not.toMatch(/[—:·'‘’]|\*\*|==/);
+
+    // 4. scenarios/[slug].astro wires canonical parent tool link, category anchor breadcrumb, and same-calculator sibling cross-links
+    const scenarioDetailSrc = fs.readFileSync(
+      path.join(webSrcDir, 'pages', 'tools', 'scenarios', '[slug].astro'),
+      'utf-8',
+    );
+    expect(scenarioDetailSrc).toContain('data-testid="scenario-parent-tool-link"');
+    expect(scenarioDetailSrc).toContain('href={parentToolPath}');
+    expect(scenarioDetailSrc).toContain('href={`/tools/scenarios#cat-${scenario.category}`}');
+    expect(scenarioDetailSrc).toContain('data-scenario-sibling={sib.slug}');
+    expect(scenarioDetailSrc).toContain("item.calculatorHref.split(/[?#]/, 1)[0]");
+
+    // 5. ToolCompanionDiscovery.astro wires semantic landmark and zero-JS companion click attributes
+    const companionSrc = fs.readFileSync(
+      path.join(webSrcDir, 'components', 'tools', 'ToolCompanionDiscovery.astro'),
+      'utf-8',
+    );
+    expect(companionSrc).toContain('data-tool-discovery-id={discovery.toolId}');
+    expect(companionSrc).toContain('data-tool-next-from={discovery.toolId}');
+    expect(companionSrc).toContain('data-tool-next-to={tool.id}');
+
+    // 6. All 4 SSR Astro templates keep 0 KB client JS and obey GEMINI.md UI hygiene
+    for (const [label, src] of [
+      ['tools/index.astro', toolsHubSrc],
+      ['scenarios/index.astro', scenariosIndexSrc],
+      ['scenarios/[slug].astro', scenarioDetailSrc],
+      ['ToolCompanionDiscovery.astro', companionSrc],
+    ] as const) {
+      expect(src, `${label} must ship 0 KB client JS`).not.toMatch(/<script\b/i);
+      expect(src, `${label} must not hydrate React islands`).not.toMatch(/\bclient:/);
+      expect(src, `${label} no backdrop-blur`).not.toContain('backdrop-blur');
+      expect(src, `${label} no rounded-2xl`).not.toContain('rounded-2xl');
+      expect(src, `${label} no AI callout left border`).not.toMatch(/border-l-\[3px\]|border-l-4/);
     }
   });
 });

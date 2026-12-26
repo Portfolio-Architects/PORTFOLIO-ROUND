@@ -5,11 +5,16 @@ import type { APIContext } from 'astro';
 import { describe, expect, it } from 'vitest';
 import { createSeededTestD1 } from '../src/lib/local-sqlite-d1.js';
 import {
+  buildScenarioPageJsonLd,
+  listPublishedScenarios,
+} from '../src/lib/scenarios/catalog.js';
+import {
   buildArticleJsonLd,
   buildCollectionPageJsonLd,
   buildInvestorLifeJsonLd,
   buildToolPageJsonLd,
 } from '../src/lib/seo/json-ld.js';
+import { resolveToolOgImage } from '../src/lib/share/og-meta.js';
 import { GET as llmsTxtGet } from '../src/pages/llms.txt.js';
 import { GET as robotsTxtGet } from '../src/pages/robots.txt.js';
 import { GET as rssGet } from '../src/pages/rss.xml.js';
@@ -449,5 +454,89 @@ describe('Phase 2 technical SEO, JSON-LD enrichment, RSS completeness & 404/craw
     } finally {
       db.close();
     }
+  });
+
+  it('resolves parent-calculator dedicated OG images on scenarios/[slug].astro and emits 12-item ItemList JSON-LD on scenarios/index.astro', () => {
+    const scenarios = listPublishedScenarios();
+    expect(scenarios).toHaveLength(12);
+
+    // 1. scenarios/[slug].astro resolves parent calculator dedicated OG image via resolveToolOgImage instead of generic /og/tools.png
+    const slugPageSrc = fs.readFileSync(
+      path.join(WEB_SRC_DIR, 'pages', 'tools', 'scenarios', '[slug].astro'),
+      'utf8',
+    );
+    expect(slugPageSrc).toContain('resolveToolOgImage');
+    expect(slugPageSrc).toContain('ogImage={ogImage}');
+    expect(slugPageSrc).not.toContain('ogImage="/og/tools.png"');
+    expect(slugPageSrc).toContain("scenario.calculatorHref.split(/[?#]/, 1)[0]");
+
+    for (const scenario of scenarios) {
+      const parentToolPath = scenario.calculatorHref.split(/[?#]/, 1)[0] ?? '';
+      const resolvedOg = resolveToolOgImage(parentToolPath);
+      expect(resolvedOg, `${scenario.slug} must use parent calculator OG image`).not.toBe('/og/tools.png');
+      expect(resolvedOg, `${scenario.slug} OG path format`).toMatch(/^\/og\/tools-[a-z0-9-]+\.png$/);
+
+      const pngFile = path.join(WEB_PUBLIC_DIR, resolvedOg.replace(/^\/+/, ''));
+      expect(fs.existsSync(pngFile), `${resolvedOg} for ${scenario.slug} must exist`).toBe(true);
+      const buf = fs.readFileSync(pngFile);
+      expect(buf.readUInt32BE(16), `${resolvedOg} width`).toBe(1200);
+      expect(buf.readUInt32BE(20), `${resolvedOg} height`).toBe(630);
+
+      // Verify single WebPage + FAQPage + BreadcrumbList graph with zero duplicate schema types
+      const ld = buildScenarioPageJsonLd({
+        siteOrigin: 'https://roundfolio.net',
+        scenario,
+        brandName: '라운드',
+      });
+      const graph = ld['@graph'] as Array<Record<string, unknown>>;
+      expect(graph.map((n) => n['@type'])).toEqual(['WebPage', 'FAQPage', 'BreadcrumbList']);
+    }
+
+    // 2. scenarios/index.astro wires buildCollectionPageJsonLd to emit ItemList covering all 12 scenario URLs
+    const scenariosIndexSrc = fs.readFileSync(
+      path.join(WEB_SRC_DIR, 'pages', 'tools', 'scenarios', 'index.astro'),
+      'utf8',
+    );
+    expect(scenariosIndexSrc).toContain('buildCollectionPageJsonLd');
+    expect(scenariosIndexSrc).toContain('url: `${siteOrigin}/tools/scenarios`');
+    expect(scenariosIndexSrc).toContain('items: scenarios.map');
+    expect(scenariosIndexSrc).toContain('jsonLd={collectionJsonLd}');
+
+    const directoryLd = buildCollectionPageJsonLd({
+      siteOrigin: 'https://roundfolio.net',
+      url: 'https://roundfolio.net/tools/scenarios',
+      name: '2026~2027 상황별 투자 절세 계산 시나리오 모음 (양도세, ETF, ISA, 건보료)',
+      description: '12가지 실전 계산표',
+      breadcrumbs: [
+        { name: '홈', path: '/' },
+        { name: '투자 계산기', path: '/tools' },
+        { name: '상황별 투자 세금 계산 시나리오', path: '/tools/scenarios' },
+      ],
+      items: scenarios.map((item) => ({
+        name: item.title,
+        path: item.canonicalPath,
+        description: item.summary,
+      })),
+    });
+    const dirGraph = directoryLd['@graph'] as Array<Record<string, unknown>>;
+    expect(dirGraph.map((n) => n['@type'])).toEqual([
+      'CollectionPage',
+      'ItemList',
+      'BreadcrumbList',
+    ]);
+    expect(dirGraph[0]!.mainEntity).toEqual({
+      '@id': 'https://roundfolio.net/tools/scenarios#itemlist',
+    });
+    const itemList = dirGraph[1] as {
+      '@id': string;
+      numberOfItems: number;
+      itemListElement: Array<{ position: number; name: string; url: string }>;
+    };
+    expect(itemList['@id']).toBe('https://roundfolio.net/tools/scenarios#itemlist');
+    expect(itemList.numberOfItems).toBe(12);
+    expect(itemList.itemListElement).toHaveLength(12);
+    expect(itemList.itemListElement.map((e) => e.url)).toEqual(
+      scenarios.map((s) => `https://roundfolio.net${s.canonicalPath}`),
+    );
   });
 });

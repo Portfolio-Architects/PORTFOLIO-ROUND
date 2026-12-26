@@ -99,7 +99,7 @@ if (isProgressiveSync || socialLanding?.matchedByRefererOnly) {
     ogImageAlt="라운드 연말정산 부양가족 100만 판정기"
     jsonLd={fullPageData.jsonLd}
   >
-    <div data-tool-page-id="dependent-1m-check" class="mx-auto w-full max-w-[1080px] space-y-10">
+    <div data-tool-page-id="dependent-1m-check" class="mx-auto -mt-4 w-full max-w-[1080px] space-y-6 sm:mt-0 sm:space-y-10">
       <!-- Tier 1: Interactive Calculator (SSR + progressive enhancement) -->
       <section aria-label="연말정산 부양가족 100만 원 소득 판정기">
         <ToolSocialLandingBanner placement="top" context={socialLanding} />
@@ -115,21 +115,21 @@ if (isProgressiveSync || socialLanding?.matchedByRefererOnly) {
       <nav
         aria-label="이 페이지 바로가기"
         data-testid="tool-section-jump"
-        class="-mt-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5 border-y border-[var(--border-hairline)] py-2.5 text-xs"
+        class="-mt-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-y border-[var(--border-hairline)] py-1.5 text-xs sm:gap-x-4 sm:py-2.5"
       >
-        <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-          <a href="#tool-guide" class="font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)]">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 sm:gap-x-4">
+          <a href="#tool-guide" class="inline-flex min-h-[32px] items-center font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)] sm:min-h-0">
             100만 원 기준표
           </a>
-          <a href="#tool-faq" class="font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)]">
+          <a href="#tool-faq" class="inline-flex min-h-[32px] items-center font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)] sm:min-h-0">
             자주 묻는 질문
           </a>
-          <a href="#tool-next-tools" class="font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)]">
+          <a href="#tool-next-tools" class="inline-flex min-h-[32px] items-center font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)] sm:min-h-0">
             다른 계산기
           </a>
           {fullPageData.relatedBriefings.length > 0 && (
-            <a href="#tool-related-faq" class="font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current">
-              상세 FAQ <span class="font-mono-num">{fullPageData.relatedBriefings.length}</span>편
+            <a href="#tool-related-faq" class="inline-flex min-h-[32px] items-center font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current sm:min-h-0">
+              상세 FAQ <span class="font-mono-num ml-0.5">{fullPageData.relatedBriefings.length}</span>편
             </a>
           )}
         </div>
@@ -153,14 +153,14 @@ if (isProgressiveSync || socialLanding?.matchedByRefererOnly) {
           <section
             id="tool-faq"
             aria-label="자주 묻는 질문"
-            class="mt-10 border-t border-[var(--border-hairline)] pt-8"
+            class="mt-7 border-t border-[var(--border-hairline)] pt-6 sm:mt-10 sm:pt-9"
           >
-            <h2 class="font-editorial-serif text-[20px] font-bold tracking-[-0.024em] text-[var(--ink-primary)]">
+            <h2 class="font-editorial-serif text-[18px] font-bold tracking-[-0.024em] text-[var(--ink-primary)] sm:text-[20px]">
               자주 묻는 질문
             </h2>
             <div class="mt-4 divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]">
               {DEPENDENT_1M_CHECK_GUIDE.faqs.map((faq, idx) => (
-                <details open={idx < 2} class="group py-4">
+                <details open={idx < 2} class="group py-3.5 sm:py-4">
                   <summary class="flex cursor-pointer list-none items-center justify-between gap-3 text-[15px] font-bold leading-[1.5] text-[var(--ink-primary)] [&::-webkit-details-marker]:hidden">
                     <span class="break-keep">{faq.question}</span>
                     <span
@@ -186,13 +186,13 @@ if (isProgressiveSync || socialLanding?.matchedByRefererOnly) {
       <section
         id="tool-next-tools"
         aria-label="다른 투자 계산기"
-        class="round-deferred-section border-t border-[var(--border-hairline)] pt-8"
+        class="round-deferred-section border-t border-[var(--border-hairline)] pt-6 sm:pt-9"
       >
         <ToolCompletionStrip variant="next" currentToolId="dependent-1m-check" />
       </section>
 
       {fullPageData.relatedBriefings.length > 0 && (
-        <section id="tool-related-faq" class="round-deferred-section border-t border-[var(--border-ink)] pt-8">
+        <section id="tool-related-faq" class="round-deferred-section border-t border-[var(--border-ink)] pt-6 sm:pt-9">
           <div class="flex items-baseline justify-between gap-2">
             <h2 class="font-editorial-serif text-[18px] font-bold tracking-[-0.025em] text-[var(--ink-primary)]">
               이 계산기와 함께 보는 상세 FAQ

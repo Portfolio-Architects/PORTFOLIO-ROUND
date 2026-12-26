@@ -12,6 +12,7 @@ import {
   listScenariosByCategory,
   SCENARIO_CATEGORIES,
 } from '../../../lib/scenarios/catalog.js';
+import { INTERACTIVE_HUB_CARDS } from '../../../lib/seo/internal-link-hubs.js';
 import { buildCollectionPageJsonLd } from '../../../lib/seo/json-ld.js';
 
 let texts = resolveSiteTexts([]);
@@ -28,13 +29,14 @@ const groupedCategories = SCENARIO_CATEGORIES.map((category) => ({
   category,
   items: listScenariosByCategory(category.id),
 }));
+const calculatorLinks = INTERACTIVE_HUB_CARDS.filter((card) => card.id !== 'investor-life');
 
 const mastheadTitle = '상황별 투자 세금 계산 시나리오';
 const mastheadSubtitle =
   '해외주식 양도세, 연말정산 부양가족 100만 원, 미국 ETF 실부담, 생산적금융 ISA와 배당 건보료 핵심 경계선을 미리 계산했습니다.';
 const seoTitle = '2026~2027 상황별 투자 절세 계산 시나리오 모음 (양도세, ETF, ISA, 건보료)';
 const seoDescription =
-  '해외주식 수익 500만·1,000만·3,000만 원 양도세, 자녀 180만 원 부양가족 함정, S&P500·나스닥100 실부담, 2027 생산적금융 ISA와 배당 건보료 경계선 12가지 실전 계산표입니다.';
+  '해외주식 수익 500만, 1,000만, 3,000만 원 양도세, 자녀 180만 원 부양가족 함정, S&P500과 나스닥100 실부담, 2027 생산적금융 ISA와 배당 건보료 경계선 12가지 실전 계산표입니다.';
 
 const siteOrigin = resolveSiteOrigin(Astro.locals.runtime?.env?.PUBLIC_SITE_URL, Astro.url);
 const collectionJsonLd = buildCollectionPageJsonLd({
@@ -122,11 +124,13 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
         </div>
 
         <div class="round-hairline-grid-2" data-flush-top="true">
-          {items.map((scenario) => {
+          {items.map((scenario, idx) => {
             const leadMetric = scenario.keyMetrics[0];
+            const isLastOdd = items.length % 2 === 1 && idx === items.length - 1;
             return (
               <article
                 data-scenario-card={scenario.slug}
+                data-grid-span={isLastOdd ? 'full' : undefined}
                 class="round-hairline-cell flex flex-col justify-between px-2 py-5 sm:p-5"
               >
                 <div>
@@ -172,7 +176,23 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
       </section>
     ))}
 
-    <section class="border-t border-[var(--border-hairline)] pt-5 text-xs leading-[1.7] text-[var(--ink-muted)]">
+    <nav
+      aria-label="전체 투자 계산기 바로가기"
+      data-testid="scenarios-parent-calculators"
+      class="flex flex-wrap items-center gap-x-5 gap-y-2 border-y border-[var(--border-hairline)] py-3.5 text-xs"
+    >
+      <span class="font-semibold text-[var(--ink-muted)]">직접 계산하기</span>
+      {calculatorLinks.map((tool) => (
+        <a
+          href={tool.href}
+          class="inline-flex min-h-[32px] items-center font-semibold text-[var(--ink-primary)] underline decoration-[var(--border-strong)] underline-offset-4 transition-colors duration-150 hover:text-[var(--accent-ink)] hover:decoration-current sm:min-h-0"
+        >
+          {tool.title}
+        </a>
+      ))}
+    </nav>
+
+    <section class="text-xs leading-[1.7] text-[var(--ink-muted)]">
       모든 시나리오는 국세청, 법령정보센터, 금융투자협회, 국민건강보험공단 공식 기준을 바탕으로 고정 수식으로 산출한 참고용 지표이며 개별 신고 전 최신 세법과 금융사 안내를 확인하세요.
     </section>
   </div>

@@ -13,6 +13,7 @@ const { discovery, heading, ariaLabel } = Astro.props;
 <section
   id="tool-scenarios"
   data-testid="tool-companion-discovery"
+  data-tool-discovery-id={discovery.toolId}
   aria-label={ariaLabel}
   class="round-deferred-section border-t border-[var(--border-hairline)] pt-8"
 >
@@ -27,43 +28,50 @@ const { discovery, heading, ariaLabel } = Astro.props;
       전체 시나리오 보기
     </a>
   </div>
-  <div class="mt-4 round-hairline-grid-2">
-    {discovery.scenarios.map((scenario, idx) => {
-      const isLastOdd =
-        discovery.scenarios.length % 2 === 1 && idx === discovery.scenarios.length - 1;
-      return (
+  {discovery.scenarios.length > 0 && (
+    <div class="mt-4 round-hairline-grid-2">
+      {discovery.scenarios.map((scenario, idx) => {
+        const isLastOdd =
+          discovery.scenarios.length % 2 === 1 && idx === discovery.scenarios.length - 1;
+        return (
+          <a
+            href={scenario.href}
+            data-grid-span={isLastOdd ? 'full' : undefined}
+            data-tool-scenario-link={scenario.slug}
+            class="round-hairline-cell group block px-2 py-4 sm:p-4.5"
+          >
+            <div class="flex items-baseline justify-between gap-3">
+              <h3 class="font-editorial-serif break-keep text-[15px] font-bold leading-[1.42] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
+                {scenario.title}
+              </h3>
+              <span class="shrink-0 text-xs font-semibold text-[var(--accent-ink)]">보기</span>
+            </div>
+            <p class="mt-1 break-keep text-[12.5px] leading-[1.6] text-[var(--ink-secondary)]">
+              {scenario.summary}
+            </p>
+          </a>
+        );
+      })}
+    </div>
+  )}
+  {discovery.companionTools.length > 0 && (
+    <nav
+      aria-label="함께 확인하는 계산기"
+      data-testid="tool-q1-companion-links"
+      class="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-[var(--border-hairline)] py-3.5 text-xs"
+    >
+      <span class="font-semibold text-[var(--ink-muted)]">함께 확인하는 계산기</span>
+      {discovery.companionTools.map((tool) => (
         <a
-          href={scenario.href}
-          data-grid-span={isLastOdd ? 'full' : undefined}
-          data-tool-scenario-link={scenario.slug}
-          class="round-hairline-cell group block px-2 py-4 sm:p-4.5"
+          href={tool.href}
+          data-tool-companion-id={tool.id}
+          data-tool-next-from={discovery.toolId}
+          data-tool-next-to={tool.id}
+          class="inline-flex min-h-[32px] items-center font-semibold text-[var(--ink-primary)] underline decoration-[var(--border-strong)] underline-offset-4 transition-colors duration-150 hover:text-[var(--accent-ink)] hover:decoration-current sm:min-h-0"
         >
-          <div class="flex items-baseline justify-between gap-3">
-            <h3 class="font-editorial-serif break-keep text-[15px] font-bold leading-[1.42] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
-              {scenario.title}
-            </h3>
-            <span class="shrink-0 text-xs font-semibold text-[var(--accent-ink)]">보기</span>
-          </div>
-          <p class="mt-1 break-keep text-[12.5px] leading-[1.6] text-[var(--ink-secondary)]">
-            {scenario.summary}
-          </p>
+          {tool.title}
         </a>
-      );
-    })}
-  </div>
-  <div
-    data-testid="tool-q1-companion-links"
-    class="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-[var(--border-hairline)] py-3.5 text-xs"
-  >
-    <span class="font-semibold text-[var(--ink-muted)]">함께 확인하는 계산기</span>
-    {discovery.companionTools.map((tool) => (
-      <a
-        href={tool.href}
-        data-tool-companion-id={tool.id}
-        class="inline-flex min-h-[32px] items-center font-semibold text-[var(--ink-primary)] underline decoration-[var(--border-strong)] underline-offset-4 transition-colors duration-150 hover:text-[var(--accent-ink)] hover:decoration-current sm:min-h-0"
-      >
-        {tool.title}
-      </a>
-    ))}
-  </div>
+      ))}
+    </nav>
+  )}
 </section>

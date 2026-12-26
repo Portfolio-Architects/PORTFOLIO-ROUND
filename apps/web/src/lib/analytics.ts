@@ -34,6 +34,34 @@ export function isNonProductionAnalyticsHost(hostname: string): boolean {
   );
 }
 
+const THREADS_SOURCE_RE = /^threads(?:\.(?:net|com)|[_-]|$)/i;
+const THREADS_HOST_RE = /(?:^|\.)threads\.(?:net|com)$/i;
+
+export function resolveAnalyticsLandingSource(
+  search: string | null | undefined,
+  referrer?: string | null,
+): 'threads' | null {
+  if (typeof search === 'string' && search.trim()) {
+    try {
+      const sp = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
+      for (const key of ['utm_source', 'ref', 'src']) {
+        const val = (sp.get(key) ?? '').trim();
+        if (val && THREADS_SOURCE_RE.test(val)) return 'threads';
+      }
+    } catch {
+      // Ignore malformed query string
+    }
+  }
+  if (typeof referrer === 'string' && referrer.trim()) {
+    try {
+      if (THREADS_HOST_RE.test(new URL(referrer.trim()).hostname)) return 'threads';
+    } catch {
+      // Ignore malformed referrer
+    }
+  }
+  return null;
+}
+
 /**
  * Builds a cache-safe inline <head> bootstrap script for Google Analytics 4.
  *
@@ -45,6 +73,9 @@ export function isNonProductionAnalyticsHost(hostname: string): boolean {
  *   (re-enable) while stripping the toggle param from the address bar.
  * - Honors the same `localStorage` flag automatically set when the owner unlocks
  *   the inline editor on a device.
+ * - Captures Threads landing source before client `replaceState` runs, enriches
+ *   tool engagement events with `landing_source: "threads"`, and guarantees a
+ *   deduplicated one-time `tool_first_interact` when `tool_option_select` fires first.
  */
 export function buildGa4InlineBootstrapScript(rawMeasurementId: string | undefined | null): string | null {
   const id = typeof rawMeasurementId === 'string' ? rawMeasurementId.trim() : '';
@@ -67,8 +98,11 @@ export function buildGa4InlineBootstrapScript(rawMeasurementId: string | undefin
     '}',
     'var ignored=false;',
     'var forceEnable=false;',
+    'var ls="";',
     'try{',
     'var u=new URL(window.location.href);',
+    'for(var i=0,pk=["utm_source","ref","src"];i<3;i++){if(/^threads(?:\\.(?:net|com)|[_-]|$)/i.test((u.searchParams.get(pk[i])||"").trim())){ls="threads";break;}}',
+    'if(!ls&&document&&document.referrer){try{if(/(?:^|\\.)threads\\.(?:net|com)$/i.test(new URL(document.referrer).hostname)){ls="threads";}}catch(e){}}',
     'var rawQ=u.searchParams.get(param);',
     'var q=(rawQ||"").trim().replace(/^[\\s`\'"\\x3c\\x3e()[\\]{}]+|[\\s`\'"\\x3c\\x3e()[\\]{}.,;!?]+$/g,"").toLowerCase();',
     'if(q==="1"||q==="true"){',
@@ -86,7 +120,21 @@ export function buildGa4InlineBootstrapScript(rawMeasurementId: string | undefin
     'if(!ignored&&!forceEnable){try{ignored=window.localStorage.getItem(key)==="1";}catch(e){}}',
     'if(ignored){window["ga-disable-"+id]=true;return;}',
     'window.dataLayer=window.dataLayer||[];',
-    'function gtag(){window.dataLayer.push(arguments);}',
+    'var tfi=false;',
+    'function pa(){window.dataLayer.push(arguments);}',
+    'function gtag(){',
+    'if(arguments[0]==="event"){',
+    'var ev=arguments[1],p=arguments[2];',
+    'if(ev==="tool_first_interact"){tfi=true;}',
+    'else if(ev==="tool_option_select"&&!tfi&&p&&typeof p==="object"&&p.tool_id){',
+    'tfi=true;var fp={tool_id:p.tool_id,trigger:p.option_group||"preset"};if(ls){fp.landing_source=ls;}pa("event","tool_first_interact",fp);',
+    '}',
+    'if(ls&&p&&typeof p==="object"&&!p.landing_source&&/^(?:tool_(?:first_interact|option_select|next_click)|share)$/.test(ev)){',
+    'var cp={landing_source:ls};for(var k in p){if(Object.prototype.hasOwnProperty.call(p,k)){cp[k]=p[k];}}pa("event",ev,cp);return;',
+    '}',
+    '}',
+    'window.dataLayer.push(arguments);',
+    '}',
     'window.gtag=gtag;',
     'gtag("js",new Date());',
     'gtag("config",id);',
