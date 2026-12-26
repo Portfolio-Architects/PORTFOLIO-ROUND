@@ -1695,4 +1695,67 @@ describe('Growth Objective RSI two-tier scoring, bottlenecks & 5-layer draft val
       }
     }
   });
+
+  it('preserves real Threads referrer engagement in evaluateDauObjective when source bucket has more zero-engaged preview hits', () => {
+    const liveProbe = makeProdProbe();
+    const analytics = makeAnalytics({
+      impressions: 80,
+      clicks: 2,
+      activePages: [
+        {
+          key: 'https://roundfolio.net/tools/us-stock-tax',
+          impressions: 80,
+          clicks: 2,
+          ctr: 0.025,
+          position: 9.1,
+        },
+      ],
+      krUsers: 6,
+      organicEngaged: 2,
+      customEvents: 5,
+    });
+    analytics.ga4.summary!.sources = [
+      {
+        channel: 'Unassigned',
+        source: 'threads',
+        medium: 'comment',
+        sessions: 4,
+        activeUsers: 4,
+        engagedSessions: 0,
+        userEngagementDurationSec: 0,
+      },
+      {
+        channel: 'Organic Social',
+        source: 'm.facebook.com',
+        medium: 'referral',
+        sessions: 2,
+        activeUsers: 2,
+        engagedSessions: 0,
+        userEngagementDurationSec: 0,
+      },
+    ];
+    analytics.ga4.summary!.koreaReferrers = [
+      {
+        pageReferrer: 'https://l.threads.com/',
+        landingPage:
+          '/tools/us-stock-tax?gain=500&loss=250&tlh=1&split=0&gift=0&logging_media_id=406046955&logging_media_author_id=987654321&ranking_info_token=GCA3YjExampleToken',
+        referrerType: 'external',
+        sessions: 3,
+        activeUsers: 3,
+        engagedSessions: 1,
+        userEngagementDurationSec: 43,
+      },
+    ];
+
+    const dauObj = evaluateDauObjective({
+      analytics,
+      prodProbe: liveProbe,
+      maturationState: createDefaultMaturationState(),
+      nowMs: Date.parse('2026-12-26T10:00:00Z'),
+    });
+    expect(dauObj.channels.externalOutreach.threadsSessions).toBe(4);
+    expect(dauObj.channels.externalOutreach.otherExternalSessions).toBe(2);
+    expect(dauObj.channels.externalOutreach.totalSessions).toBe(6);
+    expect(dauObj.channels.externalOutreach.totalEngagedSessions).toBe(1);
+  });
 });

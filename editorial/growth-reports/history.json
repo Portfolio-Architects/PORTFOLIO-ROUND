@@ -182,5 +182,24 @@
     "threadsSessions": 2,
     "toolInteractionEvents": 1,
     "shareEvents": 0
+  },
+  {
+    "timestamp": "2026-12-26T11:15:26.976Z",
+    "commitSha": "c3c0729",
+    "leadingScore": 100,
+    "laggingScore": 53.53,
+    "publishedCount": 29,
+    "draftPendingCount": 0,
+    "gscImpressions": 108,
+    "gscClicks": 1,
+    "ga4KoreaUsers": 10,
+    "topBottleneckId": "p4_adsense_maturation_pending",
+    "topBottleneckPriority": "P4",
+    "dau7dAvg": 1.14,
+    "naverSearchSessions": 0,
+    "outreachSessions": 7,
+    "threadsSessions": 5,
+    "toolInteractionEvents": 1,
+    "shareEvents": 0
   }
 ]
