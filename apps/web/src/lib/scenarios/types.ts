@@ -2,7 +2,8 @@ export type ScenarioCategoryId =
   | 'us_stock_tax'
   | 'acquisition_dependent'
   | 'us_etf_cost'
-  | 'productive_isa_dividend';
+  | 'productive_isa_dividend'
+  | 'tax_saving_accounts';
 
 export interface ScenarioCategoryMeta {
   readonly id: ScenarioCategoryId;
