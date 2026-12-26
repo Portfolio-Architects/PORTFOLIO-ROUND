@@ -2834,4 +2834,167 @@ describe('google remote analytics (GA4 + Search Console)', () => {
     expect(formatted).not.toContain('ranking_info_token');
     expect(koreaReferrers[0]!.landingPage).toBe(noisyLandingPath);
   });
+
+  it('maps ig_text_post* Threads sources without over-attributing generic Facebook or Instagram traffic', () => {
+    for (const src of ['ig_text_post_permalink', 'IG_TEXT_POST_PERMALINK', 'ig_text_post_feed', 'ig_text_post']) {
+      expect(classifyOutreachChannelFromSource(src), `source=${src}`).toBe('threads');
+    }
+    for (const nonThreads of [
+      'instagram',
+      'instagram.com',
+      'l.instagram.com',
+      'm.facebook.com',
+      'facebook',
+      'ig_story',
+      'ig_text_post.evil.example',
+    ]) {
+      expect(classifyOutreachChannelFromSource(nonThreads), `nonThreads=${nonThreads}`).toBeNull();
+    }
+
+    for (const shimHost of ['m.facebook.com', 'l.instagram.com']) {
+      expect(
+        classifyOutreachChannelFromHost(
+          shimHost,
+          'roundfolio.net',
+          '/tools/us-stock-tax?utm_source=ig_text_post_permalink&utm_medium=comment',
+        ),
+        `shim+ig_text_post_permalink=${shimHost}`,
+      ).toBe('threads');
+      expect(
+        classifyOutreachChannelFromHost(
+          shimHost,
+          'roundfolio.net',
+          '/tools/us-stock-tax?utm_source=ig_text_post_feed&utm_medium=social',
+        ),
+        `shim+ig_text_post_feed=${shimHost}`,
+      ).toBe('threads');
+      expect(
+        classifyOutreachChannelFromHost(shimHost, 'roundfolio.net', '/tools/us-stock-tax?utm_source=instagram'),
+        `shim+instagram=${shimHost}`,
+      ).toBe('other_external');
+      expect(
+        classifyOutreachChannelFromHost(shimHost, 'roundfolio.net', '/tools/us-stock-tax'),
+        `bare=${shimHost}`,
+      ).toBe('other_external');
+    }
+
+    // Live 7-day GA4 scenario: threads/comment + ig_text_post_permalink/comment + l.threads.com + generic m.facebook.com
+    const liveScenario = buildOutreachBreakdown(
+      [
+        {
+          pageReferrer: 'https://l.threads.com/',
+          landingPage: '/tools/us-stock-tax?gain=500&loss=250&tlh=1&split=0&gift=0',
+          referrerType: 'external',
+          sessions: 4,
+          activeUsers: 4,
+          engagedSessions: 1,
+          userEngagementDurationSec: 43,
+        },
+      ],
+      [
+        {
+          channel: 'Unassigned',
+          source: 'threads',
+          medium: 'comment',
+          sessions: 5,
+          activeUsers: 5,
+          engagedSessions: 0,
+          userEngagementDurationSec: 0,
+        },
+        {
+          channel: 'Unassigned',
+          source: 'ig_text_post_permalink',
+          medium: 'comment',
+          sessions: 2,
+          activeUsers: 2,
+          engagedSessions: 2,
+          userEngagementDurationSec: 45,
+        },
+        {
+          channel: 'Organic Social',
+          source: 'm.facebook.com',
+          medium: 'referral',
+          sessions: 2,
+          activeUsers: 2,
+          engagedSessions: 0,
+          userEngagementDurationSec: 0,
+        },
+      ],
+    );
+
+    expect(liveScenario.threads).toEqual({
+      sessions: 7,
+      activeUsers: 7,
+      engagedSessions: 2,
+      userEngagementDurationSec: 45,
+    });
+    expect(liveScenario.other_external).toEqual({
+      sessions: 2,
+      activeUsers: 2,
+      engagedSessions: 0,
+      userEngagementDurationSec: 0,
+    });
+    expect(liveScenario.total).toEqual({
+      sessions: 9,
+      activeUsers: 9,
+      engagedSessions: 2,
+      userEngagementDurationSec: 45,
+    });
+
+    // Shim referrer carrying utm_source=ig_text_post_permalink deduplicates into threads without leaking into other_external
+    const shimDedup = buildOutreachBreakdown(
+      [
+        {
+          pageReferrer: 'https://l.instagram.com/',
+          landingPage: '/tools/us-stock-tax?utm_source=ig_text_post_permalink&utm_medium=comment',
+          referrerType: 'external',
+          sessions: 2,
+          activeUsers: 2,
+          engagedSessions: 2,
+          userEngagementDurationSec: 45,
+        },
+        {
+          pageReferrer: 'https://l.instagram.com/',
+          landingPage: '/tools/us-stock-tax?utm_source=instagram',
+          referrerType: 'external',
+          sessions: 1,
+          activeUsers: 1,
+          engagedSessions: 1,
+          userEngagementDurationSec: 20,
+        },
+      ],
+      [
+        {
+          channel: 'Unassigned',
+          source: 'ig_text_post_permalink',
+          medium: 'comment',
+          sessions: 2,
+          activeUsers: 2,
+          engagedSessions: 2,
+          userEngagementDurationSec: 45,
+        },
+        {
+          channel: 'Organic Social',
+          source: 'instagram',
+          medium: 'social',
+          sessions: 1,
+          activeUsers: 1,
+          engagedSessions: 1,
+          userEngagementDurationSec: 20,
+        },
+      ],
+    );
+    expect(shimDedup.threads).toEqual({
+      sessions: 2,
+      activeUsers: 2,
+      engagedSessions: 2,
+      userEngagementDurationSec: 45,
+    });
+    expect(shimDedup.other_external).toEqual({
+      sessions: 1,
+      activeUsers: 1,
+      engagedSessions: 1,
+      userEngagementDurationSec: 20,
+    });
+  });
 });
