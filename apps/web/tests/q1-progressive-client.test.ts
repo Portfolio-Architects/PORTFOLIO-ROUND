@@ -624,10 +624,39 @@ describe('Q1 Progressive Client: URL cache isolation, benchmark preservation, Ab
       expect(src).not.toMatch(/from\s+['"]react['"]/);
     }
 
-    // 2. astro.config.mjs isolates vite-preload and q1-progressive outside react-core & tools-suite
+    // 2. astro.config.mjs isolates vite-preload and q1-progressive outside react-core & tools-suite,
+    //    and coalesces shared tool SSR UI into tools-ssr-shared while excluding investor-life from Worker shared chunks
     const astroCfg = fs.readFileSync(path.join(WEB_ROOT, 'astro.config.mjs'), 'utf-8');
     expect(astroCfg).toContain("return 'vite-preload'");
     expect(astroCfg).toContain("return 'q1-progressive'");
+
+    const workerCoalescingIdx = astroCfg.indexOf('function roundWorkerChunkCoalescing()');
+    expect(workerCoalescingIdx).toBeGreaterThan(-1);
+    const workerBlock = astroCfg.slice(workerCoalescingIdx);
+    const investorLifeGuardMatch = /if\s*\(([^{}]+)\)\s*\{\s*return undefined;\s*\}/.exec(workerBlock);
+    const marketServerIdx = workerBlock.indexOf("return 'market-sector-server'");
+    const toolsSsrSharedMatch = /if\s*\(([^{}]+)\)\s*\{\s*return 'tools-ssr-shared';\s*\}/.exec(workerBlock);
+    expect(investorLifeGuardMatch).not.toBeNull();
+    expect(investorLifeGuardMatch![1]).toContain("clean.includes('/src/lib/investor-life/')");
+    expect(investorLifeGuardMatch![1]).toContain("clean.includes('/src/data/investor-life/')");
+    expect(investorLifeGuardMatch!.index).toBeLessThan(marketServerIdx);
+    expect(toolsSsrSharedMatch).not.toBeNull();
+    const toolsSsrBlock = toolsSsrSharedMatch![1]!;
+    expect(toolsSsrBlock).not.toContain('investor-life');
+    for (const sharedToolPath of [
+      '/src/components/tools/ToolCompanionDiscovery.astro',
+      '/src/components/tools/ToolCompletionStrip.astro',
+      '/src/components/tools/ToolSocialLandingBanner.astro',
+      '/src/components/tools/ToolSharedBenchmarkBanner.tsx',
+      '/src/components/tools/ToolMobileStickyBar.tsx',
+      '/src/components/tools/ToolQuickShareBar.tsx',
+      '/src/components/tools/ToolResultPanel.tsx',
+      '/src/components/tools/ToolSharedUi.tsx',
+      '/src/components/tools/Q1ToolFields.tsx',
+      '/src/components/tools/Q1ProgressiveScript.astro',
+    ]) {
+      expect(toolsSsrBlock).toContain(sharedToolPath);
+    }
 
     // 3. All 4 SSR-progressive Astro pages implement _q1sync=1 no-store fragment short-circuit & dedicated FAQ keys
     const pageSpecs: Array<{ file: string; faqKey: string }> = [
