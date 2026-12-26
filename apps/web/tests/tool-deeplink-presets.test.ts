@@ -578,10 +578,11 @@ describe('tool-deeplink-presets', () => {
       }
     });
 
-    it('produces verified SSR instantVerdict for all 16 programmatic scenarios including all 4 Cycle 6 deep links', async () => {
+    it('produces verified SSR instantVerdict for all 20 programmatic scenarios including all Cycle 6 and Cycle 8 deep links', async () => {
+      const { calculateDividendTax } = await import('../src/lib/tools/dividend-tax.js');
       const { simulateTaxSavingAccounts } = await import('../src/lib/tools/tax-saving-accounts.js');
       const scenarios = listPublishedScenarios();
-      expect(scenarios).toHaveLength(16);
+      expect(scenarios).toHaveLength(20);
 
       const allowedTones: readonly InstantVerdictTone[] = ['benefit', 'pressure', 'default'];
       for (const s of scenarios) {
@@ -592,6 +593,7 @@ describe('tool-deeplink-presets', () => {
         const direct = computeInstantVerdict(toolId, url.searchParams);
         const landing = resolveSocialLandingContext({ toolId, searchParams: url.searchParams });
         expect(direct, `${s.slug} direct verdict`).not.toBeNull();
+        expect(direct!.text.trim().length, `${s.slug} non-empty verdict`).toBeGreaterThan(0);
         expect(landing?.instantVerdict, `${s.slug} landing verdict`).toBe(direct!.text);
         expect(landing?.instantVerdictTone, `${s.slug} tone`).toBe(direct!.tone);
         expect(allowedTones).toContain(direct!.tone);
@@ -660,6 +662,56 @@ describe('tool-deeplink-presets', () => {
       expect(computeInstantVerdict('us-stock-tax', s16Url.searchParams)).toEqual({
         text: '예상 양도세 0원 · 605만 원 절세 (증여 1년 보유)',
         tone: 'benefit',
+      });
+
+      // Cycle 8 Scenario 17: us-stock-tax-may-filing-20m
+      const s17Url = new URL(
+        scenarios.find((s) => s.slug === 'us-stock-tax-may-filing-20m')!.calculatorHref,
+        'https://roundfolio.net',
+      );
+      expect(computeInstantVerdict('us-stock-tax', s17Url.searchParams)).toEqual({
+        text: '예상 양도세 385만 원',
+        tone: 'default',
+      });
+
+      // Cycle 8 Scenario 18: tax-saving-salary-80m-combo
+      const s18Url = new URL(
+        scenarios.find((s) => s.slug === 'tax-saving-salary-80m-combo')!.calculatorHref,
+        'https://roundfolio.net',
+      );
+      expect(computeInstantVerdict('tax-saving-accounts', s18Url.searchParams)).toEqual({
+        text: `연금·ISA 절세 조합 · 직투 대비 +${formatKrwKorean(s14Sim.selectedResult.vsDirectAdvantageKrw)} (세후 ${formatKrwKorean(s14Sim.selectedResult.netAfterTaxKrw)})`,
+        tone: 'benefit',
+      });
+
+      // Cycle 8 Scenario 19: dependent-1m-parents-senior-cliff
+      const s19Url = new URL(
+        scenarios.find((s) => s.slug === 'dependent-1m-parents-senior-cliff')!.calculatorHref,
+        'https://roundfolio.net',
+      );
+      expect(computeInstantVerdict('dependent-1m-check', s19Url.searchParams)).toEqual({
+        text: '기본공제 탈락 · 추가 세부담 40만 원 (손실 60만 원 상계 시 유지)',
+        tone: 'pressure',
+      });
+
+      // Cycle 8 Scenario 20: dividend-tax-25m-isa-split
+      const s20Url = new URL(
+        scenarios.find((s) => s.slug === 'dividend-tax-25m-isa-split')!.calculatorHref,
+        'https://roundfolio.net',
+      );
+      const s20Res = calculateDividendTax({
+        krDividendKrw: 12_000_000,
+        usDividendKrw: 13_000_000,
+        interestKrw: 0,
+        krDividendIsGrossUpEligible: true,
+        otherTaxableIncomeKrw: 54_000_000,
+        nhisStatus: 'employee',
+        otherNonSalaryIncomeKrw: 0,
+        highPropertyDependent: false,
+      });
+      expect(computeInstantVerdict('dividend-tax', s20Url.searchParams)).toEqual({
+        text: `세후 월 ${formatKrwKorean(s20Res.monthlyNetAfterAllKrw)} · 종합과세 대상 (추가 연 ${formatKrwKorean(s20Res.additionalTotalTaxKrw + s20Res.nhisImpact.annualTotalNhisKrw)})`,
+        tone: 'pressure',
       });
     });
 

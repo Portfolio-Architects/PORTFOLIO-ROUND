@@ -1950,10 +1950,10 @@ describe('Cycle 1 CTR & 0-impression Q1 hub/scenario discovery (c1-ctr-links)', 
     }
   });
 
-  it('guarantees 1-hop crawl discovery of all 16 /tools/scenarios/<slug> URLs from parent calculators, /tools hub, /tools/scenarios directory, and sibling cross-links', () => {
+  it('guarantees 1-hop crawl discovery of all 20 /tools/scenarios/<slug> URLs from parent calculators, /tools hub, /tools/scenarios directory, and sibling cross-links', () => {
     const webSrcDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'src');
     const scenarios = listPublishedScenarios();
-    expect(scenarios).toHaveLength(16);
+    expect(scenarios).toHaveLength(20);
     expect(SCENARIO_CATEGORIES).toHaveLength(5);
 
     // 1. Every scenario belongs to its parent calculator's ToolCompanionDiscovery list (1 hop from parent calculator)
@@ -1970,7 +1970,7 @@ describe('Cycle 1 CTR & 0-impression Q1 hub/scenario discovery (c1-ctr-links)', 
       expect(matched?.href).toBe(`/tools/scenarios/${scenario.slug}`);
     }
 
-    // 2. /tools hub directly renders all 5 scenario categories and links all 16 canonical scenario URLs + /tools/scenarios
+    // 2. /tools hub directly renders all 5 scenario categories and links all 20 canonical scenario URLs + /tools/scenarios
     const toolsHubSrc = fs.readFileSync(path.join(webSrcDir, 'pages', 'tools', 'index.astro'), 'utf-8');
     expect(toolsHubSrc).toContain('<ToolYearEndDeadlineStrip target="hub" />');
     expect(toolsHubSrc).toContain('data-testid="tools-scenarios-directory"');
@@ -1986,7 +1986,7 @@ describe('Cycle 1 CTR & 0-impression Q1 hub/scenario discovery (c1-ctr-links)', 
     );
     expect(new Set(groupedFromCategories)).toEqual(new Set(scenarios.map((s) => s.canonicalPath)));
 
-    // 3. /tools/scenarios directory links all 16 scenarios dynamically with zero hardcoded '12가지'
+    // 3. /tools/scenarios directory links all 20 scenarios dynamically with zero hardcoded '12가지'
     const scenariosIndexSrc = fs.readFileSync(
       path.join(webSrcDir, 'pages', 'tools', 'scenarios', 'index.astro'),
       'utf-8',
@@ -2133,18 +2133,22 @@ describe('Cycle 1 CTR & 0-impression Q1 hub/scenario discovery (c1-ctr-links)', 
     }
   });
 
-  it('registers all 4 Cycle 6 scenarios (16 total) in SCENARIO_RECOMMENDATION_CARDS, keyword routing, and tool companion discovery', () => {
+  it('registers all Cycle 6 and Cycle 8 scenarios (20 total) in SCENARIO_RECOMMENDATION_CARDS, keyword routing, and tool companion discovery', () => {
     const newSlugs = [
       'tax-saving-pension-600-irp-300-refund',
       'tax-saving-isa-maturity-300m-transfer',
       'us-stock-tax-loss-harvesting-rebuy',
       'us-stock-tax-spouse-gift-30m',
+      'us-stock-tax-may-filing-20m',
+      'tax-saving-salary-80m-combo',
+      'dependent-1m-parents-senior-cliff',
+      'dividend-tax-25m-isa-split',
     ] as const;
 
-    expect(SCENARIO_RECOMMENDATION_CARDS).toHaveLength(16);
+    expect(SCENARIO_RECOMMENDATION_CARDS).toHaveLength(20);
     const registeredSlugs = SCENARIO_RECOMMENDATION_CARDS.map((card) => card.slug);
     for (const slug of newSlugs) {
-      expect(registeredSlugs, `Missing Cycle 6 slug ${slug}`).toContain(slug);
+      expect(registeredSlugs, `Missing scenario slug ${slug}`).toContain(slug);
     }
     for (const card of SCENARIO_RECOMMENDATION_CARDS) {
       expect(card.href).toBe(`/tools/scenarios/${card.slug}`);
@@ -2154,7 +2158,7 @@ describe('Cycle 1 CTR & 0-impression Q1 hub/scenario discovery (c1-ctr-links)', 
       expect(card.summary, `${card.slug} summary`).not.toMatch(/[—:·'‘’]|\*\*|==/);
     }
 
-    // Briefing keyword recommendations hit each of the 4 new scenarios #1 without corporate AMPC false positives
+    // Briefing keyword recommendations hit each of the Cycle 6 & Cycle 8 scenarios #1
     const pensionIrpBriefing: LinkableBriefingCandidate = {
       slug: 'c6-test-pension-irp-900m',
       title: '연금저축 600만 원과 IRP 300만 원, 총 900만 원 연금 세액공제 환급 비교',
@@ -2213,11 +2217,60 @@ describe('Cycle 1 CTR & 0-impression Q1 hub/scenario discovery (c1-ctr-links)', 
       'us-stock-tax-spouse-gift-30m',
     );
 
-    // Companion discovery leads tax-saving-accounts with the 2 new tax-saving scenarios and includes the 2 new us-stock-tax scenarios
+    const mayFilingBriefing: LinkableBriefingCandidate = {
+      slug: 'c8-test-may-filing-20m',
+      title: '미국주식 2,000만 원 5월 확정신고, 증권사 대행과 무신고 가산세 20% 비교',
+      summary: '위택스 지방소득세 납부와 기한후신고 납부지연 가산세 정리',
+      sectorCode: 'other',
+      editorialTrack: 'tools_faq',
+      publishedAt: '2026-12-26T00:00:00Z',
+    };
+    expect(selectRecommendedScenariosForBriefing(mayFilingBriefing, 2)[0]?.slug).toBe(
+      'us-stock-tax-may-filing-20m',
+    );
+
+    const salary80mBriefing: LinkableBriefingCandidate = {
+      slug: 'c8-test-salary-80m-combo',
+      title: '총급여 8,000만 원 직장인 절세계좌 조합, 5,500만 초과 13.2% 118만 8,000원 환급',
+      summary: '연금저축과 중개형 ISA 조합 15년 시뮬레이션',
+      sectorCode: 'other',
+      editorialTrack: 'tools_faq',
+      publishedAt: '2026-12-26T00:00:00Z',
+    };
+    expect(selectRecommendedScenariosForBriefing(salary80mBriefing, 2)[0]?.slug).toBe(
+      'tax-saving-salary-80m-combo',
+    );
+
+    const seniorParentBriefing: LinkableBriefingCandidate = {
+      slug: 'c8-test-senior-parent-cliff',
+      title: '만 70세 부모님 해외주식 양도차익, 경로우대 포함 250만 원 소득공제 탈락 주의',
+      summary: '노부모 직계존속 부모 부양가족 연말정산 공제 유지 조건',
+      sectorCode: 'other',
+      editorialTrack: 'tools_faq',
+      publishedAt: '2026-12-26T00:00:00Z',
+    };
+    expect(selectRecommendedScenariosForBriefing(seniorParentBriefing, 2)[0]?.slug).toBe(
+      'dependent-1m-parents-senior-cliff',
+    );
+
+    const div25mBriefing: LinkableBriefingCandidate = {
+      slug: 'c8-test-div-25m-isa-split',
+      title: '연 배당 2,500만 원 ISA 분산 전략, 금융소득종합과세와 보수외 건보료 피하기',
+      summary: '중개형 ISA 배당 분산으로 직장인 보수외와 피부양자 탈락 방어',
+      sectorCode: 'other',
+      editorialTrack: 'tools_faq',
+      publishedAt: '2026-12-26T00:00:00Z',
+    };
+    expect(selectRecommendedScenariosForBriefing(div25mBriefing, 2)[0]?.slug).toBe(
+      'dividend-tax-25m-isa-split',
+    );
+
+    // Companion discovery wires all Cycle 6 & Cycle 8 scenarios into their parent & cross-linked calculators
     const taxSavingDiscovery = getToolCompanionDiscovery('tax-saving-accounts');
-    expect(taxSavingDiscovery.scenarios.slice(0, 2).map((s) => s.slug)).toEqual([
+    expect(taxSavingDiscovery.scenarios.slice(0, 3).map((s) => s.slug)).toEqual([
       'tax-saving-pension-600-irp-300-refund',
       'tax-saving-isa-maturity-300m-transfer',
+      'tax-saving-salary-80m-combo',
     ]);
 
     const usStockDiscovery = getToolCompanionDiscovery('us-stock-tax');
@@ -2225,12 +2278,27 @@ describe('Cycle 1 CTR & 0-impression Q1 hub/scenario discovery (c1-ctr-links)', 
       expect.arrayContaining([
         'us-stock-tax-loss-harvesting-rebuy',
         'us-stock-tax-spouse-gift-30m',
+        'us-stock-tax-may-filing-20m',
+        'dependent-1m-parents-senior-cliff',
       ]),
     );
 
+    const dependentDiscovery = getToolCompanionDiscovery('dependent-1m-check');
+    expect(dependentDiscovery.scenarios.map((s) => s.slug)).toContain(
+      'dependent-1m-parents-senior-cliff',
+    );
+
+    const dividendDiscovery = getToolCompanionDiscovery('dividend-tax');
+    expect(dividendDiscovery.scenarios.map((s) => s.slug)).toContain(
+      'dividend-tax-25m-isa-split',
+    );
+
     const productiveIsaDiscovery = getToolCompanionDiscovery('productive-isa');
-    expect(productiveIsaDiscovery.scenarios.map((s) => s.slug)).toContain(
-      'tax-saving-isa-maturity-300m-transfer',
+    expect(productiveIsaDiscovery.scenarios.map((s) => s.slug)).toEqual(
+      expect.arrayContaining([
+        'tax-saving-isa-maturity-300m-transfer',
+        'dividend-tax-25m-isa-split',
+      ]),
     );
   });
 });

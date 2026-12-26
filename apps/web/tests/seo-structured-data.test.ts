@@ -464,9 +464,9 @@ describe('Phase 2 technical SEO, JSON-LD enrichment, RSS completeness & 404/craw
     }
   });
 
-  it('resolves parent-calculator dedicated OG images on scenarios/[slug].astro and emits 16-item ItemList JSON-LD on scenarios/index.astro', () => {
+  it('resolves parent-calculator dedicated OG images on scenarios/[slug].astro and emits 20-item ItemList JSON-LD on scenarios/index.astro', () => {
     const scenarios = listPublishedScenarios();
-    expect(scenarios).toHaveLength(16);
+    expect(scenarios).toHaveLength(20);
 
     // 1. scenarios/[slug].astro resolves parent calculator dedicated OG image via resolveToolOgImage instead of generic /og/tools.png
     const slugPageSrc = fs.readFileSync(
@@ -500,7 +500,7 @@ describe('Phase 2 technical SEO, JSON-LD enrichment, RSS completeness & 404/craw
       expect(graph.map((n) => n['@type'])).toEqual(['WebPage', 'FAQPage', 'BreadcrumbList']);
     }
 
-    // 2. scenarios/index.astro wires buildCollectionPageJsonLd dynamically for all 16 scenarios with zero stale '12가지'
+    // 2. scenarios/index.astro wires buildCollectionPageJsonLd dynamically for all 20 scenarios with zero stale '12가지'
     const scenariosIndexSrc = fs.readFileSync(
       path.join(WEB_SRC_DIR, 'pages', 'tools', 'scenarios', 'index.astro'),
       'utf8',
@@ -543,8 +543,8 @@ describe('Phase 2 technical SEO, JSON-LD enrichment, RSS completeness & 404/craw
       itemListElement: Array<{ position: number; name: string; url: string }>;
     };
     expect(itemList['@id']).toBe('https://roundfolio.net/tools/scenarios#itemlist');
-    expect(itemList.numberOfItems).toBe(16);
-    expect(itemList.itemListElement).toHaveLength(16);
+    expect(itemList.numberOfItems).toBe(20);
+    expect(itemList.itemListElement).toHaveLength(20);
     const emittedUrls = itemList.itemListElement.map((e) => e.url);
     expect(emittedUrls).toEqual(
       scenarios.map((s) => `https://roundfolio.net${s.canonicalPath}`),
@@ -554,6 +554,10 @@ describe('Phase 2 technical SEO, JSON-LD enrichment, RSS completeness & 404/craw
       'tax-saving-isa-maturity-300m-transfer',
       'us-stock-tax-loss-harvesting-rebuy',
       'us-stock-tax-spouse-gift-30m',
+      'us-stock-tax-may-filing-20m',
+      'tax-saving-salary-80m-combo',
+      'dependent-1m-parents-senior-cliff',
+      'dividend-tax-25m-isa-split',
     ]) {
       expect(emittedUrls).toContain(`https://roundfolio.net/tools/scenarios/${newSlug}`);
     }
@@ -844,20 +848,25 @@ describe('Phase 2 technical SEO, JSON-LD enrichment, RSS completeness & 404/craw
     expect(String(articleLd.keywords)).toContain('연금저축 ISA 비교 계산기');
     expect(String(articleLd.keywords)).toContain('외국납부세액공제');
 
-    // Static wiring & line-budget contracts on briefings/[slug].astro and json-ld.ts
+    // Static wiring & line-budget contracts on briefings/[slug].astro, briefing-page-meta.ts, and json-ld.ts
     const slugPageSrc = fs.readFileSync(
       path.join(WEB_SRC_DIR, 'pages', 'briefings', '[slug].astro'),
       'utf8',
     );
+    const metaHelperSrc = fs.readFileSync(
+      path.join(WEB_SRC_DIR, 'lib', 'seo', 'briefing-page-meta.ts'),
+      'utf8',
+    );
     expect(slugPageSrc.split(/\r?\n/).length).toBeLessThanOrEqual(800);
-    expect(slugPageSrc).toContain('resolveToolOgImage');
-    expect(slugPageSrc).toContain('isToolsFaqTrack && !safeCoverImageUrl');
-    expect(slugPageSrc).toContain('resolveResearchSectorOgImage(briefing.sectorCode, briefing.coverImageUrl)');
-    expect(slugPageSrc).toContain('buildToolsFaqArticleKeywords');
-    expect(slugPageSrc).toContain('extractEditorialFaqItemsFromMarkdown(briefing.bodyMarkdown)');
-    expect(slugPageSrc).toContain('!isDraft && editorialFaqItems.length >= 2 ? buildFaqPageJsonLd(editorialFaqItems) : null');
+    expect(slugPageSrc).toContain('resolveBriefingPageMeta');
     expect(slugPageSrc).toContain('jsonLd={isDraft ? null : articleJsonLd}');
     expect(slugPageSrc).toContain('{safeJsonLd && <script type="application/ld+json" set:html={safeJsonLd} />}');
+    expect(metaHelperSrc).toContain('resolveToolOgImage');
+    expect(metaHelperSrc).toContain('isToolsFaqTrack && !safeCoverImageUrl');
+    expect(metaHelperSrc).toContain('resolveResearchSectorOgImage(briefing.sectorCode, briefing.coverImageUrl)');
+    expect(metaHelperSrc).toContain('buildToolsFaqArticleKeywords');
+    expect(metaHelperSrc).toContain('extractEditorialFaqItemsFromMarkdown(briefing.bodyMarkdown)');
+    expect(metaHelperSrc).toContain('!isDraft && editorialFaqItems.length >= 2 ? buildFaqPageJsonLd(editorialFaqItems) : null');
 
     const jsonLdSrc = fs.readFileSync(path.join(WEB_SRC_DIR, 'lib', 'seo', 'json-ld.ts'), 'utf8');
     expect(jsonLdSrc.split(/\r?\n/).length).toBeLessThanOrEqual(780);
