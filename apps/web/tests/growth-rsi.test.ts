@@ -1,7 +1,10 @@
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import type { RemoteAnalyticsResult } from '../../../scripts/analytics/cli.js';
 import {
@@ -31,14 +34,19 @@ import {
 } from '../../../scripts/growth-rsi/maturation.js';
 import {
   auditBriefingHtml,
+  collectProdGrowthProbe,
   CORE_PUBLIC_ROUTES,
   decodeCloudflareEmailHex,
   extractDivInnerHtmlByMarker,
   hasAboutContactEmailInHtml,
   hasAboutCoreToolsCoverage,
   hasStaticLastmodInSitemap,
+  hasValidCanonicalLink,
+  hasValidJsonLdScript,
   normalizeProdBaseUrl,
   probeMissingBriefingRedirects,
+  Q1_WAVE1_PUBLIC_ROUTES,
+  REPRESENTATIVE_SCENARIO_ROUTE,
   validatePermanentRedirectLocation,
 } from '../../../scripts/growth-rsi/prod-growth-probe.js';
 import {
@@ -1859,5 +1867,249 @@ describe('Growth Objective RSI two-tier scoring, bottlenecks & 5-layer draft val
     expect(dauObj.channels.externalOutreach.otherExternalSessions).toBe(2);
     expect(dauObj.channels.externalOutreach.totalSessions).toBe(9);
     expect(dauObj.channels.externalOutreach.totalEngagedSessions).toBe(2);
+  });
+
+  it('verifies smoke-prod.mjs and prod-growth-probe cover all 6 calculators, /tools/scenarios, and representative scenario detail with strict canonical and JSON-LD checks', async () => {
+    const expectedCalculatorsAndScenarios = [
+      '/tools/us-stock-tax',
+      '/tools/tax-saving-accounts',
+      '/tools/dividend-tax',
+      '/tools/us-etf-real-cost',
+      '/tools/productive-isa',
+      '/tools/dependent-1m-check',
+      '/tools/scenarios',
+      '/tools/scenarios/us-stock-tax-gain-5m',
+    ] as const;
+
+    // 1. Static contract check on scripts/smoke-prod.mjs (all 6 calculators + scenario hub + detail + 10 checks preserved)
+    const smokeScriptPath = path.join(REPO_ROOT, 'scripts', 'smoke-prod.mjs');
+    const smokeSrc = fs.readFileSync(smokeScriptPath, 'utf-8');
+    const coreSeoBlock = smokeSrc.match(/const CORE_SEO_ROUTES = \[([\s\S]*?)\];/)?.[1] ?? '';
+    const sitemapRoutesBlock =
+      smokeSrc.match(/const SITEMAP_REQUIRED_LASTMOD_ROUTES = \[([\s\S]*?)\];/)?.[1] ?? '';
+    for (const route of expectedCalculatorsAndScenarios) {
+      expect(coreSeoBlock, `CORE_SEO_ROUTES missing ${route}`).toContain(`'${route}'`);
+      expect(sitemapRoutesBlock, `SITEMAP_REQUIRED_LASTMOD_ROUTES missing ${route}`).toContain(
+        `'${route}'`,
+      );
+    }
+    const checkCalls = smokeSrc.match(/\bawait check\(/g) ?? [];
+    expect(checkCalls).toHaveLength(10);
+
+    // 2. prod-growth-probe exports and strict canonical / JSON-LD helpers
+    expect(REPRESENTATIVE_SCENARIO_ROUTE).toBe('/tools/scenarios/us-stock-tax-gain-5m');
+    expect(Q1_WAVE1_PUBLIC_ROUTES).toContain('/tools/scenarios');
+    for (const route of expectedCalculatorsAndScenarios) {
+      expect(CORE_PUBLIC_ROUTES).toContain(route);
+    }
+    expect(
+      hasValidCanonicalLink(
+        '<link rel="canonical" href="https://roundfolio.net/tools/scenarios/us-stock-tax-gain-5m" />',
+        '/tools/scenarios/us-stock-tax-gain-5m',
+      ),
+    ).toBe(true);
+    expect(
+      hasValidCanonicalLink(
+        '<link rel="canonical" href="https://roundfolio.net/tools/scenarios" />',
+        '/tools/scenarios/us-stock-tax-gain-5m',
+      ),
+    ).toBe(false);
+    expect(hasValidCanonicalLink('<link rel="canonical" href="" />', '/tools/scenarios')).toBe(false);
+    expect(
+      hasValidJsonLdScript(
+        '<script type="application/ld+json">{"@context":"https://schema.org","@type":"CollectionPage"}</script>',
+      ),
+    ).toBe(true);
+    expect(hasValidJsonLdScript('<script type="application/ld+json">{broken</script>')).toBe(false);
+    expect(hasValidJsonLdScript('<script type="application/ld+json">{}</script>')).toBe(false);
+
+    // 3. Deterministic in-memory collectProdGrowthProbe covers /tools/scenarios + representative scenario detail
+    const renderHtml = (origin: string, routePath: string, opts?: { broken?: boolean }): string => {
+      if (opts?.broken && routePath === '/tools/scenarios/us-stock-tax-gain-5m') {
+        return `<!doctype html><html><head><link rel="canonical" href="${origin}/tools/scenarios" /><script type="application/ld+json">{bad-json</script></head><body>broken</body></html>`;
+      }
+      const canonical = routePath === '/' ? `${origin}/` : `${origin}${routePath}`;
+      const extraBody = routePath === '/' ? '<div class="signature-donut"></div>' : '';
+      return `<!doctype html><html><head><link rel="canonical" href="${canonical}" /><script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","url":"${canonical}"}</script></head><body>${extraBody}</body></html>`;
+    };
+    const buildSitemapXml = (origin: string): string => {
+      const locs = [
+        '/',
+        '/investor-life',
+        '/tools',
+        ...expectedCalculatorsAndScenarios,
+        '/research',
+      ];
+      return `<?xml version="1.0" encoding="UTF-8"?><urlset>${locs
+        .map((p) => `<url><loc>${origin}${p}</loc><lastmod>2026-12-26T00:00:00.000Z</lastmod></url>`)
+        .join('')}</urlset>`;
+    };
+
+    const runMockProbe = (brokenScenario: boolean) => {
+      const origin = 'https://roundfolio.net';
+      const mockFetch: typeof fetch = async (input) => {
+        const pathname = new URL(typeof input === 'string' ? input : input.toString()).pathname;
+        if (pathname === '/robots.txt') return new Response('User-agent: *\nAllow: /\n', { status: 200 });
+        if (pathname === '/sitemap.xml') {
+          return new Response(buildSitemapXml(origin), { status: 200 });
+        }
+        if (pathname === '/rss.xml') {
+          return new Response('<rss><channel><lastBuildDate>Sat, 26 Dec 2026 00:00:00 GMT</lastBuildDate></channel></rss>', { status: 200 });
+        }
+        if (pathname === '/ads.txt' || pathname === '/admin') return new Response('Not Found', { status: 404 });
+        if (pathname.startsWith('/api/ingest/')) {
+          return new Response('Unauthorized', { status: 401, headers: { 'Cache-Control': 'no-store' } });
+        }
+        return new Response(renderHtml(origin, pathname, { broken: brokenScenario }), {
+          status: 200,
+          headers: { 'Content-Type': 'text/html; charset=utf-8' },
+        });
+      };
+      return collectProdGrowthProbe({ prodUrl: origin, fetchImpl: mockFetch });
+    };
+
+    const healthyProbe = await runMockProbe(false);
+    expect(healthyProbe.sitemapHasStaticLastmod).toBe(true);
+    for (const route of expectedCalculatorsAndScenarios) {
+      const found = healthyProbe.coreRoutes.find((r) => r.path === route);
+      expect(found, `prod-growth-probe missing route ${route}`).toMatchObject({
+        path: route,
+        status: 200,
+        ok: true,
+        hasCanonical: true,
+        hasJsonLd: true,
+      });
+    }
+
+    const brokenProbe = await runMockProbe(true);
+    const brokenScenarioRoute = brokenProbe.coreRoutes.find(
+      (r) => r.path === '/tools/scenarios/us-stock-tax-gain-5m',
+    );
+    expect(brokenScenarioRoute).toMatchObject({
+      path: '/tools/scenarios/us-stock-tax-gain-5m',
+      status: 200,
+      ok: true,
+      hasCanonical: false,
+      hasJsonLd: false,
+    });
+
+    // 4. Local loopback execution of scripts/smoke-prod.mjs (zero external DNS!)
+    const execFileAsync = promisify(execFile);
+    let breakScenarioInServer = false;
+    const requestedPaths = new Set<string>();
+    const server = http.createServer((req, res) => {
+      const pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname;
+      requestedPaths.add(pathname);
+      const addr = server.address();
+      const port = typeof addr === 'object' && addr ? addr.port : 0;
+      const origin = `http://127.0.0.1:${port}`;
+
+      if (pathname === '/robots.txt') {
+        res.writeHead(200, { 'Content-Type': 'text/plain' });
+        res.end('User-agent: *\nAllow: /\n');
+        return;
+      }
+      if (pathname === '/sitemap.xml') {
+        res.writeHead(200, { 'Content-Type': 'application/xml' });
+        res.end(buildSitemapXml(origin));
+        return;
+      }
+      if (pathname === '/rss.xml') {
+        res.writeHead(200, { 'Content-Type': 'application/rss+xml' });
+        res.end('<rss><channel><lastBuildDate>Sat, 26 Dec 2026 00:00:00 GMT</lastBuildDate></channel></rss>');
+        return;
+      }
+      if (pathname === '/api/sector-flow') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            fetchedAt: new Date().toISOString(),
+            stale: false,
+            items: Array.from({ length: 9 }, (_, i) => ({
+              code: `s${i}`,
+              valuation: { forwardPe: 20, trailingPe: 24 },
+            })),
+          }),
+        );
+        return;
+      }
+      if (pathname === '/api/market-pulse') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            fetchedAt: new Date().toISOString(),
+            stale: false,
+            items: Array.from({ length: 10 }, (_, i) => ({ id: `m${i}` })),
+          }),
+        );
+        return;
+      }
+      if (pathname.startsWith('/api/ingest/')) {
+        res.writeHead(401, { 'Cache-Control': 'no-store' });
+        res.end('Unauthorized');
+        return;
+      }
+      if (
+        pathname === '/companies/global/openai' ||
+        pathname.startsWith('/admin') ||
+        pathname.startsWith('/api/admin') ||
+        pathname === '/ads.txt'
+      ) {
+        res.writeHead(404);
+        res.end('Not Found');
+        return;
+      }
+      if (breakScenarioInServer && pathname === '/tools/scenarios') {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end('<!doctype html><html><head><script type="application/ld+json">{"@type":"CollectionPage"}</script></head><body>no canonical</body></html>');
+        return;
+      }
+      if (breakScenarioInServer && pathname === '/tools/scenarios/us-stock-tax-gain-5m') {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(
+          `<!doctype html><html><head><link rel="canonical" href="${origin}/tools/scenarios/us-stock-tax-gain-5m" /><script type="application/ld+json">{bad-json</script></head><body>bad ld</body></html>`,
+        );
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(renderHtml(origin, pathname));
+    });
+
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const addr = server.address();
+      const port = typeof addr === 'object' && addr ? addr.port : 0;
+      const baseUrl = `http://127.0.0.1:${port}`;
+
+      const passRun = await execFileAsync(process.execPath, [smokeScriptPath, '--url', baseUrl], {
+        cwd: REPO_ROOT,
+      });
+      expect(passRun.stdout).toContain('11 core SEO routes verified (200 + canonical + JSON-LD)');
+      expect(passRun.stdout).toContain('Smoke summary: 10/10 passed.');
+      for (const route of expectedCalculatorsAndScenarios) {
+        expect(requestedPaths.has(route), `smoke-prod.mjs did not request ${route}`).toBe(true);
+      }
+
+      breakScenarioInServer = true;
+      let failedStdout = '';
+      let failedStderr = '';
+      let failedCode: number | string | null = null;
+      try {
+        await execFileAsync(process.execPath, [smokeScriptPath, '--url', baseUrl], {
+          cwd: REPO_ROOT,
+        });
+      } catch (err: unknown) {
+        const execErr = err as { code?: number | string; stdout?: string; stderr?: string };
+        failedCode = execErr.code ?? null;
+        failedStdout = execErr.stdout ?? '';
+        failedStderr = execErr.stderr ?? '';
+      }
+      expect(failedCode).toBe(1);
+      expect(failedStdout).toContain('Smoke summary: 9/10 passed.');
+      expect(failedStderr).toContain('/tools/scenarios missing valid <link rel="canonical">');
+      expect(failedStderr).toContain('/tools/scenarios/us-stock-tax-gain-5m missing valid JSON-LD');
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 });

@@ -13,6 +13,8 @@ export const Q1_WAVE1_PUBLIC_ROUTES = [
   '/tools/scenarios',
 ] as const;
 
+export const REPRESENTATIVE_SCENARIO_ROUTE = '/tools/scenarios/us-stock-tax-gain-5m' as const;
+
 export const CORE_PUBLIC_ROUTES = [
   '/',
   '/tools',
@@ -20,6 +22,7 @@ export const CORE_PUBLIC_ROUTES = [
   '/tools/tax-saving-accounts',
   '/tools/dividend-tax',
   ...Q1_WAVE1_PUBLIC_ROUTES,
+  REPRESENTATIVE_SCENARIO_ROUTE,
   '/investor-life',
   '/research',
   '/about',
@@ -179,6 +182,48 @@ export function hasStaticLastmodInSitemap(sitemapXml: string): boolean {
     if (!re.test(sitemapXml)) return false;
   }
   return true;
+}
+
+export function hasValidCanonicalLink(html: string, expectedPath?: string): boolean {
+  if (!html) return false;
+  const linkTags = html.match(/<link\b[^>]*>/gi) ?? [];
+  const expectedNorm = expectedPath ? normalizePathForCompare(expectedPath) : null;
+  for (const tag of linkTags) {
+    if (!/\brel\s*=\s*["']canonical["']/i.test(tag)) continue;
+    const hrefMatch = /\bhref\s*=\s*["']([^"']+)["']/i.exec(tag);
+    if (!hrefMatch?.[1]) continue;
+    try {
+      const parsed = new URL(hrefMatch[1].trim());
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') continue;
+      if (expectedNorm && normalizePathForCompare(parsed.pathname) !== expectedNorm) continue;
+      return true;
+    } catch {
+      continue;
+    }
+  }
+  return false;
+}
+
+export function hasValidJsonLdScript(html: string): boolean {
+  if (!html) return false;
+  const matches = html.matchAll(
+    /<script\b[^>]*type\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi,
+  );
+  for (const match of matches) {
+    const raw = (match[1] ?? '').trim();
+    if (!raw) continue;
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        if (Array.isArray(parsed) ? parsed.length > 0 : Object.keys(parsed).length > 0) {
+          return true;
+        }
+      }
+    } catch {
+      // Keep scanning other JSON-LD script blocks
+    }
+  }
+  return false;
 }
 
 /**
@@ -420,8 +465,8 @@ export async function collectProdGrowthProbe(
         path: routePath,
         status: res.status,
         ok: res.status === 200,
-        hasCanonical: html.includes('rel="canonical"'),
-        hasJsonLd: html.includes('application/ld+json'),
+        hasCanonical: hasValidCanonicalLink(html, routePath),
+        hasJsonLd: hasValidJsonLdScript(html),
       };
     },
   );
