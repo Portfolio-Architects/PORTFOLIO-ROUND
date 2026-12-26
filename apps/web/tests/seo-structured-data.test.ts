@@ -80,11 +80,11 @@ describe('Phase 2 technical SEO, JSON-LD enrichment, RSS completeness & 404/craw
       height: 630,
     });
 
-    for (const q1Path of [
-      '/tools/us-etf-real-cost',
-      '/tools/productive-isa',
-      '/tools/dependent-1m-check',
-    ]) {
+    for (const [q1Path, expectedOg] of [
+      ['/tools/us-etf-real-cost', '/og/tools-us-etf-real-cost.png'],
+      ['/tools/productive-isa', '/og/tools-productive-isa.png'],
+      ['/tools/dependent-1m-check', '/og/tools-dependent-1m-check.png'],
+    ] as const) {
       const q1Ld = buildToolPageJsonLd({
         siteOrigin: 'https://roundfolio.net',
         canonicalUrl: `https://roundfolio.net${q1Path}`,
@@ -97,7 +97,7 @@ describe('Phase 2 technical SEO, JSON-LD enrichment, RSS completeness & 404/craw
       const q1App = (q1Ld['@graph'] as Array<Record<string, unknown>>)[0]!;
       expect(q1App.image, q1Path).toEqual({
         '@type': 'ImageObject',
-        url: 'https://roundfolio.net/og/tools.png',
+        url: `https://roundfolio.net${expectedOg}`,
         width: 1200,
         height: 630,
       });
@@ -202,6 +202,15 @@ describe('Phase 2 technical SEO, JSON-LD enrichment, RSS completeness & 404/craw
       expect(xml).toContain('<link>https://roundfolio.net/investor-life</link>');
       expect(xml).toContain(
         '<enclosure url="https://roundfolio.net/og/tools-dividend-tax.png" length="0" type="image/png" />',
+      );
+      expect(xml).toContain(
+        '<enclosure url="https://roundfolio.net/og/tools-us-etf-real-cost.png" length="0" type="image/png" />',
+      );
+      expect(xml).toContain(
+        '<enclosure url="https://roundfolio.net/og/tools-productive-isa.png" length="0" type="image/png" />',
+      );
+      expect(xml).toContain(
+        '<enclosure url="https://roundfolio.net/og/tools-dependent-1m-check.png" length="0" type="image/png" />',
       );
       expect(xml).toContain(
         '<enclosure url="https://roundfolio.net/og/tools.png" length="0" type="image/png" />',
@@ -379,18 +388,64 @@ describe('Phase 2 technical SEO, JSON-LD enrichment, RSS completeness & 404/craw
         '<loc>https://roundfolio.net/tools/us-etf-real-cost</loc>',
       );
       expect(sitemapXml).toMatch(
-        /<loc>https:\/\/roundfolio\.net\/tools\/us-etf-real-cost<\/loc><lastmod>[^<]+<\/lastmod><priority>0\.9<\/priority><image:image><image:loc>https:\/\/roundfolio\.net\/og\/tools\.png<\/image:loc>/,
+        /<loc>https:\/\/roundfolio\.net\/tools\/us-etf-real-cost<\/loc><lastmod>[^<]+<\/lastmod><priority>0\.9<\/priority><image:image><image:loc>https:\/\/roundfolio\.net\/og\/tools-us-etf-real-cost\.png<\/image:loc>/,
       );
       expect(sitemapXml).toMatch(
-        /<loc>https:\/\/roundfolio\.net\/tools\/productive-isa<\/loc><lastmod>[^<]+<\/lastmod><priority>0\.9<\/priority><image:image><image:loc>https:\/\/roundfolio\.net\/og\/tools\.png<\/image:loc>/,
+        /<loc>https:\/\/roundfolio\.net\/tools\/productive-isa<\/loc><lastmod>[^<]+<\/lastmod><priority>0\.9<\/priority><image:image><image:loc>https:\/\/roundfolio\.net\/og\/tools-productive-isa\.png<\/image:loc>/,
       );
       expect(sitemapXml).toMatch(
-        /<loc>https:\/\/roundfolio\.net\/tools\/dependent-1m-check<\/loc><lastmod>[^<]+<\/lastmod><priority>0\.9<\/priority><image:image><image:loc>https:\/\/roundfolio\.net\/og\/tools\.png<\/image:loc>/,
+        /<loc>https:\/\/roundfolio\.net\/tools\/dependent-1m-check<\/loc><lastmod>[^<]+<\/lastmod><priority>0\.9<\/priority><image:image><image:loc>https:\/\/roundfolio\.net\/og\/tools-dependent-1m-check\.png<\/image:loc>/,
       );
       expect(sitemapXml).toContain('<loc>https://roundfolio.net/tools/scenarios</loc>');
       expect(sitemapXml).toContain(
         '<loc>https://roundfolio.net/tools/scenarios/us-stock-tax-gain-10m</loc>',
       );
+    } finally {
+      db.close();
+    }
+  });
+
+  it('verifies all 6 calculator OG PNGs exist (1200x630 PNG), are wired in all 6 .astro pages, and appear in /sitemap.xml', async () => {
+    const calculatorOgContracts = [
+      { slug: 'us-stock-tax', ogPath: '/og/tools-us-stock-tax.png' },
+      { slug: 'tax-saving-accounts', ogPath: '/og/tools-tax-saving-accounts.png' },
+      { slug: 'dividend-tax', ogPath: '/og/tools-dividend-tax.png' },
+      { slug: 'us-etf-real-cost', ogPath: '/og/tools-us-etf-real-cost.png' },
+      { slug: 'productive-isa', ogPath: '/og/tools-productive-isa.png' },
+      { slug: 'dependent-1m-check', ogPath: '/og/tools-dependent-1m-check.png' },
+    ] as const;
+
+    const db = createSeededTestD1();
+    try {
+      const sitemapRes = await sitemapGet(makeApiContext(db, '/sitemap.xml'));
+      expect(sitemapRes.status).toBe(200);
+      const sitemapXml = await sitemapRes.text();
+
+      for (const { slug, ogPath } of calculatorOgContracts) {
+        const pngFile = path.join(WEB_PUBLIC_DIR, ogPath.replace(/^\/+/, ''));
+        expect(fs.existsSync(pngFile), `${ogPath} must exist on disk`).toBe(true);
+        const buf = fs.readFileSync(pngFile);
+        expect(buf.length, `${ogPath} byte size`).toBeGreaterThan(1000);
+        expect(buf.subarray(0, 8).toString('hex'), `${ogPath} PNG magic`).toBe(
+          '89504e470d0a1a0a',
+        );
+        expect(buf.readUInt32BE(16), `${ogPath} width`).toBe(1200);
+        expect(buf.readUInt32BE(20), `${ogPath} height`).toBe(630);
+
+        const astroSource = fs.readFileSync(
+          path.join(WEB_SRC_DIR, 'pages', 'tools', `${slug}.astro`),
+          'utf8',
+        );
+        expect(astroSource, `${slug}.astro ogImage wiring`).toContain(ogPath);
+
+        const escapedLoc = `https://roundfolio\\.net/tools/${slug}`;
+        const escapedImg = `https://roundfolio\\.net${ogPath.replace(/\./g, '\\.')}`;
+        expect(sitemapXml, `${slug} sitemap image tag`).toMatch(
+          new RegExp(
+            `<loc>${escapedLoc}</loc><lastmod>[^<]+</lastmod><priority>0\\.9</priority><image:image><image:loc>${escapedImg}</image:loc>`,
+          ),
+        );
+      }
     } finally {
       db.close();
     }

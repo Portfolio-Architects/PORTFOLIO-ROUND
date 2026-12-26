@@ -54,6 +54,9 @@ export const ALL_STATIC_OG_ASSET_PATHS: readonly string[] = [
   '/og/tools-us-stock-tax.png',
   '/og/tools-tax-saving-accounts.png',
   '/og/tools-dividend-tax.png',
+  '/og/tools-us-etf-real-cost.png',
+  '/og/tools-productive-isa.png',
+  '/og/tools-dependent-1m-check.png',
   '/og/research.png',
   ...HOME_SECTOR_OG_TICKERS.map((t) => `/og/home-sector-${t}.png`),
   ...LIFE_AXIS_OG_IDS.map((axis) => `/og/life/${axis}.png`),
@@ -145,6 +148,9 @@ export function resolveToolOgImage(toolIdOrPath: string | null | undefined): str
   if (norm === 'us-stock-tax') return '/og/tools-us-stock-tax.png';
   if (norm === 'tax-saving-accounts') return '/og/tools-tax-saving-accounts.png';
   if (norm === 'dividend-tax') return '/og/tools-dividend-tax.png';
+  if (norm === 'us-etf-real-cost') return '/og/tools-us-etf-real-cost.png';
+  if (norm === 'productive-isa') return '/og/tools-productive-isa.png';
+  if (norm === 'dependent-1m-check') return '/og/tools-dependent-1m-check.png';
   return '/og/tools.png';
 }
 

@@ -157,7 +157,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
       description: US_ETF_REAL_COST_CARD_META.seoDescription,
       category: '투자 계산기',
       updatedAt: US_ETF_REAL_COST_CARD_META.updatedAt,
-      ogPath: '/og/tools.png',
+      ogPath: '/og/tools-us-etf-real-cost.png',
     },
     {
       path: '/tools/productive-isa',
@@ -165,7 +165,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
       description: PRODUCTIVE_ISA_CARD_META.seoDescription,
       category: '투자 계산기',
       updatedAt: PRODUCTIVE_ISA_CARD_META.updatedAt,
-      ogPath: '/og/tools.png',
+      ogPath: '/og/tools-productive-isa.png',
     },
     {
       path: '/tools/dependent-1m-check',
@@ -173,7 +173,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
       description: DEPENDENT_1M_CHECK_CARD_META.seoDescription,
       category: '투자 계산기',
       updatedAt: DEPENDENT_1M_CHECK_CARD_META.updatedAt,
-      ogPath: '/og/tools.png',
+      ogPath: '/og/tools-dependent-1m-check.png',
     },
     {
       path: '/tools/scenarios',

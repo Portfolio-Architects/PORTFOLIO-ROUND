@@ -46,6 +46,7 @@ import {
   type GeneratedWeeklyOutreachPack,
   type WeeklyOutreachPackWithThreads,
 } from '../../../scripts/growth-rsi/outreach-pack.js';
+import { PERSONAL_SOCIAL_HANDLE_RE } from '../../../scripts/growth-rsi/outreach-pack-threads.js';
 import { CORE_PUBLIC_ROUTES } from '../../../scripts/growth-rsi/prod-growth-probe.js';
 import { createGrowthHistoryEntry, formatGrowthConsoleSummary, formatGrowthReportMarkdown } from '../../../scripts/growth-rsi/reporter.js';
 import { findExpiredStatuteWatchItems, GROWTH_EXPANSION_BACKLOG, listExpansionBacklogByWave } from '../../../scripts/growth-rsi/roadmap-catalog.js';
@@ -672,13 +673,20 @@ describe('GA4 v2 attribution, 7d rolling Korea DAU, growth-rsi v2 & weekly outre
       }
     }
 
-    const week2MdPath = path.join(REPO_ROOT, 'editorial', 'growth-reports', 'outreach', 'week-02-pack.md');
-    const week2JsonPath = path.join(REPO_ROOT, 'editorial', 'growth-reports', 'outreach', 'week-02-pack.json');
-    const committedW2 = JSON.parse(fs.readFileSync(week2JsonPath, 'utf-8')) as GeneratedWeeklyOutreachPack;
-    expect(committedW2).toEqual(w2);
-    expect(committedW2.threadsPacks.map((t) => t.slug)).toEqual(['01-us-stock-tax-250m', '02-tax-saving-accounts-900m']);
-    expect(validateWeeklyOutreachPack(committedW2).ok).toBe(true);
-    expect(fs.readFileSync(week2MdPath, 'utf-8')).toBe(formatWeeklyOutreachPackMarkdown(committedW2));
+    const w3Persisted = generateWeeklyOutreachPack({ weekNumber: 3, generatedDate: '2027-01-02', prodUrl: 'https://roundfolio.net' });
+    for (const [fileBase, expected, slugs] of [
+      ['week-02-pack', w2, ['01-us-stock-tax-250m', '02-tax-saving-accounts-900m']],
+      ['week-03-pack', w3Persisted, ['03-dividend-tax-nhis-cliff', '05-productive-isa-2027']],
+    ] as const) {
+      const mdPath = path.join(REPO_ROOT, 'editorial', 'growth-reports', 'outreach', `${fileBase}.md`);
+      const jsonPath = path.join(REPO_ROOT, 'editorial', 'growth-reports', 'outreach', `${fileBase}.json`);
+      expect(fs.existsSync(mdPath) && fs.existsSync(jsonPath), fileBase).toBe(true);
+      const committed = JSON.parse(fs.readFileSync(jsonPath, 'utf-8')) as GeneratedWeeklyOutreachPack;
+      expect(committed).toEqual(expected);
+      expect(committed.threadsPacks.map((t) => t.slug)).toEqual([...slugs]);
+      expect(validateWeeklyOutreachPack(committed).ok).toBe(true);
+      expect(fs.readFileSync(mdPath, 'utf-8')).toBe(formatWeeklyOutreachPackMarkdown(committed));
+    }
 
     const lineCountOf = (relPath: string): number =>
       fs.readFileSync(path.join(REPO_ROOT, relPath), 'utf-8').split(/\r?\n/).length;
@@ -689,16 +697,9 @@ describe('GA4 v2 attribution, 7d rolling Korea DAU, growth-rsi v2 & weekly outre
   });
 
   it('covers all 6 tax calculators in Channel 3 Threads 3-week rotation and enforces URL-free Post 1/2, UTM Reply 2/2, card paths, AGENTS.md style, and privacy/compliance gates', () => {
-    const weeks = [1, 2, 3, 4, 5].map((weekNumber) =>
-      generateWeeklyOutreachPack({ weekNumber, generatedDate: '2026-12-26', prodUrl: 'https://roundfolio.net' }),
-    );
-    const [w1, w2, w3, w4, w5] = weeks as [
-      GeneratedWeeklyOutreachPack,
-      GeneratedWeeklyOutreachPack,
-      GeneratedWeeklyOutreachPack,
-      GeneratedWeeklyOutreachPack,
-      GeneratedWeeklyOutreachPack,
-    ];
+    const gen = (weekNumber: number) =>
+      generateWeeklyOutreachPack({ weekNumber, generatedDate: '2026-12-26', prodUrl: 'https://roundfolio.net' });
+    const [w1, w2, w3, w4, w5] = [gen(1), gen(2), gen(3), gen(4), gen(5)] as const;
     const cycleItems = [...w1.threadsPacks, ...w2.threadsPacks, ...w3.threadsPacks];
     expect(w1.threadsPacks).toHaveLength(2);
     expect(w2.threadsPacks).toHaveLength(2);
@@ -738,5 +739,20 @@ describe('GA4 v2 attribution, 7d rolling Korea DAU, growth-rsi v2 & weekly outre
     expect(validateWeeklyOutreachPack(poisonFirst((t) => ({ ...t, post1Main: { ...t.post1Main, bodyText: `${t.post1Main.bodyText}\n(22%)**이 적용된다` } }))).ok).toBe(false);
     expect(validateWeeklyOutreachPack(poisonFirst((t) => ({ ...t, post1Main: { ...t.post1Main, bodyText: `${t.post1Main.bodyText}\n@personal_handle` } }))).ok).toBe(false);
     expect(validateWeeklyOutreachPack({ ...w2, complianceChecklist: w2.complianceChecklist.filter((c) => c.id !== 'no_civil_servant_identity') }).ok).toBe(false);
+
+    const threadsDir = path.join(REPO_ROOT, 'editorial', 'growth-reports', 'threads');
+    const readme = fs.readFileSync(path.join(threadsDir, 'README.md'), 'utf-8');
+    const cardRefs = [...new Set(readme.match(/[a-z0-9-]+\.png\b/gi) ?? [])];
+    expect(cardRefs).toHaveLength(12);
+    for (const file of cardRefs) expect(fs.existsSync(path.join(threadsDir, 'cards', file)), file).toBe(true);
+    for (const item of cycleItems) {
+      expect(readme).toContain(`${item.slug}-4x5.png`);
+      expect(readme).toContain(`${item.slug}-4x3.png`);
+      expect(readme).toContain(item.post2Reply.utmUrl);
+    }
+    expect(readme).toContain('npm run threads:cards');
+    expect(PERSONAL_SOCIAL_HANDLE_RE.test(readme)).toBe(false);
+    expect(readme.includes('—') || FORBIDDEN_AI_PHRASES.some((p) => readme.includes(p))).toBe(false);
+    for (const m of readme.matchAll(/^#{1,6}\s+(.+)$/gm)) expect(hasDecorativePunctuation(m[1]!), m[1]).toBe(false);
   });
 });

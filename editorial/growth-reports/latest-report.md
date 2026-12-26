@@ -1,8 +1,8 @@
 # 라운드 통합 성장 RSI 진단 리포트
 
-- **생성 시각:** 2026-12-26T07:00:23.403Z
+- **생성 시각:** 2026-12-26T08:25:57.532Z
 - **대상 URL:** https://roundfolio.net (라이브 · 최근 28일)
-- **Git:** `feat/threads-tax-rsi` @ `6570e46` (dirty)
+- **Git:** `feat/q1-og-engine-a-cycle` @ `abddd7c` (dirty)
 
 ## 1. DAU 100 북극성 대시보드 (2027-03-31 마감)
 

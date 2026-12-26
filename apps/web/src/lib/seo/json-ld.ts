@@ -72,7 +72,7 @@ const DEFAULT_TOOL_JSON_LD_META: Record<
     ],
   },
   '/tools/us-etf-real-cost': {
-    imagePath: '/og/tools.png',
+    imagePath: '/og/tools-us-etf-real-cost.png',
     featureList: [
       '금융투자협회 전자공시 기준 S&P500, 나스닥100, 미국배당다우존스 실부담비용률 비교',
       'TIGER, KODEX, ACE, RISE, SOL 운용사별 표면 총보수 대비 숨은 비용 배수 계산',
@@ -81,7 +81,7 @@ const DEFAULT_TOOL_JSON_LD_META: Record<
     ],
   },
   '/tools/productive-isa': {
-    imagePath: '/og/tools.png',
+    imagePath: '/og/tools-productive-isa.png',
     featureList: [
       '2027년 시행 생산적금융 ISA와 기존 중개형 ISA 2계좌 중복 배분 계산',
       '만 15~34세 청년형 납입액 10% 소득공제와 한계세율별 환급액 산출',
@@ -90,7 +90,7 @@ const DEFAULT_TOOL_JSON_LD_META: Record<
     ],
   },
   '/tools/dependent-1m-check': {
-    imagePath: '/og/tools.png',
+    imagePath: '/og/tools-dependent-1m-check.png',
     featureList: [
       '해외주식 양도공제 250만 원 차감 전 순매매차익 기준 부양가족 100만 원 판정',
       '부모 한계세율 구간별 기본공제 150만 원과 자녀세액공제 손실 계산',
