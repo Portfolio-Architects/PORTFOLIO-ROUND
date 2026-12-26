@@ -1,6 +1,6 @@
 import type { BridgeBlogDraft, RoadmapPrimaryHub, StockCafeTopicPack } from './types.js';
 
-export type OutreachRotationSlot = 1 | 2 | 3 | 4;
+export type OutreachRotationSlot = 1 | 2 | 3 | 4 | 5;
 
 interface RotationTopicSpec {
   readonly idSuffix: string;
@@ -56,7 +56,7 @@ export function buildOutreachUtmUrl(
 
 export function resolveOutreachRotationSlot(weekNumber: number): OutreachRotationSlot {
   const normalized = Number.isFinite(weekNumber) ? Math.max(1, Math.round(weekNumber)) : 1;
-  return (((normalized - 1) % 4) + 1) as OutreachRotationSlot;
+  return (((normalized - 1) % 5) + 1) as OutreachRotationSlot;
 }
 
 function toBridgeBlogDrafts(specs: readonly RotationTopicSpec[], baseUrl: string, weekCode: string): readonly BridgeBlogDraft[] {
@@ -486,6 +486,153 @@ export const WEEK4_SPECS: readonly RotationTopicSpec[] = [
   },
 ];
 
+export const WEEK5_SPECS: readonly RotationTopicSpec[] = [
+  {
+    idSuffix: 'jan-yearend-dependent-1m',
+    slug: 'jan-yearend-dependent-1m',
+    hubPath: '/tools/scenarios',
+    targetPath: '/tools/scenarios/dependent-1m-child-180m-trap',
+    presetQuery: '',
+    campaignSlug: 'jan_yearend_dependent_1m',
+    topicLabel: '1월 15일 연말정산 간소화 부양가족 해외주식 100만 원과 수정신고 점검',
+    asOfDate: '2026-12-26',
+    blogOfficialSource: '국세청 연말정산 안내 및 소득세법 제50·59조의2·59조의4 (https://www.nts.go.kr/)',
+    cafeOfficialSource: '국세청·소득세법 제50·59조의2·59조의4 (2026-12-26 확인)',
+    blogTitle: '1월 15일 연말정산 간소화 부양가족 해외주식 100만 원 초과와 5월 수정신고 점검',
+    targetKeywords: ['연말정산 간소화 부양가족 해외주식', '부양가족 100만원 수정신고 가산세', '자녀 미국주식 인적공제 탈락'],
+    ctaLabel: '내 조건으로 직접 계산해 보기',
+    ctaLinkText: '자녀 해외주식 수익 180만 원 연말정산 탈락 시나리오',
+    blogIntro: '1월 15일 국세청 연말정산 간소화 서비스가 열려도 배우자와 자녀의 **해외주식 양도차익**은 간소화 화면에 자동 표시되지 않는다. 250만 원 양도세 공제를 빼기 전 연간 순매매차익이 **100만 원**을 넘긴 가족을 그대로 인적공제에 넣으면 사후 검증으로 추징 대상이 되므로 1월 서류 제출 전 증권사 실현손익을 먼저 확인해야 한다.',
+    blogTableHeading: '연말정산 간소화 오픈 전 부양가족 해외주식 판정표',
+    summaryTable: '| 점검 항목 | 1월 15일 간소화 | 100만 원 초과 시 영향 | 실전 대응 |\n|---|---|---|---|\n| 해외주식 순차익 100만 이하 | 미표시 (증권사 조회) | 기본공제 150만·자녀공제 유지 | 타 종합·퇴직소득 합산 확인 |\n| 순차익 101만~250만 원 | 미표시 (양도세 0원) | 인적공제 150만·카드공제 탈락 | 1월 연말정산 신청서 제외 |\n| 자녀 180만 오기입 (26.4%) | 5월 이후 사후 검증 | 기본 39.6만 + 자녀 25만 = 64.6만 추징 | 5월 확정신고 정정 시 무가산세 |\n| 분리과세 배당과 이자 | 연 2,000만 이하 | 부양가족 100만 합산 제외 | 인적공제 유지 가능 |\n| 의료비와 대학 등록금 | 간소화 별도 반영 | 부양가족 탈락해도 공제 유지 | 등록금 연 900만 한도 15% |',
+    blogSecondHeading: '1월 과다공제 실수 시 5월 정정 절차와 살아남는 예외 공제',
+    blogSecondBody: '과세표준 5,000만~8,800만 원(지방소득세 포함 26.4%) 부모가 해외주식 순차익 180만 원이 난 자녀 1명을 잘못 올리면 기본공제 39만 6,000원과 자녀세액공제 25만 원을 합쳐 최소 **64만 6,000원** 세부담이 늘어난다. 이미 회사 연말정산에 넣었다면 5월 종합소득세 확정신고 기간에 직접 수정 정정해야 과소신고 가산세 10%와 납부지연 가산세를 피할 수 있으며, 탈락한 가족의 **의료비**와 **대학생 등록금**(연 900만 원 한도 15%)은 예외로 챙겨야 한다.',
+    blogSourceFooter: '출처 및 기준일: 국세청 연말정산 안내·소득세법 제50·59조의2·59조의4, 2026-12-26 기준.',
+    trackATitle: '1월 15일 연말정산 간소화 부양가족 해외주식 100만 원 판정과 5월 정정표',
+    trackAQuestions: ['1월 15일 연말정산 간소화에 자녀 해외주식 수익도 자동으로 뜨나요?', '해외주식 180만 원 번 가족을 이미 인적공제 넣었으면 언제 수정하나요?'],
+    trackAPresetSummary: '자녀 1명 · 해외주식 순차익 180만 원 · 부모 과표 24% 구간(26.4%) 시나리오',
+    trackAIntro: '1월 15일 연말정산 간소화 자료에는 배우자와 자녀의 **해외주식 양도차익**이 뜨지 않아 모르고 과다공제하는 실수가 잦습니다. 100만 원 판정선과 5월 정정 기준을 표로 묶었습니다.',
+    trackAFormulaHeading: '자녀 180만 원 차익 오기입 시 세부담과 정정 기준',
+    trackABullets: '- 부양가족 소득 100만 원 기준은 250만 원 양도세 공제 전 순매매차익으로 판정하므로 101만~250만 원도 탈락합니다.\n- 부모 26.4% 구간 자녀 1명 오기입 추징액: 기본공제 39만 6,000원 + 자녀세액공제 25만 원 = **64만 6,000원** (카드·보험료 별도)\n- 회사 제출을 마쳤다면 5월 종합소득세 확정신고 기간에 정정하면 가산세를 피할 수 있고, 의료비와 대학 등록금은 예외로 유지됩니다.',
+    trackALinkPrefix: '과세표준 구간별 탈락 손실표와 부양가족 100만 원 판정기 연동까지 한 번에 보실 분:',
+    trackBTitle: '1월 15일 연말정산 간소화 부양가족 해외주식 100만 원 요약표',
+    trackBQuestions: ['연말정산 간소화 자료에 배우자 미국주식 수익이 안 나오는데 그대로 넣어도 되나요?', '부양가족 과다공제 수정신고는 5월에 하면 가산세가 없나요?'],
+    trackBSearchKeywords: ['라운드 자녀 해외주식 180만원 함정', '국세청 연말정산 부양가족 소득 100만원'],
+    trackBIntro: '1월 15일 열리는 연말정산 간소화에는 해외주식 양도차익이 자동 반영되지 않습니다. 가족 증권사 앱의 2026년 실현손익을 먼저 확인해야 하는 기준표입니다.',
+    trackBFormulaHeading: '간소화 누락 확인과 예외 공제 자가 검산',
+    trackBBullets: '- 250만 원 기본공제 전 순매매차익이 100만 원을 넘으면 기본공제 150만 원, 자녀세액공제, 신용카드, 보험료 공제가 빠집니다.\n- 1월에 잘못 제출했다면 5월 종합소득세 확정신고 기간에 직접 수정 정정해 과소신고 가산세(10%)와 지연가산세를 막아야 합니다.\n- 탈락해도 의료비(소득·나이 제한 없음)와 대학생 등록금(연 900만 한도 15%)은 예외 공제로 챙길 수 있습니다.',
+    trackBClosing: '과세표준 구간별 연말정산 추가 세부담과 예외 공제 항목을 대조하려면 검색창에 "라운드 자녀 해외주식 180만원 함정"을 검색해 확인해 보실 수 있습니다.',
+  },
+  {
+    idSuffix: 'jan-isa-pension-reset',
+    slug: 'jan-isa-pension-reset',
+    hubPath: '/tools/scenarios',
+    targetPath: '/tools/scenarios/tax-saving-pension-600-irp-300-refund',
+    presetQuery: '',
+    campaignSlug: 'jan_isa_pension_reset',
+    topicLabel: '2027 새해 ISA 2,000만과 연금저축 600만 IRP 300만 한도 리셋 납입 순서',
+    asOfDate: '2026-12-26',
+    blogOfficialSource: '국세청 및 소득세법 제59조의3·조세특례제한법 (https://www.nts.go.kr/)',
+    cafeOfficialSource: '국세청·소득세법 제59조의3 (2026-12-26 확인)',
+    blogTitle: '2027 새해 ISA 2,000만 연금저축 600만 IRP 300만 한도 리셋 납입 우선순위',
+    targetKeywords: ['2027 ISA 연금저축 IRP 한도 리셋', '연금저축 600만원 IRP 300만원 순서', '연금 중도해지 16.5% 역전'],
+    ctaLabel: '내 조건으로 직접 계산해 보기',
+    ctaLinkText: '연금저축 600만과 IRP 300만 세액공제 환급 시나리오',
+    blogIntro: '2027년 1월 1일이 되면 중개형 ISA **연 2,000만 원**, 연금저축 세액공제 **600만 원**, IRP 합산 **900만 원** 한도가 모두 초기화된다. 같은 돈을 넣더라도 운용 자유도와 중도 인출 제약이 다르므로 1월부터 계좌별 납입 순서를 정해두는 편이 연말 막차보다 유리하다.',
+    blogTableHeading: '2027년 절세계좌 3종 한도와 총급여 구간별 환급 비교',
+    summaryTable: '| 납입 순위 | 2027 연간 한도 | 총급여 5,500만 이하 (16.5%) | 총급여 5,500만 초과 (13.2%) | 운용과 인출 특징 |\n|---|---:|---:|---:|---|\n| 1순위 연금저축 | 600만 원 | 최대 99만 원 환급 | 최대 79만 2,000원 환급 | 주식형 ETF 100%, 부분 인출 |\n| 2순위 개인형 IRP | 합산 900만 (+300만) | 최대 148만 5,000원 | 최대 118만 8,000원 | 안전자산 30% 의무, 전액 해지 |\n| 3순위 중개형 ISA | 2,000만 (총 1억) | 서민형 400만(5,000만 이하) | 일반형 200만 비과세 + 9.9% | 원금 인출 유연, 미국 ETF 가능 |\n| ISA 만기 연금전환 | 60일 내 3,000만 | 최대 49만 5,000원 추가 | 최대 39만 6,000원 추가 | 전환액 10%(최대 300만) 공제 |',
+    blogSecondHeading: '연금저축 우선 채우기와 55세 전 중도해지 16.5% 역전 주의',
+    blogSecondBody: '주식형 ETF를 100% 담고 부분 인출이 되는 **연금저축 600만 원**을 먼저 채운 뒤 나머지 300만 원을 IRP에 얹으면 안전자산 30% 제약을 최소화할 수 있다. 다만 만 55세 전 중도해지 시 세액공제 받은 원금과 수익에 일괄 16.5% 기타소득세가 붙어 총급여 5,500만 원 초과자는 원금 900만 원만 따져도 **29만 7,000원** 손해가 나므로 3~5년 내 쓸 자금은 중개형 ISA에 따로 빼둬야 한다.',
+    blogSourceFooter: '출처 및 기준일: 국세청·소득세법 제59조의3·조세특례제한법, 2026-12-26 기준 (2027 생산적금융 ISA는 국내 전용 별도 2계좌 중복 가능).',
+    trackATitle: '2027 새해 연금저축 600만 IRP 300만 ISA 2,000만 납입 우선순위표',
+    trackAQuestions: ['새해 1월에 ISA 2,000만 원이랑 연금저축 600만 원 중 뭐부터 채워야 하나요?', '총급여 5,200만 원인데 연금 16.5%랑 ISA 서민형 기준이 다른가요?'],
+    trackAPresetSummary: '연금저축 600만 + IRP 300만 합산 900만 원 · 총급여 구간별 환급과 중도해지 비교 시나리오',
+    trackAIntro: '2027년 1월 절세계좌 한도가 리셋되면 연금저축 600만 원, IRP 300만 원, 중개형 ISA 2,000만 원을 어떤 순서로 채울지가 핵심입니다. 급여 경계와 중도해지 손익까지 표로 묶었습니다.',
+    trackAFormulaHeading: '급여 구간별 세액공제 환급과 중도해지 손익 검산',
+    trackABullets: '- 총급여 5,500만 이하 16.5%(연금 99만 + IRP 49.5만 = **148만 5,000원**) / 초과 13.2%(79.2만 + 39.6만 = **118만 8,000원**)\n- 총급여 5,000만~5,500만 구간은 연금은 16.5%지만 ISA는 서민형(5,000만 이하)이 아닌 일반형 200만 원 비과세가 적용됩니다.\n- 5,500만 초과자가 13.2% 받고 만 55세 전 해지하면 16.5% 추징으로 원금 900만 기준 29만 7,000원 역전되니 단기 목돈은 ISA로 분리하세요.',
+    trackALinkPrefix: '연금저축 600만 + IRP 300만 15년 세후 비교표와 중도해지 손실 시나리오를 바로 보실 분:',
+    trackBTitle: '2027 새해 연금저축 600만 IRP 300만 ISA 2,000만 한도 요약표',
+    trackBQuestions: ['IRP에 900만 원 한 번에 넣는 것과 연금저축 600 + IRP 300 차이가 뭔가요?', 'ISA 3년 만기 자금 연금전환하면 추가 세액공제가 얼마인가요?'],
+    trackBSearchKeywords: ['라운드 연금저축 600만 IRP 300만 환급', '소득세법 제59조의3 연금계좌 세액공제'],
+    trackBIntro: '2027년 새해 한도 초기화에 맞춰 연금저축 600만 원, IRP 300만 원, 중개형 ISA 2,000만 원의 환급액과 운용 제약을 한 표로 정리했습니다.',
+    trackBFormulaHeading: '2027년 절세계좌 배분과 중도해지 자가 검산',
+    trackBBullets: '- 1순위 연금저축 600만(주식형 100%·부분 인출) → 2순위 IRP 300만(안전자산 30%·법정 사유 외 전액 해지) → 3순위 중개형 ISA 2,000만\n- 세액공제 환급은 본인 결정세액 한도 안에서만 가능하므로 사회초년생은 결정세액 잔여분부터 먼저 확인해야 합니다.\n- 3년 만기 중개형 ISA 자금 3,000만 원을 60일 안에 연금으로 옮기면 10%인 300만 원(최대 49.5만·39.6만 환급)이 추가됩니다.',
+    trackBClosing: '급여 구간별 환급액과 만 55세 수령 대 중도해지 15년 세후 격차를 확인하려면 검색창에 "라운드 연금저축 600만 IRP 300만 환급"을 검색해 보실 수 있습니다.',
+  },
+  {
+    idSuffix: 'jan-us-stock-may-filing',
+    slug: 'jan-us-stock-may-filing',
+    hubPath: '/tools/scenarios',
+    targetPath: '/tools/scenarios/us-stock-tax-gain-10m',
+    presetQuery: '',
+    campaignSlug: 'jan_us_stock_may_filing',
+    topicLabel: '2026 미국주식 양도세 5월 확정신고 구간별 세액과 증권사 대행신청 일정',
+    asOfDate: '2026-12-26',
+    blogOfficialSource: '국세청 및 소득세법 제103·110·118조의2 (https://www.nts.go.kr/)',
+    cafeOfficialSource: '국세청·소득세법 제103·110·118조의2 (2026-12-26 확인)',
+    blogTitle: '2026 미국주식 양도세 5월 확정신고 미리 계산, 1,000만 수익 165만 원과 대행 일정',
+    targetKeywords: ['2026 미국주식 양도세 5월 신고', '해외주식 양도세 증권사 대행 신청', '해외주식 양도세 무신고 가산세'],
+    ctaLabel: '내 조건으로 직접 계산해 보기',
+    ctaLinkText: '해외주식 수익 1,000만 원 양도세 165만 원 시나리오',
+    blogIntro: '2026년 귀속 해외주식 매매가 끝나면 1월 증권사 연간 양도소득 조회로 2027년 **5월 확정신고** 세액을 미리 뽑아둘 수 있다. 연간 확정 순차익에서 **250만 원 기본공제**를 뺀 금액에 **22% 세율**이 붙으며, 1,000만 원 수익이라면 165만 원을 5월 31일까지 납부해야 한다.',
+    blogTableHeading: '2026년 귀속 해외주식 순차익 구간별 5월 양도세표',
+    summaryTable: '| 2026 확정 순차익 | 기본공제 후 과세표준 | 5월 납부 양도세 (22%) | 1월~5월 일정 체크 |\n|---|---:|---:|---|\n| 250만 원 이하 | 0원 | 0원 | 무신고 가산세 없음, 기록용 대행 가능 |\n| 500만 원 | 250만 원 | 55만 원 | 3~4월 증권사 무료 대행 신청 |\n| 1,000만 원 | 750만 원 | 165만 원 | 미신고 시 20% 가산세 33만 원 추가 |\n| 3,000만 원 | 2,750만 원 | 605만 원 | 복수 증권사 합산·취득가 방식 통일 |',
+    blogSecondHeading: '3월 4월 증권사 무료 대행신청과 20% 무신고 가산세 주의',
+    blogSecondBody: '대부분의 국내 증권사는 3월 하순부터 4월 중순 사이 해외주식 양도세 무료 신고 대행을 접수한다. 두 곳 이상 증권사에서 거래했다면 타사 내역 합산 지원 여부와 선입선출·이동평균 기준 통일을 미리 확인하고, 직접 신고할 경우 **5월 1일~5월 31일** 홈택스 양도세(20%) 신고 뒤 위택스 지방소득세(2%)까지 별도 납부해야 **20% 일반 무신고 가산세**와 납부지연 가산세(일 0.022%)를 피한다.',
+    blogSourceFooter: '출처 및 기준일: 국세청·소득세법 제103·110·118조의2, 2026-12-26 기준 (증권사별 무료 대행 접수 일정은 각 사 공지 확인 필요).',
+    trackATitle: '2026 미국주식 양도세 5월 확정신고 구간별 세액과 증권사 대행 일정표',
+    trackAQuestions: ['2026년 미국주식 양도세 증권사 무료 대행 신청은 언제 열리나요?', '1,000만 원 벌고 5월 양도세 신고를 깜빡하면 가산세가 얼마나 나오나요?'],
+    trackAPresetSummary: '해외주식 실현수익 1,000만 원 · 양도세 165만 원 · 가산세와 신고 체크 시나리오',
+    trackAIntro: '2026년 매매가 확정된 1월에 가장 먼저 확인할 항목이 내년 5월 나갈 **해외주식 양도소득세** 현금 규모입니다. 구간별 세액과 3~4월 증권사 대행, 가산세 기준을 묶었습니다.',
+    trackAFormulaHeading: '5월 확정신고 세액과 무신고 가산세 검산 공식',
+    trackABullets: '- 5월 납부 양도세 = (2026년 전체 증권사 합산 순차익 − 250만 원) × 22% (국세 20% 홈택스 + 지방세 2% 위택스)\n- 수익 1,000만 원 미신고 시: 원세액 **165만 원** + 일반 무신고 가산세 20%(**33만 원**) + 납부지연 가산세(일 0.022%) 부과\n- 2곳 이상 증권사를 썼다면 3~4월 대행 신청 때 타사 양도소득 계산내역서 합산 지원 여부를 확인해야 합니다.',
+    trackALinkPrefix: '수익 1,000만 원 구간별 세액과 5월 신고·가산세 상세 시나리오를 바로 보실 분:',
+    trackBTitle: '2026 미국주식 양도세 5월 확정신고 구간별 세액과 대행 일정 요약표',
+    trackBQuestions: ['미국주식 수익 250만 원 이하도 5월에 양도세 신고를 꼭 해야 하나요?', '증권사 두 곳에서 거래했는데 5월 양도세 합산 신고는 어떻게 하나요?'],
+    trackBSearchKeywords: ['라운드 해외주식 수익 1000만원 양도세', '국세청 해외주식 양도소득세 5월 확정신고'],
+    trackBIntro: '2026년 결제 완료된 해외주식 순이익은 2027년 5월 1일~5월 31일 확정신고 대상입니다. 1월에 미리 현금 계획을 잡을 수 있게 구간별 세액과 대행 일정을 요약했습니다.',
+    trackBFormulaHeading: '복수 증권사 합산 신고와 위택스 납부 자가 검산',
+    trackBBullets: '- 연간 250만 원 기본공제는 납세자 1인당 전체 증권사 합산 1회만 적용되며, 250만 원 이하면 낼 세금이 0원이라 무신고 가산세가 없습니다.\n- 수익 500만 원 55만 원, 1,000만 원 165만 원, 3,000만 원 605만 원이며 기한 경과 시 20% 일반 무신고 가산세가 붙습니다.\n- 홈택스 직접 신고 시 국세 20% 납부 후 연계되는 위택스 지방소득세 2%까지 마쳐야 최종 완료됩니다.',
+    trackBClosing: '수익 구간별 예상 세액과 무신고 가산세, 2027년 절세 계획까지 함께 보려면 검색창에 "라운드 해외주식 수익 1000만원 양도세"를 검색해 확인해 보실 수 있습니다.',
+  },
+  {
+    idSuffix: 'jan-us-etf-cost-switch',
+    slug: 'jan-us-etf-cost-switch',
+    hubPath: '/tools/scenarios',
+    targetPath: '/tools/scenarios/us-etf-sp500-real-cost-5-providers',
+    presetQuery: '',
+    campaignSlug: 'jan_us_etf_cost_switch',
+    topicLabel: '2027 새해 미국 S&P500 나스닥100 ETF 5사 실부담비용률 비교와 절세계좌 배치',
+    asOfDate: '2026-12-26',
+    blogOfficialSource: '금융투자협회 전자공시 (https://dis.kofia.or.kr/)',
+    cafeOfficialSource: '금융투자협회 전자공시 (2026-12-26 확인)',
+    blogTitle: '2027 새해 미국 S&P500 나스닥100 ETF 5사 실부담비용률 비교와 절세계좌 배치',
+    targetKeywords: ['2027 S&P500 ETF 5사 실부담비용', '나스닥100 ETF 실부담비용률 순위', '미국 ETF 일반계좌 갈아타기 세금'],
+    ctaLabel: '내 조건으로 직접 계산해 보기',
+    ctaLinkText: '미국 S&P500 ETF 5사 실부담비용률과 갈아타기 시나리오',
+    blogIntro: '2027년 새해 연금저축과 중개형 ISA 납입 한도가 열리면 국내상장 미국 지수 ETF를 새로 담기 전 **실부담비용률**부터 확인해야 한다. 표면 총보수는 0.0047%~0.0068%로 엇비슷하지만 기타비용과 매매중개수수료율을 더한 실부담은 S&P500 **0.085%~0.141%**, 나스닥100 **0.127%~0.185% 구간**까지 갈린다.',
+    blogTableHeading: '국내상장 미국 S&P500과 나스닥100 ETF 5사 실부담비용률',
+    summaryTable: '| 운용사 | S&P500 실부담 | 나스닥100 실부담 | 새해 계좌 배치 기준 |\n|---|---:|---:|---|\n| ACE (한국투자) | 0.085% | 0.127% | 두 지수 모두 5사 중 최저권 |\n| TIGER (미래에셋) | 0.095% | 0.142% | 대형 순자산 유동성, 기존 보유 유지 |\n| RISE (KB자산) | 0.097% | 0.128% | 나스닥100 최저권(ACE와 0.001%p 차) |\n| KODEX (삼성) | 0.108% | 0.185% | 일반계좌 전량 교체 시 15.4% 과세 주의 |\n| SOL (신한) | 0.141% | 0.184% | 월배당 분배 구조와 비용 비교 |',
+    blogSecondHeading: '일반계좌 15.4% 과세 교체 손실과 새해 연금 ISA 신규 적립',
+    blogSecondBody: '실부담비용률 0.01%p 격차는 1억 원 보유 기준 연 1만 원 수준이다. 이미 일반 위탁계좌에서 수익이 쌓인 기존 S&P500 ETF를 0.01~0.02%p 아끼겠다고 전량 매도해 갈아타면 **15.4% 배당소득세**와 호가 스프레드가 즉시 빠져나가 15년 수수료 절감액을 넘긴다. 기존 물량은 유지하고 2027년 신규 적립분부터 연금저축·ISA 계좌 안에서 실부담 최저권 상품으로 채우는 편이 세후 잔고를 크게 높인다.',
+    blogSourceFooter: '출처 및 기준일: 금융투자협회 전자공시(환노출형), 2026-12-26 기준 (매매중개수수료율은 분기별 변동 가능).',
+    trackATitle: '2027 새해 국내상장 S&P500 나스닥100 ETF 5사 실부담비용과 계좌 배치표',
+    trackAQuestions: ['새해에 기존 TIGER S&P500 다 팔고 ACE로 갈아타는 게 유리한가요?', '2027년 연금저축과 ISA에서 S&P500·나스닥100 어느 운용사가 제일 싼가요?'],
+    trackAPresetSummary: 'S&P500·나스닥100 5사 공시 실부담비용률 · 월 50만 원 15년 적립과 절세계좌 비교 시나리오',
+    trackAIntro: '새해 절세계좌 한도가 열릴 때 표면 총보수 0.0047%만 보고 고르면 실제 비용 순위와 어긋납니다. S&P500과 나스닥100 5사 **실부담비용률**과 갈아타기 손익분기를 묶었습니다.',
+    trackAFormulaHeading: 'ETF 갈아타기 손익분기와 새해 절세계좌 우선 배치',
+    trackABullets: '- S&P500 환노출 최저권 ACE(0.085%)·TIGER(0.095%)·RISE(0.097%) / 나스닥100 최저권 ACE(0.127%)·RISE(0.128%)\n- 일반 위탁계좌 보유분을 0.01~0.02%p 차이로 전량 매도하면 매매차익에 **15.4% 배당소득세**가 즉시 발생해 오히려 손해입니다.\n- 기존 보유분은 두고 2027년 신규 납입분부터 연금저축·중개형 ISA 안에서 저비용 상품을 채우는 순서가 유리합니다.',
+    trackALinkPrefix: 'S&P500 5사 15년 누적 비용 격차표와 실부담비용 비교기 연동까지 한 번에 보실 분:',
+    trackBTitle: '2027 새해 국내상장 S&P500 나스닥100 ETF 5사 실부담비용 요약표',
+    trackBQuestions: ['국내상장 미국 S&P500과 나스닥100 5사 실제 수수료 순위가 궁금합니다', '미국 직투 VOO·QQQ보다 국내상장 ETF를 ISA·연금에 담는 게 정말 낫나요?'],
+    trackBSearchKeywords: ['라운드 S&P500 5사 실부담비용', '금융투자협회 ETF 실부담비용률 비교'],
+    trackBIntro: '2027년 새해 연금저축과 중개형 ISA 신규 적립을 앞두고 금융투자협회 전자공시(환노출형) 기준 S&P500·나스닥100 5사 실부담비용률을 한 표로 모았습니다.',
+    trackBFormulaHeading: '실부담비용 격차와 일반계좌 교체 주의 자가 검산',
+    trackBBullets: '- 1억 원 보유 시 연간 실부담 격차: S&P500 ACE(8.5만) vs SOL(14.1만) 연 5.6만 원, 나스닥100 ACE(12.7만) vs KODEX(18.5만) 연 5.8만 원\n- 일반 계좌에서 국내상장 미국 ETF를 팔면 15.4% 배당소득세가 즉시 붙고 금융소득종합과세 2,000만 원에 합산됩니다.\n- 15년 장기 적립에서는 0.02%p 보수 차이보다 절세계좌(연금저축·ISA) 한도를 먼저 채우는 효과가 수천만 원 더 큽니다.',
+    trackBClosing: '월 50만 원 15년 적립 시 5사 최종 잔고 격차와 절세계좌 비교를 확인하려면 검색창에 "라운드 S&P500 5사 실부담비용"을 검색해 보실 수 있습니다.',
+  },
+];
+
 export function buildWeek2BridgeBlogDrafts(baseUrl: string, weekCode: string): readonly BridgeBlogDraft[] {
   return toBridgeBlogDrafts(WEEK2_SPECS, baseUrl, weekCode);
 }
@@ -508,4 +655,12 @@ export function buildWeek4BridgeBlogDrafts(baseUrl: string, weekCode: string): r
 
 export function buildWeek4StockCafePacks(baseUrl: string, weekCode: string): readonly StockCafeTopicPack[] {
   return toStockCafePacks(WEEK4_SPECS, baseUrl, weekCode);
+}
+
+export function buildWeek5BridgeBlogDrafts(baseUrl: string, weekCode: string): readonly BridgeBlogDraft[] {
+  return toBridgeBlogDrafts(WEEK5_SPECS, baseUrl, weekCode);
+}
+
+export function buildWeek5StockCafePacks(baseUrl: string, weekCode: string): readonly StockCafeTopicPack[] {
+  return toStockCafePacks(WEEK5_SPECS, baseUrl, weekCode);
 }

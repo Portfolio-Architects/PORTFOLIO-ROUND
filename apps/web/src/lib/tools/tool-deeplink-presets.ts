@@ -1,162 +1,32 @@
 import type { InteractiveHubCard, InteractiveHubId } from '../seo/internal-links.js';
-import { calculateDependent1mCheck, normalizeDependent1mCheckInput, parseDependent1mCheckQuery } from './dependent-1m-check.js';
-import { calculateDividendTax, DIVIDEND_PRESETS, normalizeDividendTaxInput, parseDividendTaxQuery } from './dividend-tax.js';
-import { formatKrwKorean } from './format-krw.js';
-import { calculateProductiveIsa, normalizeProductiveIsaInput, parseProductiveIsaQuery } from './productive-isa.js';
 import {
-  ACCOUNT_PRESETS,
-  simulateTaxSavingAccounts,
-  type AccountPresetId,
-  type AccountStrategyCode,
-  type SalaryBracket,
-  type WithdrawalMode,
-} from './tax-saving-accounts.js';
+  computeInstantVerdict,
+  parseTaxSavingAccountsPresetQuery,
+  parseUsStockTaxPresetQuery,
+  type InstantVerdictResult,
+  type InstantVerdictTone,
+  type TaxSavingAccountsPresetInput,
+  type UsStockReverseIntent,
+  type UsStockTaxMode,
+  type UsStockTaxPresetInput,
+} from './tool-instant-verdict.js';
 import { stripSocialTrackingParams } from './url-state.js';
-import { calculateUsEtfRealCost, normalizeUsEtfRealCostInput, parseUsEtfRealCostQuery } from './us-etf-real-cost.js';
-import {
-  calculateReverseSellPlan,
-  calculateSimpleUsStockTax,
-  DEFAULT_USD_KRW_RATE,
-  type ReverseLimitMode,
-} from './us-stock-tax.js';
 
-export type UsStockTaxMode = 'simple' | 'precision' | 'reverse';
-export type UsStockReverseIntent = 'profit_cap' | 'loss_offset';
-
-export interface UsStockTaxPresetInput {
-  mode?: UsStockTaxMode;
-  limitMode?: ReverseLimitMode;
-  reverseIntent?: UsStockReverseIntent;
-  realizedMan?: number;
-  buyPriceUsd?: number;
-  currentPriceUsd?: number;
-  grossGainMan?: number;
-  harvestableLossMan?: number;
-  enableTlh?: boolean;
-  enableTwoYearSplit?: boolean;
-  enableSpouseGift?: boolean;
-}
-
-export interface TaxSavingAccountsPresetInput {
-  presetId?: AccountPresetId;
-  salaryBracket?: SalaryBracket;
-  monthlyMan?: number;
-  horizonYears?: number;
-  selectedStrategy?: AccountStrategyCode;
-  withdrawalMode?: WithdrawalMode;
-}
+export {
+  computeInstantVerdict,
+  parseTaxSavingAccountsPresetQuery,
+  parseUsStockTaxPresetQuery,
+  type InstantVerdictResult,
+  type InstantVerdictTone,
+  type TaxSavingAccountsPresetInput,
+  type UsStockReverseIntent,
+  type UsStockTaxMode,
+  type UsStockTaxPresetInput,
+};
 
 export interface ResolvedBriefingHubDeepLink {
   href: string;
   presetSummary: string | null;
-}
-
-const MAX_US_STOCK_MAN = 200_000;
-const MAX_USD_PRICE = 100_000;
-const MIN_MONTHLY_MAN = 10;
-const MAX_MONTHLY_MAN = 500;
-const MIN_HORIZON_YEARS = 3;
-const MAX_HORIZON_YEARS = 30;
-
-function parseBoundedIntParam(
-  raw: string | null,
-  min: number,
-  max: number,
-): number | undefined {
-  if (raw === null) return undefined;
-  const trimmed = raw.trim();
-  if (!trimmed || !/^\d{1,6}$/.test(trimmed)) return undefined;
-  const parsed = Number(trimmed);
-  if (!Number.isFinite(parsed)) return undefined;
-  return Math.min(max, Math.max(min, Math.round(parsed)));
-}
-
-function parseBoundedUsdParam(raw: string | null): number | undefined {
-  if (raw === null) return undefined;
-  const trimmed = raw.trim();
-  if (!trimmed || !/^\d{1,6}(?:\.\d{1,2})?$/.test(trimmed)) return undefined;
-  const parsed = Number(trimmed);
-  if (!Number.isFinite(parsed) || parsed <= 0) return undefined;
-  return Math.min(MAX_USD_PRICE, Math.max(1, Math.round(parsed * 100) / 100));
-}
-
-function parseBoolFlagParam(raw: string | null): boolean | undefined {
-  if (raw === '1') return true;
-  if (raw === '0') return false;
-  return undefined;
-}
-
-/**
- * Parses safe, clamped preset query params for `/tools/us-stock-tax`.
- * Compatible with `?s=...` scorecard share links (returns null when no preset params exist).
- */
-export function parseUsStockTaxPresetQuery(
-  searchParams: URLSearchParams,
-): UsStockTaxPresetInput | null {
-  if (!searchParams) return null;
-  const out: UsStockTaxPresetInput = {};
-  const modeRaw = searchParams.get('mode');
-  if (modeRaw === 'simple' || modeRaw === 'precision' || modeRaw === 'reverse') out.mode = modeRaw;
-  const limitRaw = searchParams.get('limit');
-  if (limitRaw === 'basic_250m' || limitRaw === 'dependent_100m') out.limitMode = limitRaw;
-  const intentRaw = searchParams.get('intent');
-  if (intentRaw === 'profit_cap' || intentRaw === 'loss_offset') out.reverseIntent = intentRaw;
-  const realizedMan = parseBoundedIntParam(searchParams.get('realized'), 0, MAX_US_STOCK_MAN);
-  if (realizedMan !== undefined) out.realizedMan = realizedMan;
-  const buyPriceUsd = parseBoundedUsdParam(searchParams.get('buy'));
-  if (buyPriceUsd !== undefined) out.buyPriceUsd = buyPriceUsd;
-  const currentPriceUsd = parseBoundedUsdParam(searchParams.get('cur'));
-  if (currentPriceUsd !== undefined) out.currentPriceUsd = currentPriceUsd;
-  const grossGainMan = parseBoundedIntParam(searchParams.get('gain'), 0, MAX_US_STOCK_MAN);
-  if (grossGainMan !== undefined) out.grossGainMan = grossGainMan;
-  const harvestableLossMan = parseBoundedIntParam(searchParams.get('loss'), 0, MAX_US_STOCK_MAN);
-  if (harvestableLossMan !== undefined) out.harvestableLossMan = harvestableLossMan;
-  const enableTlh = parseBoolFlagParam(searchParams.get('tlh'));
-  if (enableTlh !== undefined) out.enableTlh = enableTlh;
-  const enableTwoYearSplit = parseBoolFlagParam(searchParams.get('split'));
-  if (enableTwoYearSplit !== undefined) out.enableTwoYearSplit = enableTwoYearSplit;
-  const enableSpouseGift = parseBoolFlagParam(searchParams.get('gift'));
-  if (enableSpouseGift !== undefined) out.enableSpouseGift = enableSpouseGift;
-  return Object.keys(out).length > 0 ? out : null;
-}
-
-/**
- * Parses safe, clamped preset query params for `/tools/tax-saving-accounts`.
- * Monthly amount snaps to the UI slider step (10만 원) within [10, 500].
- */
-export function parseTaxSavingAccountsPresetQuery(
-  searchParams: URLSearchParams,
-): TaxSavingAccountsPresetInput | null {
-  if (!searchParams) return null;
-  const out: TaxSavingAccountsPresetInput = {};
-  const presetRaw = searchParams.get('preset');
-  if (presetRaw === 'sp500' || presetRaw === 'nasdaq100' || presetRaw === 'us_dividend') {
-    out.presetId = presetRaw;
-  }
-  const bracketRaw = searchParams.get('bracket');
-  if (bracketRaw === 'under_50m' || bracketRaw === 'band_50m_55m' || bracketRaw === 'over_55m') {
-    out.salaryBracket = bracketRaw;
-  }
-  const rawMonthly = parseBoundedIntParam(searchParams.get('monthly'), MIN_MONTHLY_MAN, MAX_MONTHLY_MAN);
-  if (rawMonthly !== undefined) {
-    out.monthlyMan = Math.min(MAX_MONTHLY_MAN, Math.max(MIN_MONTHLY_MAN, Math.round(rawMonthly / 10) * 10));
-  }
-  const horizonYears = parseBoundedIntParam(searchParams.get('years'), MIN_HORIZON_YEARS, MAX_HORIZON_YEARS);
-  if (horizonYears !== undefined) out.horizonYears = horizonYears;
-  const strategyRaw = searchParams.get('strategy');
-  if (
-    strategyRaw === 'direct_only' ||
-    strategyRaw === 'isa_only' ||
-    strategyRaw === 'pension_only' ||
-    strategyRaw === 'combo_optimal'
-  ) {
-    out.selectedStrategy = strategyRaw;
-  }
-  const withdrawRaw = searchParams.get('withdraw');
-  if (withdrawRaw === 'pension_55' || withdrawRaw === 'early_cancel') {
-    out.withdrawalMode = withdrawRaw;
-  }
-  return Object.keys(out).length > 0 ? out : null;
 }
 
 interface BriefingHubPresetRule {
@@ -391,8 +261,6 @@ export function getCuratedSiblingBriefingSlugs(slug: string): readonly string[] 
 
 export type SocialLandingToolId = Exclude<InteractiveHubId, 'investor-life'>;
 
-export type InstantVerdictTone = 'benefit' | 'pressure' | 'default';
-
 export interface SocialLandingContext {
   toolId: SocialLandingToolId;
   isThreads: boolean;
@@ -587,107 +455,6 @@ function describeToolPresetDetail(
     return relLabel ? `${relLabel} 공제 기준` : null;
   }
 
-  return null;
-}
-
-function computeInstantVerdict(
-  toolId: SocialLandingToolId,
-  sp: URLSearchParams | null,
-): { text: string; tone: InstantVerdictTone } | null {
-  if (!sp) return null;
-  if (toolId === 'us-stock-tax') {
-    const p = parseUsStockTaxPresetQuery(sp);
-    if (!p || p.mode === 'precision') return null;
-    if (p.mode === 'reverse') {
-      if (p.buyPriceUsd && p.currentPriceUsd && p.buyPriceUsd !== p.currentPriceUsd) {
-        const rev = calculateReverseSellPlan({
-          realizedNetPnlKrw: (p.realizedMan ?? 0) * 10_000,
-          limitMode: p.limitMode ?? 'basic_250m',
-          buyPriceUsd: p.buyPriceUsd,
-          currentPriceUsd: p.currentPriceUsd,
-          usdKrwRate: DEFAULT_USD_KRW_RATE,
-        });
-        if (rev.recommendedWholeShares > 0) {
-          const lossNeed = rev.scenario === 'loss_offset_needed';
-          return {
-            text: `${lossNeed ? '손절 필요' : '비과세 최대'} ${rev.recommendedWholeShares.toLocaleString('ko-KR')}주`,
-            tone: lossNeed ? 'pressure' : 'benefit',
-          };
-        }
-      }
-      return { text: p.limitMode === 'dependent_100m' ? '부양가족 100만 원 한도 기준' : '연 250만 원 비과세 한도 기준', tone: 'default' };
-    }
-    const r = calculateSimpleUsStockTax({
-      grossGainKrw: (p.grossGainMan ?? 1_000) * 10_000,
-      harvestableLossKrw: (p.harvestableLossMan ?? 500) * 10_000,
-      enableTlh: p.enableTlh ?? false,
-      enableTwoYearSplit: p.enableTwoYearSplit ?? false,
-      enableSpouseGift: p.enableSpouseGift ?? false,
-    });
-    if (r.taxSavedKrw > 0) {
-      return { text: `예상 양도세 ${formatKrwKorean(r.finalOptimizedTaxKrw)} · ${formatKrwKorean(r.taxSavedKrw)} 절세`, tone: 'benefit' };
-    }
-    return r.finalOptimizedTaxKrw === 0
-      ? { text: '예상 양도세 0원 · 비과세 구간', tone: 'benefit' }
-      : { text: `예상 양도세 ${formatKrwKorean(r.finalOptimizedTaxKrw)}`, tone: 'default' };
-  }
-  if (toolId === 'tax-saving-accounts') {
-    const p = parseTaxSavingAccountsPresetQuery(sp);
-    if (!p) return null;
-    const preset = ACCOUNT_PRESETS.find((x) => x.id === (p.presetId ?? 'sp500')) ?? ACCOUNT_PRESETS[0]!;
-    const r = simulateTaxSavingAccounts({
-      salaryBracket: p.salaryBracket ?? 'under_50m',
-      monthlyContributionKrw: (p.monthlyMan ?? Math.round(preset.monthlyContributionKrw / 10_000)) * 10_000,
-      horizonYears: p.horizonYears ?? preset.horizonYears,
-      annualPriceReturnPct: preset.annualPriceReturnPct,
-      annualDividendYieldPct: preset.annualDividendYieldPct,
-      withdrawalMode: p.withdrawalMode ?? 'pension_55',
-      reinvestTaxCredit: true,
-      enableIsaToPensionTransfer: true,
-      selectedStrategy: p.selectedStrategy ?? 'combo_optimal',
-    });
-    const diff = r.selectedResult.vsDirectAdvantageKrw;
-    if (diff === 0) return { text: `${r.selectedResult.label} · 세후 ${formatKrwKorean(r.selectedResult.netAfterTaxKrw)}`, tone: 'default' };
-    return {
-      text: `${r.selectedResult.label} · 직투 대비 ${diff > 0 ? '+' : '-'}${formatKrwKorean(Math.abs(diff))}`,
-      tone: diff > 0 ? 'benefit' : 'pressure',
-    };
-  }
-  if (toolId === 'dividend-tax') {
-    const p = parseDividendTaxQuery(sp);
-    if (!p) return null;
-    const r = calculateDividendTax(normalizeDividendTaxInput({ ...DIVIDEND_PRESETS[2]!.input, ...p }));
-    const tag = r.nhisImpact.losesDependentStatus ? '피부양자 탈락 위험' : r.comprehensiveTaxTriggered ? '종합과세 대상' : '분리과세 종결';
-    return {
-      text: `세후 월 ${formatKrwKorean(r.monthlyNetAfterAllKrw)} · ${tag}`,
-      tone: r.nhisImpact.losesDependentStatus ? 'pressure' : !r.comprehensiveTaxTriggered ? 'benefit' : 'default',
-    };
-  }
-  if (toolId === 'us-etf-real-cost') {
-    const p = parseUsEtfRealCostQuery(sp);
-    if (!p) return null;
-    const r = calculateUsEtfRealCost(normalizeUsEtfRealCostInput(p));
-    return {
-      text: `${r.selectedRow.name} 실부담 ${r.selectedRow.realCostPct.toFixed(3)}% · 절세계좌 +${formatKrwKorean(Math.max(0, r.accountAdvantageKrw))}`,
-      tone: r.accountAdvantageKrw > 0 ? 'benefit' : 'default',
-    };
-  }
-  if (toolId === 'productive-isa') {
-    const p = parseProductiveIsaQuery(sp);
-    if (!p) return null;
-    const r = calculateProductiveIsa(normalizeProductiveIsaInput(p));
-    return r.eligibility.eligibleForProductiveIsa
-      ? { text: `${r.eligibility.tierLabel} · 기존 ISA 대비 +${formatKrwKorean(Math.max(0, r.advantageVsSingleIsaKrw))}`, tone: r.advantageVsSingleIsaKrw > 0 ? 'benefit' : 'default' }
-      : { text: `${r.eligibility.tierLabel} · 기존 ISA 활용`, tone: 'default' };
-  }
-  if (toolId === 'dependent-1m-check') {
-    const p = parseDependent1mCheckQuery(sp);
-    if (!p) return null;
-    const r = calculateDependent1mCheck(normalizeDependent1mCheckInput(p));
-    return r.isDisqualified
-      ? { text: `기본공제 탈락 · 추가 세부담 ${formatKrwKorean(r.totalConfirmedYearEndLossKrw)}`, tone: 'pressure' }
-      : { text: `기본공제 유지 · 100만 한도 여유 ${formatKrwKorean(r.headroomTo1mKrw)}`, tone: 'benefit' };
-  }
   return null;
 }
 

@@ -8,6 +8,7 @@ import {
   buildGa4InlineBootstrapScript,
   isNonProductionAnalyticsHost,
   normalizeGaIgnoreValue,
+  resolveAnalyticsLandingSource,
 } from '../src/lib/analytics.js';
 import {
   CLIENT_GA4_IGNORE_STORAGE_KEY,
@@ -38,6 +39,7 @@ import {
 
 interface SandboxOptions {
   href: string;
+  referrer?: string;
   initialStorage?: Record<string, string>;
   webdriver?: boolean;
   throwOnStorage?: boolean;
@@ -81,6 +83,7 @@ function runBootstrapInSandbox(script: string, options: SandboxOptions) {
   };
 
   const documentMock = {
+    referrer: options.referrer ?? '',
     createElement(tag: string) {
       return { tag, async: false, src: '' };
     },
@@ -257,6 +260,290 @@ describe('GA4 measurement ID validation & self-visit exclusion bootstrap', () =>
       throwOnStorage: true,
     });
     expect(res.appendedScripts).toHaveLength(1);
+  });
+
+  it('detects Threads Meta identifiers (ig_text_post*, barcelona, threads*) in resolveAnalyticsLandingSource without matching generic Instagram or Facebook', () => {
+    for (const search of [
+      '?utm_source=ig_text_post_permalink',
+      '?utm_source=IG_TEXT_POST_PERMALINK',
+      '?ref=ig_text_post_feed',
+      '?src=ig_text_post',
+      '?utm_source=barcelona',
+      '?ref=Barcelona',
+      '?src=threads',
+      '?utm_source=threads.net',
+      '?utm_source=l.threads.com',
+      '?ref=threads_comment',
+    ]) {
+      expect(resolveAnalyticsLandingSource(search), `search=${search}`).toBe('threads');
+    }
+
+    for (const search of [
+      '?utm_source=instagram',
+      '?utm_source=instagram.com',
+      '?utm_source=l.instagram.com',
+      '?utm_source=facebook',
+      '?utm_source=m.facebook.com',
+      '?ref=ig_story',
+      '?src=ig_text_post.evil.example',
+      '?utm_source=barcelona_fc',
+      '?utm_source=threads.network',
+    ]) {
+      expect(resolveAnalyticsLandingSource(search), `nonThreads=${search}`).toBeNull();
+    }
+
+    expect(resolveAnalyticsLandingSource('', 'https://l.instagram.com/')).toBeNull();
+    expect(resolveAnalyticsLandingSource('', 'https://m.facebook.com/')).toBeNull();
+    expect(resolveAnalyticsLandingSource('', 'https://www.threads.com/@round/post/1')).toBe('threads');
+  });
+
+  it('stamps landing_source=threads on all tool funnel and share events for utm_source=ig_text_post_permalink', () => {
+    const script = buildGa4InlineBootstrapScript('G-NBZVEWQKMW')!;
+    const res = runBootstrapInSandbox(script, {
+      href: 'https://roundfolio.net/tools/us-stock-tax?utm_source=ig_text_post_permalink&utm_medium=comment',
+      referrer: 'https://l.instagram.com/',
+    });
+    const gtag = res.windowMock.gtag as (...args: unknown[]) => void;
+    const dataLayer = res.windowMock.dataLayer as Array<IArguments>;
+
+    const firstPayload = { tool_id: 'us-stock-tax', trigger: 'slider' };
+    gtag('event', 'tool_first_interact', firstPayload);
+    gtag('event', 'tool_option_select', {
+      tool_id: 'us-stock-tax',
+      option_group: 'strategy_switch',
+      option_value: 'tlh',
+    });
+    gtag('event', 'tool_briefing_click', {
+      from_tool: 'us-stock-tax',
+      briefing_slug: 'us-stock-tax-year-end-deadline',
+    });
+    gtag('event', 'tool_next_click', {
+      from_tool_id: 'us-stock-tax',
+      to_tool_id: 'tax-saving-accounts',
+    });
+    gtag('event', 'tool_ranking_submit', {
+      tool_id: 'us-stock-tax',
+      grade: 'A',
+      strategy_code: 'tlh_split',
+      profile_band: 'gain_10m_50m',
+      status: 'recorded',
+    });
+    gtag('event', 'share', {
+      method: 'copy_text',
+      content_type: 'tool_result',
+      item_id: 'us-stock-tax',
+    });
+    gtag('event', 'tool_briefing_click', {
+      from_tool: 'us-stock-tax',
+      briefing_slug: 'explicit-source',
+      landing_source: 'custom_source',
+    });
+    gtag('event', 'briefing_read_depth', {
+      slug: 'us-stock-tax-year-end-deadline',
+      depth_pct: 50,
+    });
+
+    // Caller object stays unmutated and every dataLayer entry remains a genuine Arguments object.
+    expect(firstPayload).toEqual({ tool_id: 'us-stock-tax', trigger: 'slider' });
+    for (const entry of dataLayer) {
+      expect(Object.prototype.toString.call(entry)).toBe('[object Arguments]');
+    }
+
+    const events = dataLayer.slice(2).map((entry) => Array.from(entry));
+    expect(events).toEqual([
+      ['event', 'tool_first_interact', { landing_source: 'threads', tool_id: 'us-stock-tax', trigger: 'slider' }],
+      [
+        'event',
+        'tool_option_select',
+        {
+          landing_source: 'threads',
+          tool_id: 'us-stock-tax',
+          option_group: 'strategy_switch',
+          option_value: 'tlh',
+        },
+      ],
+      [
+        'event',
+        'tool_briefing_click',
+        {
+          landing_source: 'threads',
+          from_tool: 'us-stock-tax',
+          briefing_slug: 'us-stock-tax-year-end-deadline',
+        },
+      ],
+      [
+        'event',
+        'tool_next_click',
+        {
+          landing_source: 'threads',
+          from_tool_id: 'us-stock-tax',
+          to_tool_id: 'tax-saving-accounts',
+        },
+      ],
+      [
+        'event',
+        'tool_ranking_submit',
+        {
+          landing_source: 'threads',
+          tool_id: 'us-stock-tax',
+          grade: 'A',
+          strategy_code: 'tlh_split',
+          profile_band: 'gain_10m_50m',
+          status: 'recorded',
+        },
+      ],
+      [
+        'event',
+        'share',
+        {
+          landing_source: 'threads',
+          method: 'copy_text',
+          content_type: 'tool_result',
+          item_id: 'us-stock-tax',
+        },
+      ],
+      [
+        'event',
+        'tool_briefing_click',
+        {
+          from_tool: 'us-stock-tax',
+          briefing_slug: 'explicit-source',
+          landing_source: 'custom_source',
+        },
+      ],
+      [
+        'event',
+        'briefing_read_depth',
+        {
+          slug: 'us-stock-tax-year-end-deadline',
+          depth_pct: 50,
+        },
+      ],
+    ]);
+  });
+
+  it('stamps landing_source=threads for utm_source=barcelona and ref/src ig_text_post* variants', () => {
+    const script = buildGa4InlineBootstrapScript('G-NBZVEWQKMW')!;
+
+    for (const href of [
+      'https://roundfolio.net/tools/us-stock-tax?utm_source=barcelona',
+      'https://roundfolio.net/tools/us-stock-tax?ref=ig_text_post_feed',
+      'https://roundfolio.net/tools/us-stock-tax?src=ig_text_post',
+    ]) {
+      const res = runBootstrapInSandbox(script, { href });
+      const gtag = res.windowMock.gtag as (...args: unknown[]) => void;
+      const dataLayer = res.windowMock.dataLayer as Array<IArguments>;
+
+      // Synthesizes tool_first_interact with landing_source=threads when tool_option_select fires first.
+      gtag('event', 'tool_option_select', {
+        tool_id: 'us-stock-tax',
+        option_group: 'quick_scenario',
+        option_value: 'gain_1000',
+      });
+      gtag('event', 'tool_briefing_click', {
+        from_tool: 'us-stock-tax',
+        briefing_slug: 'tax-guide',
+      });
+      gtag('event', 'tool_ranking_submit', {
+        tool_id: 'us-stock-tax',
+        grade: 'S',
+      });
+      gtag('event', 'share', {
+        method: 'copy_link',
+        content_type: 'tool_result',
+        item_id: 'us-stock-tax',
+      });
+
+      const events = dataLayer.slice(2).map((entry) => Array.from(entry));
+      expect(events, `href=${href}`).toEqual([
+        [
+          'event',
+          'tool_first_interact',
+          { tool_id: 'us-stock-tax', trigger: 'quick_scenario', landing_source: 'threads' },
+        ],
+        [
+          'event',
+          'tool_option_select',
+          {
+            landing_source: 'threads',
+            tool_id: 'us-stock-tax',
+            option_group: 'quick_scenario',
+            option_value: 'gain_1000',
+          },
+        ],
+        [
+          'event',
+          'tool_briefing_click',
+          {
+            landing_source: 'threads',
+            from_tool: 'us-stock-tax',
+            briefing_slug: 'tax-guide',
+          },
+        ],
+        [
+          'event',
+          'tool_ranking_submit',
+          {
+            landing_source: 'threads',
+            tool_id: 'us-stock-tax',
+            grade: 'S',
+          },
+        ],
+        [
+          'event',
+          'share',
+          {
+            landing_source: 'threads',
+            method: 'copy_link',
+            content_type: 'tool_result',
+            item_id: 'us-stock-tax',
+          },
+        ],
+      ]);
+    }
+  });
+
+  it('does not stamp landing_source=threads for generic instagram, facebook, or spoofed sources', () => {
+    const script = buildGa4InlineBootstrapScript('G-NBZVEWQKMW')!;
+
+    for (const scenario of [
+      {
+        href: 'https://roundfolio.net/tools/us-stock-tax?utm_source=instagram',
+        referrer: 'https://l.instagram.com/',
+      },
+      {
+        href: 'https://roundfolio.net/tools/us-stock-tax?utm_source=facebook',
+        referrer: 'https://m.facebook.com/',
+      },
+      {
+        href: 'https://roundfolio.net/tools/us-stock-tax?ref=instagram',
+      },
+      {
+        href: 'https://roundfolio.net/tools/us-stock-tax?src=facebook',
+      },
+      {
+        href: 'https://roundfolio.net/tools/us-stock-tax?utm_source=ig_text_post.evil.example',
+      },
+    ]) {
+      const res = runBootstrapInSandbox(script, scenario);
+      const gtag = res.windowMock.gtag as (...args: unknown[]) => void;
+      const dataLayer = res.windowMock.dataLayer as Array<IArguments>;
+
+      gtag('event', 'tool_first_interact', { tool_id: 'us-stock-tax', trigger: 'slider' });
+      gtag('event', 'tool_briefing_click', { from_tool: 'us-stock-tax', briefing_slug: 'tax-guide' });
+      gtag('event', 'tool_next_click', { from_tool_id: 'us-stock-tax', to_tool_id: 'tax-saving-accounts' });
+      gtag('event', 'tool_ranking_submit', { tool_id: 'us-stock-tax', grade: 'B' });
+      gtag('event', 'share', { method: 'copy_text', content_type: 'tool_result', item_id: 'us-stock-tax' });
+
+      const events = dataLayer.slice(2).map((entry) => Array.from(entry));
+      expect(events, `href=${scenario.href}`).toEqual([
+        ['event', 'tool_first_interact', { tool_id: 'us-stock-tax', trigger: 'slider' }],
+        ['event', 'tool_briefing_click', { from_tool: 'us-stock-tax', briefing_slug: 'tax-guide' }],
+        ['event', 'tool_next_click', { from_tool_id: 'us-stock-tax', to_tool_id: 'tax-saving-accounts' }],
+        ['event', 'tool_ranking_submit', { tool_id: 'us-stock-tax', grade: 'B' }],
+        ['event', 'share', { method: 'copy_text', content_type: 'tool_result', item_id: 'us-stock-tax' }],
+      ]);
+    }
   });
 });
 
