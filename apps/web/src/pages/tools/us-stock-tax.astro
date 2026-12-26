@@ -5,6 +5,7 @@ import { UsStockTaxCalculator } from '../../components/tools/UsStockTaxCalculato
 import ToolCompletionStrip from '../../components/tools/ToolCompletionStrip.astro';
 import ToolCompanionDiscovery from '../../components/tools/ToolCompanionDiscovery.astro';
 import ToolSocialLandingBanner from '../../components/tools/ToolSocialLandingBanner.astro';
+import ToolYearEndDeadlineStrip from '../../components/tools/ToolYearEndDeadlineStrip.astro';
 import { US_STOCK_TAX_GUIDE } from '../../data/tools/us-stock-tax-guide.js';
 import {
   getDbFromLocals,
@@ -140,6 +141,7 @@ if (socialLanding?.matchedByRefererOnly) {
     <!-- Tier 1: Interactive Calculator (Zero AdSlots inside manipulation zone) -->
     <section aria-label="해외주식 양도소득세 시뮬레이터">
       <ToolSocialLandingBanner placement="top" context={socialLanding} />
+      <ToolYearEndDeadlineStrip target="us-stock-tax" compact={Boolean(socialLanding)} />
       <UsStockTaxCalculator
         client:load
         initialUsdKrwRate={initialUsdKrwRate}

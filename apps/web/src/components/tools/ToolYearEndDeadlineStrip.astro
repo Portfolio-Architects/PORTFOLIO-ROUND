@@ -1,0 +1,103 @@
+---
+import {
+  getYearEndDeadlineState,
+  type YearEndDeadlineTarget,
+} from '../../lib/tools/yearend-deadline.js';
+
+interface Props {
+  target: YearEndDeadlineTarget;
+  compact?: boolean;
+  now?: Date;
+}
+
+const { target, compact = false, now } = Astro.props;
+const deadline = getYearEndDeadlineState(target, now);
+const singleItem = deadline && deadline.target !== 'hub' ? (deadline.items[0] ?? null) : null;
+---
+
+{deadline && deadline.target === 'hub' && (
+  <aside
+    aria-label={deadline.headingLabel}
+    data-testid="tool-yearend-deadline-strip"
+    data-deadline-target="hub"
+    class="flex flex-wrap items-center justify-between gap-x-5 gap-y-1.5 border-y border-[var(--border-hairline)] py-2.5 text-xs text-[var(--ink-secondary)]"
+  >
+    <span class="shrink-0 font-semibold text-[var(--ink-primary)]">{deadline.headingLabel}</span>
+    <div class="flex flex-wrap items-center gap-x-5 gap-y-1">
+      {deadline.items.map((item) => (
+        <a
+          href={item.href}
+          data-testid={`yearend-deadline-link-${item.id}`}
+          data-deadline-id={item.id}
+          data-deadline-dday={item.dDayLabel}
+          class="group inline-flex min-h-[32px] flex-wrap items-baseline gap-x-1.5 transition-colors duration-150 hover:text-[var(--accent-ink)] sm:min-h-0"
+        >
+          <span
+            class={`font-mono-num shrink-0 font-bold tracking-[-0.01em] ${
+              item.isUrgent ? 'text-[var(--semantic-pressure)]' : 'text-[var(--accent-ink)]'
+            }`}
+          >
+            {item.dDayLabel}
+          </span>
+          <span class="font-semibold text-[var(--ink-primary)] underline decoration-[var(--border-strong)] underline-offset-4 transition-colors duration-150 group-hover:text-[var(--accent-ink)] group-hover:decoration-current">
+            {item.hubLabel}
+          </span>
+          <time datetime={item.cutoffIso} class="text-[var(--ink-muted)]">
+            {item.hubCutoffText}
+          </time>
+        </a>
+      ))}
+    </div>
+  </aside>
+)}
+
+{singleItem && compact && (
+  <aside
+    aria-label={singleItem.title}
+    data-testid="tool-yearend-deadline-strip"
+    data-deadline-target={target}
+    data-deadline-id={singleItem.id}
+    data-deadline-dday={singleItem.dDayLabel}
+    data-deadline-compact="1"
+    class="-mt-2 mb-3 flex items-baseline gap-x-2 border-y border-[var(--border-hairline)] py-1.5 text-[11.5px] leading-snug text-[var(--ink-secondary)]"
+  >
+    <span
+      class={`font-mono-num shrink-0 font-bold tracking-[-0.01em] ${
+        singleItem.isUrgent ? 'text-[var(--semantic-pressure)]' : 'text-[var(--accent-ink)]'
+      }`}
+    >
+      {singleItem.dDayLabel}
+    </span>
+    <span class="min-w-0 truncate">
+      <strong class="font-semibold text-[var(--ink-primary)]">{singleItem.title}</strong>
+      {' '}
+      <time datetime={singleItem.cutoffIso}>{singleItem.cutoffText}</time>
+    </span>
+  </aside>
+)}
+
+{singleItem && !compact && (
+  <aside
+    aria-label={singleItem.title}
+    data-testid="tool-yearend-deadline-strip"
+    data-deadline-target={target}
+    data-deadline-id={singleItem.id}
+    data-deadline-dday={singleItem.dDayLabel}
+    class="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-y border-[var(--border-hairline)] py-2 text-xs text-[var(--ink-secondary)]"
+  >
+    <p class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 break-keep">
+      <span
+        class={`font-mono-num shrink-0 font-bold tracking-[-0.01em] ${
+          singleItem.isUrgent ? 'text-[var(--semantic-pressure)]' : 'text-[var(--accent-ink)]'
+        }`}
+      >
+        {singleItem.dDayLabel}
+      </span>
+      <strong class="font-semibold text-[var(--ink-primary)]">{singleItem.title}</strong>
+      <time datetime={singleItem.cutoffIso} class="text-[var(--ink-secondary)]">
+        {singleItem.cutoffText}
+      </time>
+    </p>
+    <p class="break-keep text-[11.5px] text-[var(--ink-muted)]">{singleItem.note}</p>
+  </aside>
+)}
