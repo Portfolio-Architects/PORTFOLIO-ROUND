@@ -1,5 +1,6 @@
 import { DEPENDENT_AND_FIFO_SCENARIOS } from '../../data/scenarios/dependent-and-fifo-scenarios.js';
 import { ISA_AND_DIVIDEND_SCENARIOS } from '../../data/scenarios/isa-and-dividend-scenarios.js';
+import { JAN2027_FILING_AND_DIVIDEND_SCENARIOS } from '../../data/scenarios/jan2027-filing-and-dividend-scenarios.js';
 import { TAX_SAVING_AND_YEAREND_SCENARIOS } from '../../data/scenarios/tax-saving-and-yearend-scenarios.js';
 import { US_ETF_COST_SCENARIOS } from '../../data/scenarios/us-etf-cost-scenarios.js';
 import { US_STOCK_TAX_SCENARIOS } from '../../data/scenarios/us-stock-tax-scenarios.js';
@@ -11,7 +12,7 @@ export const SCENARIO_CATEGORIES: readonly ScenarioCategoryMeta[] = [
     id: 'us_stock_tax',
     label: '해외주식 양도세 구간별 절세',
     shortLabel: '해외주식 양도세',
-    description: '수익 500만, 1,000만, 3,000만 원 구간별 2년 분할 익절과 손익통산, 배우자 증여 계산',
+    description: '수익 500만, 1,000만, 2,000만, 3,000만 원 구간별 5월 확정신고, 분할 익절, 손익통산과 배우자 증여 계산',
     primaryToolHref: '/tools/us-stock-tax',
     primaryToolLabel: '해외주식 양도소득세 계산기',
   },
@@ -19,7 +20,7 @@ export const SCENARIO_CATEGORIES: readonly ScenarioCategoryMeta[] = [
     id: 'acquisition_dependent',
     label: '취득가 산정과 연말정산 부양가족',
     shortLabel: '취득가와 부양가족',
-    description: '선입선출과 이동평균 부분 매도 세금 차이, 자녀 수익 180만 원 연말정산 탈락 손실',
+    description: '선입선출과 이동평균 부분 매도 세금 차이, 자녀 180만·만 70세 부모님 160만 원 연말정산 탈락 손실',
     primaryToolHref: '/tools/dependent-1m-check',
     primaryToolLabel: '연말정산 부양가족 100만 원 판정기',
   },
@@ -35,7 +36,7 @@ export const SCENARIO_CATEGORIES: readonly ScenarioCategoryMeta[] = [
     id: 'productive_isa_dividend',
     label: '2027 생산적금융 ISA와 배당 건보료',
     shortLabel: '생산적금융 ISA와 배당',
-    description: '청년형·국민성장형 ISA 중복 배분과 연 배당 1,200만·2,200만 원 건보료 경계선',
+    description: '청년형·국민성장형 ISA 중복 배분과 연 배당 1,200만·2,200만·2,500만 원 ISA 분산 건보료 경계선',
     primaryToolHref: '/tools/dividend-tax',
     primaryToolLabel: '배당소득세 건보료 계산기',
   },
@@ -43,7 +44,7 @@ export const SCENARIO_CATEGORIES: readonly ScenarioCategoryMeta[] = [
     id: 'tax_saving_accounts',
     label: '연금저축 IRP ISA 세액공제 전략',
     shortLabel: '절세계좌 세액공제',
-    description: '연금저축 600만과 IRP 300만 세액공제 환급, ISA 3년 만기 연금전환 300만 원 추가 공제 비교',
+    description: '연금저축 600만과 IRP 300만 세액공제, 총급여 8,000만 원 3계좌 조합, ISA 3년 만기 연금전환 비교',
     primaryToolHref: '/tools/tax-saving-accounts',
     primaryToolLabel: '절세계좌 조합 시뮬레이터',
   },
@@ -55,6 +56,7 @@ const ALL_SCENARIOS: readonly UtilityScenario[] = [
   ...US_ETF_COST_SCENARIOS,
   ...ISA_AND_DIVIDEND_SCENARIOS,
   ...TAX_SAVING_AND_YEAREND_SCENARIOS,
+  ...JAN2027_FILING_AND_DIVIDEND_SCENARIOS,
 ];
 
 const SCENARIO_BY_SLUG = new Map<string, UtilityScenario>(

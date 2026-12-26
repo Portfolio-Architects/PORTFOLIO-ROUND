@@ -5,6 +5,7 @@ import { Dependent1mCheckCalculator } from '../../components/tools/Dependent1mCh
 import ToolCompletionStrip from '../../components/tools/ToolCompletionStrip.astro';
 import ToolCompanionDiscovery from '../../components/tools/ToolCompanionDiscovery.astro';
 import ToolSocialLandingBanner from '../../components/tools/ToolSocialLandingBanner.astro';
+import ToolYearEndDeadlineStrip from '../../components/tools/ToolYearEndDeadlineStrip.astro';
 import Q1ProgressiveScript from '../../components/tools/Q1ProgressiveScript.astro';
 import { DEPENDENT_1M_CHECK_GUIDE } from '../../data/tools/dependent-1m-check-guide.js';
 import {
@@ -108,6 +109,7 @@ if (isProgressiveSync || socialLanding?.matchedByRefererOnly) {
       <!-- Tier 1: Interactive Calculator (SSR + progressive enhancement) -->
       <section aria-label="연말정산 부양가족 100만 원 소득 판정기">
         <ToolSocialLandingBanner placement="top" context={socialLanding} />
+        <ToolYearEndDeadlineStrip target="dependent-1m-check" compact={Boolean(socialLanding)} />
         <Dependent1mCheckCalculator
           initialInput={initialQueryInput}
           shareUrl={canonicalUrl}
@@ -226,6 +228,8 @@ if (isProgressiveSync || socialLanding?.matchedByRefererOnly) {
                 <a
                   href={`/briefings/${encodeURIComponent(item.slug)}`}
                   data-tool-briefing-target="faq_briefing"
+                  data-tool-briefing-from="dependent-1m-check"
+                  data-tool-briefing-slug={item.slug}
                   class="round-hairline-cell group block px-2 py-4.5 sm:p-5"
                 >
                   <div class="flex items-baseline gap-2.5 text-[11.5px] text-[var(--ink-muted)]">

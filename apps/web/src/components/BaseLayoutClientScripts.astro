@@ -194,11 +194,28 @@ sendGaEvent('tool_briefing_click', { from_tool: briefingFrom, briefing_slug: bri
 }
 return;
 }
+var META_TRACK_RE = /^(?:logging_media_(?:author_)?id|ranking_info_token|xmt|slof|fbclid|igsh(?:id)?)$/i;
+var cleanShareHref = function (rawHref) {
+var trimmed = (rawHref || '').trim();
+if (!trimmed) return '';
+try {
+var parsed = new URL(trimmed);
+var keys = [];
+parsed.searchParams.forEach(function (_v, k) {
+if (META_TRACK_RE.test(k)) keys.push(k);
+});
+for (var i = 0; i < keys.length; i++) parsed.searchParams.delete(keys[i]);
+return parsed.toString();
+} catch (err) {
+return trimmed;
+}
+};
 var shareBtn = el.closest('button[data-scenario-share-text]');
 if (shareBtn) {
 if (e.defaultPrevented) return;
 var shareText = (shareBtn.getAttribute('data-scenario-share-text') || '').trim();
-var shareUrl = (shareBtn.getAttribute('data-scenario-share-url') || (window.location ? window.location.href : '')).trim();
+var explicitShareUrl = (shareBtn.getAttribute('data-scenario-share-url') || '').trim();
+var shareUrl = explicitShareUrl || cleanShareHref(window.location ? window.location.href : '');
 var shareSlug = (shareBtn.getAttribute('data-scenario-share-slug') || '').trim();
 var payload = shareUrl && shareText && shareText.indexOf(shareUrl) === -1 ? (shareText + '\n' + shareUrl) : (shareText || shareUrl);
 if (!payload) return;
@@ -214,12 +231,17 @@ shareBtn.textContent = '복사됨';
 shareBtn.setAttribute('data-copied', 'true');
 var statusEl = shareBtn.parentElement ? shareBtn.parentElement.querySelector('[data-scenario-share-status]') : null;
 if (statusEl) {
-var msg = '시나리오 요약이 복사되었습니다.';
+var msg = (shareBtn.getAttribute('data-share-status-msg') || '').trim() || '시나리오 요약이 복사되었습니다.';
 if (msg === lastShareAnnounce) msg += '\u00A0';
 lastShareAnnounce = msg;
 statusEl.textContent = msg;
 }
-sendGaEvent('share', { method: 'copy', content_type: 'tool_scenario', item_id: shareSlug });
+var shareParams = { method: 'copy', content_type: 'tool_scenario', item_id: shareSlug };
+var customContentType = (shareBtn.getAttribute('data-share-content-type') || '').trim();
+if (customContentType) shareParams.content_type = customContentType;
+var shareLandingSource = (shareBtn.getAttribute('data-landing-source') || '').trim();
+if (shareLandingSource) shareParams.landing_source = shareLandingSource;
+sendGaEvent('share', shareParams);
 var tId = window.setTimeout(function () {
 shareBtn.textContent = orig;
 shareBtn.removeAttribute('data-copied');

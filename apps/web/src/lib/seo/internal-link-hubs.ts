@@ -509,6 +509,22 @@ const SCENARIO_ROUTING_META: Readonly<
       '2개월 평균',
     ],
   },
+  'us-stock-tax-may-filing-20m': {
+    relatedHubIds: ['us-stock-tax'],
+    keywords: ['5월 확정신고', '확정신고', '무신고 가산세', '기한후신고', '납부지연', '증권사 대행', '위택스', '2,000만'],
+  },
+  'tax-saving-salary-80m-combo': {
+    relatedHubIds: ['tax-saving-accounts', 'productive-isa'],
+    keywords: ['총급여 8,000만', '8,000만 원', '5,500만 초과', '13.2%', '118만 8,000원', '절세계좌 조합', '연금저축', '중개형 ISA'],
+  },
+  'dependent-1m-parents-senior-cliff': {
+    relatedHubIds: ['dependent-1m-check', 'us-stock-tax'],
+    keywords: ['부모님', '경로우대', '만 70세', '직계존속', '노부모', '250만 원 소득공제', '부모 부양가족', '연말정산'],
+  },
+  'dividend-tax-25m-isa-split': {
+    relatedHubIds: ['dividend-tax', 'tax-saving-accounts', 'productive-isa'],
+    keywords: ['연 배당 2,500만', '2,500만', 'ISA 분산', '배당 분산', '금융소득종합과세', '보수외', '피부양자', '중개형 ISA'],
+  },
 };
 
 export const SCENARIO_RECOMMENDATION_CARDS: readonly ScenarioRecommendationCard[] =
@@ -599,11 +615,13 @@ const TOOL_COMPANION_SPECS: Readonly<Record<CalculatorHubId, CompanionSpec>> = {
     scenarioSlugs: [
       'us-stock-tax-gain-5m',
       'us-stock-tax-gain-10m',
+      'us-stock-tax-may-filing-20m',
       'us-stock-tax-loss-harvesting-rebuy',
       'us-stock-tax-gain-30m',
       'us-stock-tax-spouse-gift-30m',
       'us-stock-tax-fifo-vs-moving-average',
       'dependent-1m-child-180m-trap',
+      'dependent-1m-parents-senior-cliff',
     ],
   },
   'tax-saving-accounts': {
@@ -611,6 +629,7 @@ const TOOL_COMPANION_SPECS: Readonly<Record<CalculatorHubId, CompanionSpec>> = {
     scenarioSlugs: [
       'tax-saving-pension-600-irp-300-refund',
       'tax-saving-isa-maturity-300m-transfer',
+      'tax-saving-salary-80m-combo',
       'us-etf-sp500-real-cost-5-providers',
       'us-etf-nasdaq100-real-cost-compare',
       'us-etf-dividend-dow-isa-vs-pension',
@@ -622,6 +641,7 @@ const TOOL_COMPANION_SPECS: Readonly<Record<CalculatorHubId, CompanionSpec>> = {
     scenarioSlugs: [
       'dividend-tax-10m-nhis-dependent-cliff',
       'dividend-tax-22m-employee-comprehensive',
+      'dividend-tax-25m-isa-split',
       'us-etf-dividend-dow-isa-vs-pension',
       'productive-isa-us-etf-investor-split',
     ],
@@ -641,6 +661,7 @@ const TOOL_COMPANION_SPECS: Readonly<Record<CalculatorHubId, CompanionSpec>> = {
       'productive-isa-youth-dual-account',
       'productive-isa-us-etf-investor-split',
       'tax-saving-isa-maturity-300m-transfer',
+      'dividend-tax-25m-isa-split',
       'us-etf-dividend-dow-isa-vs-pension',
     ],
   },
@@ -648,6 +669,7 @@ const TOOL_COMPANION_SPECS: Readonly<Record<CalculatorHubId, CompanionSpec>> = {
     companionIds: ['us-stock-tax', 'dividend-tax', 'tax-saving-accounts'],
     scenarioSlugs: [
       'dependent-1m-child-180m-trap',
+      'dependent-1m-parents-senior-cliff',
       'us-stock-tax-gain-5m',
       'us-stock-tax-gain-30m',
       'dividend-tax-10m-nhis-dependent-cliff',

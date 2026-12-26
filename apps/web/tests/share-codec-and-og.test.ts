@@ -165,9 +165,16 @@ describe('Static OG PNG asset integrity (48 pre-rendered 1200x630 PNGs)', () => 
       path.resolve(__dirname, '../src/pages/briefings/[slug].astro'),
       'utf8',
     );
-    expect(slugPageSrc).toContain('isToolsFaqTrack && !safeCoverImageUrl');
-    expect(slugPageSrc).toContain('resolveToolOgImage(matchedToolsFaqHub?.path)');
-    expect(slugPageSrc).toContain('resolveResearchSectorOgImage(briefing.sectorCode, briefing.coverImageUrl)');
+    expect(slugPageSrc).toContain("import { resolveBriefingPageMeta } from '../../lib/seo/briefing-page-meta.js';");
+    expect(slugPageSrc).toContain('resolveBriefingPageMeta({');
+
+    const pageMetaSrc = await fs.readFile(
+      path.resolve(__dirname, '../src/lib/seo/briefing-page-meta.ts'),
+      'utf8',
+    );
+    expect(pageMetaSrc).toContain('isToolsFaqTrack && !safeCoverImageUrl');
+    expect(pageMetaSrc).toContain('resolveToolOgImage(matchedToolsFaqHub?.path)');
+    expect(pageMetaSrc).toContain('resolveResearchSectorOgImage(briefing.sectorCode, briefing.coverImageUrl)');
   });
 });
 

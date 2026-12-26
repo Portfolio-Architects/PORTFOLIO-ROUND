@@ -32,7 +32,7 @@ function react19CloudflareEdgeAlias() {
 
 const SSR_PROD_EDITOR_STUB_PREFIX = '\0round-ssr-editor-stub:';
 const SSR_PROD_EDITOR_TARGET_RE =
-  /\/src\/components\/(InlineCommentEditor|InlineCommentEditorUi|BriefingEditorModal|CompanyProfileEditorModal)(?:\.(?:tsx|ts|jsx|js|mjs))?$/;
+  /\/src\/(?:components\/(InlineCommentEditor|InlineCommentEditorUi|BriefingEditorModal|CompanyProfileEditorModal)|lib\/share\/(sector-flow-card-canvas|web-share)|lib\/tools\/(quick-share-runner))(?:\.(?:tsx|ts|jsx|js|mjs))?$/;
 
 const SSR_PROD_EDITOR_STUBS = new Map([
   ['InlineCommentEditor', 'export function InlineCommentEditor() { return null; }\n'],
@@ -53,12 +53,46 @@ const SSR_PROD_EDITOR_STUBS = new Map([
   ],
   ['BriefingEditorModal', 'export default function BriefingEditorModal() { return null; }\n'],
   ['CompanyProfileEditorModal', 'export default function CompanyProfileEditorModal() { return null; }\n'],
+  [
+    'sector-flow-card-canvas',
+    "export async function renderSectorFlowCardPngDataUrl() { return ''; }\n",
+  ],
+  [
+    'web-share',
+    [
+      'export function isMobileNativeSharePreferred() { return false; }',
+      "export async function shareTextOrCopy() { return 'failed'; }",
+      'export function dataUrlToPngBlob() { return null; }',
+      'export function downloadPngDataUrl() {}',
+      "export async function shareImageOrDownload() { return 'failed'; }",
+      "export const CANVAS_SANS_FONT = '';",
+      "export const CANVAS_SERIF_FONT = '';",
+      "export const CANVAS_MONO_FONT = '';",
+      'export async function waitForCanvasFonts() {}',
+      'export function drawRoundedRect() {}',
+      'export function setFittedCanvasFont() { return 0; }',
+      'export function drawRoundBrandHeader() {}',
+      'export function drawHorizontalRule() {}',
+      'export async function createEditorialCardCanvas() { return { canvas: null, ctx: null }; }',
+      'export function drawEditorialCardFooter() {}',
+      'export function wrapCanvasTextLines() { return []; }',
+      '',
+    ].join('\n'),
+  ],
+  [
+    'quick-share-runner',
+    [
+      'export async function runQuickShareFromButton() {}',
+      'export async function runPrivacyCopyFromButton() {}',
+      '',
+    ].join('\n'),
+  ],
 ]);
 
 /**
- * Replaces browser-only admin editor dynamic-import targets with tiny no-op
- * stubs strictly during production SSR builds so Cloudflare Worker bundles
- * never ship dead inline/modal editor UI or markdown-patch helpers.
+ * Replaces browser-only admin editor and share/canvas runtime modules with tiny
+ * no-op stubs strictly during production SSR builds so Cloudflare Worker bundles
+ * never ship dead editor UI or Canvas/WebShare/Clipboard runtime code.
  * Strictly inactive on client builds, `astro dev`, and Vitest.
  */
 function roundSsrProdEditorStub() {
@@ -90,7 +124,7 @@ function roundSsrProdEditorStub() {
       return null;
     }
     const match = SSR_PROD_EDITOR_TARGET_RE.exec(candidate);
-    return match ? match[1] : null;
+    return match ? (match[1] ?? match[2] ?? match[3] ?? null) : null;
   };
 
   return {
@@ -433,6 +467,7 @@ function roundWorkerChunkCoalescing() {
             clean.endsWith('/src/components/tools/ToolCompanionDiscovery.astro') ||
             clean.endsWith('/src/components/tools/ToolCompletionStrip.astro') ||
             clean.endsWith('/src/components/tools/ToolSocialLandingBanner.astro') ||
+            clean.endsWith('/src/components/tools/ToolYearEndDeadlineStrip.astro') ||
             clean.endsWith('/src/components/tools/ToolSharedBenchmarkBanner.tsx') ||
             clean.endsWith('/src/components/tools/ToolMobileStickyBar.tsx') ||
             clean.endsWith('/src/components/tools/ToolQuickShareBar.tsx') ||

@@ -6,6 +6,7 @@ import { DividendTaxCalculator } from '../../components/tools/DividendTaxCalcula
 import ToolCompletionStrip from '../../components/tools/ToolCompletionStrip.astro';
 import ToolCompanionDiscovery from '../../components/tools/ToolCompanionDiscovery.astro';
 import ToolSocialLandingBanner from '../../components/tools/ToolSocialLandingBanner.astro';
+import ToolYearEndDeadlineStrip from '../../components/tools/ToolYearEndDeadlineStrip.astro';
 import Q1ProgressiveScript from '../../components/tools/Q1ProgressiveScript.astro';
 import { DIVIDEND_TAX_GUIDE } from '../../data/tools/dividend-tax-guide.js';
 import {
@@ -122,6 +123,7 @@ if (socialLanding?.matchedByRefererOnly) {
       <!-- Tier 1: Interactive Calculator (SSR + progressive enhancement, Zero AdSlots inside manipulation zone) -->
       <section aria-label="배당소득세 금융소득종합과세 건보료 계산기">
         <ToolSocialLandingBanner placement="top" context={socialLanding} />
+        <ToolYearEndDeadlineStrip target="dividend-tax" compact={Boolean(socialLanding)} />
         <DividendTaxCalculator
           initialInput={initialQueryInput}
           shareUrl={canonicalUrl}
@@ -242,6 +244,8 @@ if (socialLanding?.matchedByRefererOnly) {
                 <a
                   href={`/briefings/${encodeURIComponent(item.slug)}`}
                   data-tool-briefing-target="faq_briefing"
+                  data-tool-briefing-from="dividend-tax"
+                  data-tool-briefing-slug={item.slug}
                   class="round-hairline-cell group block px-2 py-4.5 sm:p-5"
                 >
                   <div class="flex items-baseline gap-2.5 text-[11.5px] text-[var(--ink-muted)]">

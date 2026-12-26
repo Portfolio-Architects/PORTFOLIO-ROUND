@@ -18,6 +18,12 @@ import {
   simulateTaxSavingAccounts,
 } from '../src/lib/scenarios/calculations.js';
 import {
+  computeDividend25mIsaSplitCase,
+  computeSalary80mTaxSavingComboCase,
+  computeSeniorParentDependentCliffCase,
+  computeUsStockMayFiling20mCase,
+} from '../src/lib/scenarios/jan2027-calculations.js';
+import {
   buildScenarioPageJsonLd,
   getScenarioBySlug,
   getScenarioReadableText,
@@ -32,6 +38,8 @@ import {
   validateScenarioCatalog,
   validateSingleScenario,
 } from '../src/lib/scenarios/validator.js';
+import { parseDependent1mCheckQuery } from '../src/lib/tools/dependent-1m-check.js';
+import { parseDividendTaxQuery } from '../src/lib/tools/dividend-tax.js';
 import {
   parseTaxSavingAccountsPresetQuery,
   parseUsStockTaxPresetQuery,
@@ -94,12 +102,29 @@ const EXPECTED_SCENARIO_MAP: ReadonlyArray<{ slug: string; calculatorHref: strin
     slug: 'us-stock-tax-spouse-gift-30m',
     calculatorHref: '/tools/us-stock-tax?gain=3000&loss=0&tlh=0&split=0&gift=1',
   },
+  {
+    slug: 'us-stock-tax-may-filing-20m',
+    calculatorHref: '/tools/us-stock-tax?gain=2000&loss=0',
+  },
+  {
+    slug: 'tax-saving-salary-80m-combo',
+    calculatorHref:
+      '/tools/tax-saving-accounts?preset=sp500&bracket=over_55m&monthly=150&years=15&strategy=combo_optimal',
+  },
+  {
+    slug: 'dependent-1m-parents-senior-cliff',
+    calculatorHref: '/tools/dependent-1m-check?rel=parent&gain=160&loss=0&bracket=26.4',
+  },
+  {
+    slug: 'dividend-tax-25m-isa-split',
+    calculatorHref: '/tools/dividend-tax?kr=1200&us=1300&int=0&other=5400&ins=employee',
+  },
 ];
 
 describe('Programmatic utility scenarios catalog & automated anti-doorway quality gate', () => {
-  it('publishes all 16 required high-intent scenarios across 5 categories with exact slugs and pre-filled calculator deep-links', () => {
+  it('publishes all 20 required high-intent scenarios across 5 categories with exact slugs and pre-filled calculator deep-links', () => {
     const scenarios = listPublishedScenarios();
-    expect(scenarios).toHaveLength(16);
+    expect(scenarios).toHaveLength(20);
     expect(SCENARIO_CATEGORIES).toHaveLength(5);
 
     const taxSavingCategory = SCENARIO_CATEGORIES.find((cat) => cat.id === 'tax_saving_accounts');
@@ -131,9 +156,12 @@ describe('Programmatic utility scenarios catalog & automated anti-doorway qualit
       (sum, cat) => sum + listScenariosByCategory(cat.id).length,
       0,
     );
-    expect(groupedTotal).toBe(16);
-    expect(listScenariosByCategory('tax_saving_accounts')).toHaveLength(2);
-    expect(listScenariosByCategory('us_stock_tax')).toHaveLength(5);
+    expect(groupedTotal).toBe(20);
+    expect(listScenariosByCategory('tax_saving_accounts')).toHaveLength(3);
+    expect(listScenariosByCategory('us_stock_tax')).toHaveLength(6);
+    expect(listScenariosByCategory('acquisition_dependent')).toHaveLength(3);
+    expect(listScenariosByCategory('productive_isa_dividend')).toHaveLength(5);
+    expect(listScenariosByCategory('us_etf_cost')).toHaveLength(3);
   });
 
   it('passes every density, uniqueness (<0.45 Jaccard), official-source, structure, and AGENTS.md writing rule', () => {
@@ -142,12 +170,22 @@ describe('Programmatic utility scenarios catalog & automated anti-doorway qualit
 
     expect(audit.issues).toEqual([]);
     expect(audit.ok).toBe(true);
-    expect(audit.scenarioCount).toBe(16);
+    expect(audit.scenarioCount).toBe(20);
     expect(audit.maxPairwiseJaccard).toBeLessThan(SCENARIO_MAX_PAIRWISE_JACCARD);
 
+    const jan2027Slugs = new Set([
+      'us-stock-tax-may-filing-20m',
+      'tax-saving-salary-80m-combo',
+      'dependent-1m-parents-senior-cliff',
+      'dividend-tax-25m-isa-split',
+    ]);
     for (const s of scenarios) {
-      const len = getScenarioReadableText(s).length;
-      expect(len).toBeGreaterThanOrEqual(SCENARIO_MIN_READABLE_CHARS);
+      const text = getScenarioReadableText(s);
+      expect(text.length, s.slug).toBeGreaterThanOrEqual(SCENARIO_MIN_READABLE_CHARS);
+      if (jan2027Slugs.has(s.slug)) {
+        expect(text.length, `${s.slug} >= 1400 chars`).toBeGreaterThanOrEqual(1_400);
+        expect(text, `${s.slug} no unverified broker cutoff minutes`).not.toMatch(/09:50|05:50|16:50/);
+      }
     }
   });
 
@@ -428,6 +466,96 @@ describe('Programmatic utility scenarios catalog & automated anti-doorway qualit
       enableTlh: false,
       enableTwoYearSplit: false,
       enableSpouseGift: true,
+    });
+
+    // Scenario 17: US Stock May Filing 20m ((2000-250)*22% = 385만, non-filing 20% = 77만, daily 0.022%)
+    const s17 = getScenarioBySlug('us-stock-tax-may-filing-20m')!;
+    const c17 = computeUsStockMayFiling20mCase();
+    expect(c17.taxableBaseKrw).toBe(17_500_000);
+    expect(c17.nationalTaxKrw).toBe(3_500_000);
+    expect(c17.localTaxKrw).toBe(350_000);
+    expect(c17.totalTaxKrw).toBe(3_850_000);
+    expect(c17.isInstallmentEligible).toBe(false);
+    expect(c17.nonFilingPenaltyFullKrw).toBe(770_000);
+    expect(c17.late1mFilingPenaltyKrw).toBe(385_000);
+    expect(c17.late1mPaymentDelayKrw).toBe(25_410);
+    expect(c17.late1mTotalPayableKrw).toBe(4_260_410);
+    expect(c17.late3mFilingPenaltyKrw).toBe(539_000);
+    expect(c17.late1yPaymentDelayKrw).toBe(309_155);
+    expect(c17.late1yTotalPayableKrw).toBe(4_929_155);
+    expect(s17.keyMetrics[0]?.value).toBe('385만 원');
+    expect(s17.keyMetrics[1]?.value).toBe('426만 410원');
+    expect(s17.keyMetrics[2]?.value).toBe('492만 9,155원');
+    expect(parseUsStockTaxPresetQuery(new URL(s17.calculatorHref, 'https://roundfolio.net').searchParams)).toEqual({
+      grossGainMan: 2000,
+      harvestableLossMan: 0,
+    });
+
+    // Scenario 18: Salary 80m (>55m 13.2%) Pension 600 + IRP 300 + ISA 900 combo (refund 118.8만 & 15y parity)
+    const s18 = getScenarioBySlug('tax-saving-salary-80m-combo')!;
+    const c18 = computeSalary80mTaxSavingComboCase();
+    expect(c18.totalPrincipalKrw).toBe(270_000_000);
+    expect(c18.pensionSavingsAnnualRefundKrw).toBe(792_000);
+    expect(c18.irpAnnualRefundKrw).toBe(396_000);
+    expect(c18.annualRefundKrw).toBe(1_188_000);
+    expect(c18.isaAnnualKrw).toBe(9_000_000);
+    expect(c18.comboOptimalNetKrw).toBeGreaterThan(c18.directOnlyNetKrw);
+    expect(c18.comboOptimalNetKrw).toBeGreaterThan(c18.comboNoReinvestNetKrw);
+    expect(s18.keyMetrics[0]?.value).toBe('118만 8,000원');
+    expect(s18.keyMetrics[1]?.value).toBe(formatManApprox(c18.comboOptimalNetKrw));
+    expect(parseTaxSavingAccountsPresetQuery(new URL(s18.calculatorHref, 'https://roundfolio.net').searchParams)).toEqual({
+      presetId: 'sp500',
+      salaryBracket: 'over_55m',
+      monthlyMan: 150,
+      horizonYears: 15,
+      selectedStrategy: 'combo_optimal',
+    });
+
+    // Scenario 19: Age 70+ senior parent (150만 basic + 100만 senior = 250만) gain 160만 cliff
+    const s19 = getScenarioBySlug('dependent-1m-parents-senior-cliff')!;
+    const c19 = computeSeniorParentDependentCliffCase();
+    expect(c19.parentCgtPayableKrw).toBe(0);
+    expect(c19.exceedsDependentLimit).toBe(true);
+    expect(c19.requiredLossHarvestKrw).toBe(600_000);
+    expect(c19.marginalCgtSavedOver1mKrw).toBe(132_000);
+    expect(c19.combinedDeductionBaseKrw).toBe(2_500_000);
+    expect(c19.rate165.totalExtraTaxKrw).toBe(412_500);
+    expect(c19.rate264.totalExtraTaxKrw).toBe(660_000);
+    expect(c19.rate264.netHouseholdLossKrw).toBe(528_000);
+    expect(c19.rate385.totalExtraTaxKrw).toBe(962_500);
+    expect(s19.keyMetrics[0]?.value).toBe('250만 원');
+    expect(s19.keyMetrics[1]?.value).toBe('66만 원');
+    expect(s19.keyMetrics[2]?.value).toBe('60만 원');
+    const c19Fixed = computeSeniorParentDependentCliffCase({ realizedGainKrw: 1_600_000, harvestableLossKrw: 600_000 });
+    expect(c19Fixed.exceedsDependentLimit).toBe(false);
+    expect(c19Fixed.rate264.totalExtraTaxKrw).toBe(0);
+    expect(parseDependent1mCheckQuery(new URL(s19.calculatorHref, 'https://roundfolio.net').searchParams)).toEqual({
+      relation: 'parent',
+      gainMan: 160,
+      lossMan: 0,
+      marginalRatePct: 26.4,
+    });
+
+    // Scenario 20: Annual dividend 25m (KR 12m + US 13m) all-general vs ISA split
+    const s20 = getScenarioBySlug('dividend-tax-25m-isa-split')!;
+    const c20 = computeDividend25mIsaSplitCase();
+    expect(c20.totalDividendKrw).toBe(25_000_000);
+    expect(c20.employeeAllGeneral.comprehensiveTaxTriggered).toBe(true);
+    expect(c20.employeeAllGeneral.excessOver20mKrw).toBe(5_000_000);
+    expect(c20.fullSplitIsaTaxKrw).toBe(990_000);
+    expect(c20.fullSplitTotalBurdenKrw).toBe(2_940_000);
+    expect(c20.fullSplitAnnualSavingsKrw).toBe(c20.employeeAllGeneral.isaEstimatedAnnualSavingsKrw);
+    expect(c20.fullSplitAnnualSavingsKrw).toBeGreaterThan(1_000_000);
+    expect(c20.dependentAllGeneral.nhisImpact.losesDependentStatus).toBe(true);
+    expect(c20.dependentAfterDomesticIsa.nhisImpact.losesDependentStatus).toBe(false);
+    expect(s20.keyMetrics[0]?.value).toBe(formatKrwPrecise(c20.employeeAllGeneral.totalBurdenKrw));
+    expect(s20.keyMetrics[1]?.value).toBe(formatKrwPrecise(c20.fullSplitAnnualSavingsKrw));
+    expect(parseDividendTaxQuery(new URL(s20.calculatorHref, 'https://roundfolio.net').searchParams)).toEqual({
+      krDividendKrw: 12_000_000,
+      usDividendKrw: 13_000_000,
+      interestKrw: 0,
+      otherTaxableIncomeKrw: 54_000_000,
+      nhisStatus: 'employee',
     });
   });
 

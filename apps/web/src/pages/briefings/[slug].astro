@@ -1,5 +1,5 @@
 ---
-import { formatCompanyTickerBadge, getResearchTopicForSector, isFeatureEnabled } from '@second-order/shared';
+import { formatCompanyTickerBadge, isFeatureEnabled } from '@second-order/shared';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import BriefingHeaderDeck from '../../components/BriefingHeaderDeck.astro';
 import { BriefingInlineEditor } from '../../components/BriefingInlineEditor.tsx';
@@ -7,8 +7,6 @@ import BriefingNotFoundView from '../../components/BriefingNotFoundView.astro';
 import BriefingSupplementalSections from '../../components/BriefingSupplementalSections.astro';
 import BriefingTocSidebar from '../../components/BriefingTocSidebar.astro';
 import type { ScenarioStockInput } from '../../components/ScenarioFlipCard.tsx';
-import { resolveResearchSectorOgImage, resolveToolOgImage } from '../../lib/share/og-meta.js';
-import { buildBriefingShareUrl } from '../../lib/share/share-codec-core.js';
 import { parseBriefingShareRef } from '../../lib/share/share-og.js';
 import {
   getDbFromLocals, loadSiteContext, resolveSiteOrigin, sanitizeExternalHttpUrl,
@@ -19,17 +17,10 @@ import { renderSafeMarkdown } from '../../lib/markdown.js';
 import { readCachedMarketPulse } from '../../lib/market-pulse.js';
 import { fetchBriefingBySlug, fetchLinkableCompanies } from '../../lib/queries/details.js';
 import { alignPostPublishSeries, selectComparisonStocks, type AlignedScenarioChart } from '../../lib/scenario-comparison.js';
-import { getScenarioBySlug, getScenarioCategoryMeta } from '../../lib/scenarios/catalog.js';
+import { resolveBriefingPageMeta } from '../../lib/seo/briefing-page-meta.js';
 import { resolveArchivedBriefingRedirect } from '../../lib/seo/briefing-redirects.js';
-import { selectRecommendedScenariosForBriefing } from '../../lib/seo/internal-link-hubs.js';
-import { buildSerpMetaDescription, selectContextualHubsForBriefing } from '../../lib/seo/internal-links.js';
-import {
-  buildArticleJsonLd, buildFaqPageJsonLd, buildToolsFaqArticleKeywords,
-  extractEditorialFaqItemsFromMarkdown, serializeSafeJsonLd,
-} from '../../lib/seo/json-ld.js';
 import { fetchRecoveryBriefingsForMissingPath, type NotFoundRecoveryResult } from '../../lib/seo/not-found-recovery.js';
 import { loadStockChart, readCachedStockCharts, type StockChartSnapshot } from '../../lib/stock-chart.js';
-import { resolveBriefingHubDeepLink } from '../../lib/tools/tool-deeplink-presets.js';
 
 const slug = Astro.params.slug ?? '';
 const db = getDbFromLocals(Astro.locals);
@@ -70,26 +61,18 @@ const enableMap = isFeatureEnabled(texts, 'features.enable_map');
 const enableCompanyPages = isFeatureEnabled(texts, 'features.enable_company_pages');
 
 const sector = briefing ? sectors.find((s) => s.code === briefing.sectorCode) : undefined;
-const editorialTrack = briefing?.editorialTrack ?? 'industry';
-const isPerspectiveTrack = editorialTrack === 'perspective';
-const isToolsFaqTrack = editorialTrack === 'tools_faq';
-const researchTopic = briefing ? getResearchTopicForSector(briefing.sectorCode) : null;
-const headerCategoryLabel = isPerspectiveTrack
-  ? '라운드의 시선'
-  : isToolsFaqTrack
-    ? '계산기 FAQ'
-    : (sector?.displayLabel ?? '');
-const researchTopicHref = isPerspectiveTrack
-  ? '/research#round-perspectives'
-  : isToolsFaqTrack
-    ? '/tools#tools-faq'
-    : researchTopic
-      ? `/research?topic=${researchTopic.id}`
-      : '/research';
-const activeNavTab = isToolsFaqTrack ? 'tools' : 'research';
-
 const safeSourceUrl = briefing ? sanitizeExternalHttpUrl(briefing.sourceUrl) : null;
 const safeCoverImageUrl = briefing ? sanitizeSafeImageUrl(briefing.coverImageUrl) : null;
+const siteOrigin = resolveSiteOrigin(Astro.locals.runtime?.env?.PUBLIC_SITE_URL, Astro.url);
+const {
+  isToolsFaqTrack, researchTopic, headerCategoryLabel, researchTopicHref, activeNavTab,
+  publishedDateOnly, latestPostPublishFollowupDate, canonicalPath, articleUrl, briefingShareUrl,
+  contextualHubs, primaryPresetHub, briefingOgImage, briefingOgDescription, briefingSerpDescription,
+  articleSectionLabel, effectiveDateModified, articleJsonLd, safeJsonLd,
+} = resolveBriefingPageMeta({
+  briefing, siteOrigin, requestPathname: Astro.url.pathname, texts, sector, isDraft, safeSourceUrl, safeCoverImageUrl,
+});
+
 const hasSourceStrip = Boolean(
   briefing && (briefing.sourceName || safeSourceUrl || briefing.sourceFactSummary),
 );
@@ -104,31 +87,6 @@ const hasCheckpoints = Boolean(briefing && briefing.checkpoints.length > 0);
 const hasVerificationDeck = Boolean(
   briefing && (hasScenarioCard || hasCheckpoints || briefing.editorNote),
 );
-
-const publishedDateOnly = briefing ? briefing.publishedAt.slice(0, 10) : '';
-const postPublishFollowups = briefing
-  ? briefing.followupLogs.filter((entry) => {
-      const isInitialRecord = entry.tag.trim() === '초기 기록';
-      const entryDate = entry.date.slice(0, 10);
-      if (isInitialRecord && entryDate <= publishedDateOnly) return false;
-      return entryDate > publishedDateOnly || !isInitialRecord;
-    })
-  : [];
-let latestPostPublishFollowupDate: string | null =
-  postPublishFollowups.length > 0
-    ? postPublishFollowups.reduce<string>((latest, entry) => {
-        const entryDate = entry.date.slice(0, 10);
-        return entryDate > latest ? entryDate : latest;
-      }, postPublishFollowups[0]!.date.slice(0, 10))
-    : null;
-if (briefing) {
-  for (const linkedFollowup of briefing.followupBriefings) {
-    const fDate = linkedFollowup.publishedAt.slice(0, 10);
-    if (fDate && (!latestPostPublishFollowupDate || fDate > latestPostPublishFollowupDate)) {
-      latestPostPublishFollowupDate = fDate;
-    }
-  }
-}
 
 const hasFollowupTimeline = Boolean(
   briefing && (briefing.followupLogs.length > 0 || briefing.followupBriefings.length > 0),
@@ -230,50 +188,7 @@ const comparisonStocks: ScenarioStockInput[] =
       })
     : [];
 
-const siteOrigin = resolveSiteOrigin(Astro.locals.runtime?.env?.PUBLIC_SITE_URL, Astro.url);
-const canonicalPath = briefing ? `/briefings/${encodeURIComponent(briefing.slug)}` : Astro.url.pathname;
-const articleUrl = `${siteOrigin}${canonicalPath}`;
-const briefingShareUrl = briefing ? buildBriefingShareUrl(siteOrigin, briefing.slug) : `${siteOrigin}/research`;
 const isSharedLanding = parseBriefingShareRef(Astro.url.searchParams) !== null;
-const briefingLinkCandidate = briefing
-  ? {
-      id: briefing.id, slug: briefing.slug, title: briefing.title, summary: briefing.summary,
-      bodyMarkdown: briefing.bodyMarkdown, sectorCode: briefing.sectorCode,
-      marketScope: briefing.marketScope, publishedAt: briefing.publishedAt,
-    }
-  : null;
-const contextualHubs = briefingLinkCandidate ? selectContextualHubsForBriefing(briefingLinkCandidate, 2) : [];
-const primaryPresetHub = (() => {
-  if (!briefing || !isToolsFaqTrack) return null;
-  for (const hub of contextualHubs) {
-    const resolved = resolveBriefingHubDeepLink(briefing.slug, hub);
-    if (resolved.presetSummary) {
-      return { id: hub.id, title: hub.title, href: resolved.href, presetSummary: resolved.presetSummary };
-    }
-  }
-  return null;
-})();
-const matchedToolsFaqHub = (() => {
-  if (!briefing || !isToolsFaqTrack) return null;
-  const presetPath = primaryPresetHub?.href.split(/[?#]/, 1)[0] ?? '';
-  if (primaryPresetHub && presetPath.startsWith('/tools/')) {
-    return { title: primaryPresetHub.title, path: presetPath };
-  }
-  for (const hub of contextualHubs) {
-    const toolPath = resolveBriefingHubDeepLink(briefing.slug, hub).href.split(/[?#]/, 1)[0] ?? '';
-    if (toolPath.startsWith('/tools/')) return { title: hub.title, path: toolPath };
-  }
-  return null;
-})();
-const briefingOgImage = briefing
-  ? isToolsFaqTrack && !safeCoverImageUrl
-    ? resolveToolOgImage(matchedToolsFaqHub?.path)
-    : resolveResearchSectorOgImage(briefing.sectorCode, briefing.coverImageUrl)
-  : '/og/research.png';
-const briefingOgDescription = briefing
-  ? briefing.excerpt || briefing.summary || briefing.secondOrderImpact
-  : '';
-const briefingSerpDescription = briefing ? buildSerpMetaDescription(briefingOgDescription, 105) : '';
 const cardCompanies = listedCompanies.slice(0, 3).map((c) => ({
   badge: formatCompanyTickerBadge({ market: c.market, ticker: c.ticker!, tvSymbol: c.tvSymbol }),
   nameKo: c.nameKo,
@@ -281,91 +196,6 @@ const cardCompanies = listedCompanies.slice(0, 3).map((c) => ({
 const cardCheckpoints = briefing
   ? briefing.checkpoints.slice(0, 2).map((cp) => (cp.note ? `${cp.label} · ${cp.note}` : cp.label))
   : [];
-const brandName = texts['brand.name'] || '라운드';
-const articleBreadcrumbs = briefing
-  ? isToolsFaqTrack
-    ? [
-        { name: '홈', path: '/' },
-        { name: texts['tools.title'] || '투자 계산기', path: '/tools' },
-        { name: '계산기 FAQ', path: '/tools#tools-faq' },
-        { name: briefing.title, path: canonicalPath },
-      ]
-    : isPerspectiveTrack
-      ? [
-          { name: '홈', path: '/' },
-          { name: texts['research.title'] || '리서치', path: '/research' },
-          { name: '라운드의 시선', path: '/research#round-perspectives' },
-          { name: briefing.title, path: canonicalPath },
-        ]
-      : [
-          { name: '홈', path: '/' },
-          { name: texts['research.title'] || '리서치', path: '/research' },
-          ...(researchTopic ? [{ name: researchTopic.label, path: researchTopicHref }] : []),
-          { name: briefing.title, path: canonicalPath },
-        ]
-  : [];
-const articleSectionLabel = isPerspectiveTrack
-  ? '라운드의 시선'
-  : isToolsFaqTrack
-    ? '계산기 FAQ'
-    : sector?.displayLabel || researchTopic?.label || '리서치';
-const baseDateModified = briefing ? briefing.updatedAt || briefing.publishedAt || '' : '';
-const followupIsoDate = latestPostPublishFollowupDate ? `${latestPostPublishFollowupDate}T00:00:00Z` : '';
-const effectiveDateModified =
-  followupIsoDate && (!baseDateModified || followupIsoDate.slice(0, 10) > baseDateModified.slice(0, 10))
-    ? followupIsoDate
-    : baseDateModified;
-const articleAboutNames = briefing
-  ? Array.from(new Set(briefing.companies.map((c) => c.nameKo.trim()).filter(Boolean))).slice(0, 10)
-  : [];
-const recommendedScenarios =
-  briefingLinkCandidate && isToolsFaqTrack ? selectRecommendedScenariosForBriefing(briefingLinkCandidate, 2) : [];
-const primaryToolTitle = matchedToolsFaqHub?.title ?? contextualHubs[0]?.title;
-const articleKeywords = briefing
-  ? isToolsFaqTrack
-    ? buildToolsFaqArticleKeywords({
-        articleSection: articleSectionLabel,
-        briefingTitle: briefing.title,
-        briefingSummary: briefing.summary || briefing.excerpt,
-        primaryToolTitle,
-        secondaryToolTitle: contextualHubs.find((hub) => hub.title !== primaryToolTitle)?.title,
-        hubKeywords: [
-          ...contextualHubs.flatMap((hub) => hub.keywords),
-          ...recommendedScenarios.flatMap((rec) => rec.keywords),
-        ],
-        scenarioLabels: recommendedScenarios.flatMap((rec) => {
-          const full = getScenarioBySlug(rec.slug);
-          return [full ? getScenarioCategoryMeta(full.category).shortLabel : '', rec.title];
-        }),
-        aboutNames: articleAboutNames,
-      })
-    : Array.from(
-        new Set([articleSectionLabel, researchTopic?.label ?? '', ...articleAboutNames].filter(Boolean)),
-      ).slice(0, 12)
-  : [];
-const articleJsonLd = briefing
-  ? buildArticleJsonLd({
-      siteOrigin,
-      articleUrl,
-      headline: briefing.title,
-      description: briefing.excerpt || briefing.summary || briefing.title,
-      datePublished: briefing.publishedAt || undefined,
-      dateModified: effectiveDateModified || undefined,
-      brandName,
-      imageUrl: briefingOgImage,
-      articleSection: articleSectionLabel,
-      keywords: articleKeywords,
-      aboutNames: articleAboutNames,
-      wordCount: briefing.readableCharCount,
-      sourceUrl: safeSourceUrl || undefined,
-      sourceName: briefing.sourceName || undefined,
-      breadcrumbs: articleBreadcrumbs,
-    })
-  : null;
-const editorialFaqItems =
-  briefing && isToolsFaqTrack ? extractEditorialFaqItemsFromMarkdown(briefing.bodyMarkdown) : [];
-const faqJsonLd = !isDraft && editorialFaqItems.length >= 2 ? buildFaqPageJsonLd(editorialFaqItems) : null;
-const safeJsonLd = faqJsonLd ? serializeSafeJsonLd(faqJsonLd) : null;
 
 const editableBriefing = editorAuth.authenticated && briefing
   ? { ...briefing, parentBriefingSlug: briefing.parentBriefing?.slug ?? '' }
