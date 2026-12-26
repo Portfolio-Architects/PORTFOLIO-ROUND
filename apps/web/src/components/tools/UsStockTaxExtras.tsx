@@ -80,7 +80,7 @@ export function UsStockTaxModeBar({
   onSelectQuickScenario: (scenarioId: UsTaxQuickScenarioId) => void;
 }) {
   return (
-    <div className="space-y-3 border-b border-[var(--border-hairline)] pb-4">
+    <div className="space-y-2.5 border-b border-[var(--border-hairline)] pb-4">
       <div className="inline-flex flex-wrap rounded-[4px] border border-[var(--border-hairline)] bg-[var(--surface-recessed)] p-0.5">
         {INPUT_MODE_TABS.map((tab) => (
           <button
@@ -89,7 +89,7 @@ export function UsStockTaxModeBar({
             data-testid={tab.testId}
             aria-pressed={mode === tab.value}
             onClick={() => onSelectMode(tab.value)}
-            className={`cursor-pointer rounded-[6px] px-3 py-1.5 text-xs font-semibold transition-colors duration-150 ${
+            className={`min-h-[38px] cursor-pointer rounded-[6px] px-3 py-2 text-xs font-semibold transition-colors duration-150 sm:min-h-[34px] sm:py-1.5 ${
               mode === tab.value
                 ? 'bg-[var(--surface-content)] text-[var(--ink-primary)]'
                 : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
@@ -104,7 +104,7 @@ export function UsStockTaxModeBar({
         role="group"
         aria-label="대표 절세 시나리오"
         data-testid="us-stock-tax-quick-scenarios"
-        className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1.5 pt-0.5 text-xs"
+        className="flex flex-wrap items-center gap-x-3.5 gap-y-0.5 text-xs"
       >
         {US_TAX_QUICK_SCENARIOS.map((sc) => {
           const isActive = activeQuickScenario === sc.id;
@@ -115,13 +115,19 @@ export function UsStockTaxModeBar({
               data-testid={`quick-scenario-${sc.id}`}
               aria-pressed={isActive}
               onClick={() => onSelectQuickScenario(sc.id)}
-              className={`cursor-pointer border-b pb-0.5 transition-colors duration-150 ${
+              className={`inline-flex min-h-[36px] cursor-pointer items-center transition-colors duration-150 sm:min-h-[28px] ${
                 isActive
-                  ? 'border-[var(--accent-ink)] font-bold text-[var(--accent-ink)]'
-                  : 'border-transparent font-medium text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]'
+                  ? 'font-bold text-[var(--accent-ink)]'
+                  : 'font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
               }`}
             >
-              {sc.label}
+              <span
+                className={`border-b pb-0.5 ${
+                  isActive ? 'border-[var(--accent-ink)]' : 'border-transparent hover:border-[var(--border-strong)]'
+                }`}
+              >
+                {sc.label}
+              </span>
             </button>
           );
         })}
@@ -217,7 +223,7 @@ export function UsStockTaxNoticesAndFooter({
         </>
       )}
 
-      <div className="space-y-1.5 border-t border-[var(--border-hairline)] pt-3 text-[11.5px] leading-[1.6] text-[var(--ink-muted)]">
+      <div className="border-t border-[var(--border-hairline)] pt-3 text-[11.5px] leading-[1.6] text-[var(--ink-muted)]">
         <p data-testid="year-end-cutoff-note" className="break-keep text-[var(--ink-secondary)] tabular-num">
           <strong className="text-[var(--ink-primary)]">
             {yearEndCutoff.taxYear}년 세금 반영 마지막 매도일:
@@ -226,7 +232,6 @@ export function UsStockTaxNoticesAndFooter({
           <strong className="text-[var(--ink-primary)]">{yearEndCutoff.safeKstDeadlineLabel}</strong>
           까지 (12월 31일 한국 휴장 반영 · 증권사 공지 확인)
         </p>
-        <p>2026년 세법 기준 추정치이며 실제 신고 세액 및 투자 결과와 다를 수 있습니다.</p>
       </div>
     </>
   );

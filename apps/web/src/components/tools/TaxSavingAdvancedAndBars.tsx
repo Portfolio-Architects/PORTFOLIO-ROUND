@@ -90,7 +90,7 @@ export function TaxSavingAdvancedAndBars({
               });
             }
           }}
-          className="flex w-full cursor-pointer items-center justify-between gap-2 py-1 text-left"
+          className="flex min-h-[40px] w-full cursor-pointer items-center justify-between gap-2 py-1 text-left sm:min-h-[32px]"
         >
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <span className="shrink-0 text-xs font-bold text-[var(--ink-primary)]">세부 조건</span>
@@ -222,7 +222,7 @@ export function TaxSavingAdvancedAndBars({
                       setWithdrawalMode(opt.mode);
                       onRecordNextCompletion({ withdrawalMode: opt.mode });
                     }}
-                    className={`cursor-pointer rounded-[6px] px-2.5 py-1 text-xs font-semibold transition-colors duration-150 ${
+                    className={`min-h-[36px] cursor-pointer rounded-[6px] px-2.5 py-1 text-xs font-semibold transition-colors duration-150 sm:min-h-[30px] ${
                       withdrawalMode === opt.mode ? opt.activeClass : 'text-[var(--ink-secondary)]'
                     }`}
                   >
@@ -255,7 +255,7 @@ export function TaxSavingAdvancedAndBars({
               ).map((sw) => (
                 <label
                   key={sw.testId}
-                  className="flex cursor-pointer items-center justify-between gap-3 py-2.5 text-xs font-semibold text-[var(--ink-primary)]"
+                  className="flex min-h-[44px] cursor-pointer items-center justify-between gap-3 py-2.5 text-xs font-semibold text-[var(--ink-primary)] sm:min-h-0"
                 >
                   <span>{sw.label}</span>
                   <span className="relative inline-flex shrink-0 items-center">
@@ -321,7 +321,7 @@ export function TaxSavingAdvancedAndBars({
                   setSelectedStrategy(item.strategyCode);
                   onRecordNextCompletion({ selectedStrategy: item.strategyCode });
                 }}
-                className={`w-full rounded-[6px] border p-3.5 text-left transition-colors duration-150 ${
+                className={`w-full cursor-pointer rounded-[6px] border p-3.5 text-left transition-colors duration-150 ${
                   isSelected
                     ? 'border-[var(--accent-border)] bg-[var(--surface-accent-soft)]'
                     : 'border-[var(--border-hairline)] bg-[var(--surface-canvas)] hover:border-[var(--border-strong)]'
@@ -346,7 +346,7 @@ export function TaxSavingAdvancedAndBars({
                   </div>
                 </div>
 
-                <div className="mt-2 h-[7px] w-full overflow-hidden rounded-full bg-[var(--surface-recessed)]">
+                <div className="mt-2 h-[7px] w-full overflow-hidden rounded-full bg-[var(--border-hairline)]">
                   <div
                     className="h-full rounded-full transition-[width] duration-300"
                     style={{

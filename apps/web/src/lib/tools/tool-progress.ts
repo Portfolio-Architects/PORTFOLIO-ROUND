@@ -46,7 +46,10 @@ export function readToolProgress(): ToolProgressMap {
   if (typeof window === 'undefined') return {};
   try {
     const raw = window.localStorage.getItem(TOOL_PROGRESS_STORAGE_KEY);
-    if (!raw) return cloneProgressMap(memoryProgressFallback);
+    if (!raw) {
+      memoryProgressFallback = {};
+      return {};
+    }
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       return cloneProgressMap(memoryProgressFallback);

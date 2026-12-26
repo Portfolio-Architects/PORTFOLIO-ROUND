@@ -30,6 +30,7 @@ import type { UsStockTaxPresetInput } from '../../lib/tools/tool-deeplink-preset
 import { formatKrwKorean } from '../../lib/tools/format-krw.js';
 import { recordToolCompletion } from '../../lib/tools/tool-progress.js';
 import { buildUsStockTaxConditionShareConfig } from '../../lib/tools/url-state.js';
+import { ToolMobileStickyBar } from './ToolMobileStickyBar.js';
 import { ToolResultPanel } from './ToolResultPanel.js';
 import { ToolSharedBenchmarkBanner } from './ToolSharedBenchmarkBanner.js';
 import {
@@ -426,7 +427,7 @@ export function UsStockTaxCalculator({
         }
       >
       {/* Left Interactive Workspace */}
-      <div className="round-anchor-card min-w-0 space-y-6 p-5 sm:p-6">
+      <div className="round-tool-workspace min-w-0 space-y-6 p-5 sm:p-6">
         <UsStockTaxModeBar
           mode={mode}
           activeQuickScenario={activeQuickScenario}
@@ -632,6 +633,17 @@ export function UsStockTaxCalculator({
         />
       )}
       </div>
+      {!isReverseMode && (
+        <ToolMobileStickyBar
+          label="예상 양도세"
+          value={formatKrwKorean(active.finalOptimizedTaxKrw)}
+          grade={active.grade}
+          tone={active.finalOptimizedTaxKrw === 0 ? 'benefit' : 'default'}
+          secondaryText={
+            active.taxSavedKrw > 0 ? `${formatKrwKorean(active.taxSavedKrw)} 절감` : undefined
+          }
+        />
+      )}
     </div>
   );
 }

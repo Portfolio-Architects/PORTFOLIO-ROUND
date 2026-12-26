@@ -350,6 +350,7 @@ test.describe('Page-Specific Share Hooks, Dynamic OG & Share Cards E2E', () => {
     const cases: Array<{
       label: string;
       clickSelector: string;
+      dispatchWithoutScroll?: boolean;
       setup: () => Promise<void>;
     }> = [
       {
@@ -396,6 +397,7 @@ test.describe('Page-Specific Share Hooks, Dynamic OG & Share Cards E2E', () => {
       {
         label: 'a[href^="/companies/"]',
         clickSelector: 'a[href^="/companies/"]:not(.company-inline-link)',
+        dispatchWithoutScroll: true,
         setup: async () => {
           await page.evaluate(() => {
             if (!document.querySelector('a[href^="/companies/"]:not(.company-inline-link)')) {
@@ -437,7 +439,11 @@ test.describe('Page-Specific Share Hooks, Dynamic OG & Share Cards E2E', () => {
           'true',
       );
       await c.setup();
-      await page.locator(c.clickSelector).first().click();
+      if (c.dispatchWithoutScroll) {
+        await page.locator(c.clickSelector).first().dispatchEvent('click');
+      } else {
+        await page.locator(c.clickSelector).first().click();
+      }
 
       const calls = await page.evaluate(
         () => (window as unknown as { __gtagCalls: unknown[][] }).__gtagCalls,
@@ -460,6 +466,7 @@ test.describe('Page-Specific Share Hooks, Dynamic OG & Share Cards E2E', () => {
         ],
       ]);
     }
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
   });
 
   test('Page 4 (/ Home): Shared period landing (?sh=1&fp=1w), SSR OG & 1080x1080 sector flow card PNG', async ({

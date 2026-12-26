@@ -27,26 +27,15 @@ import {
 } from '../../lib/tools/url-state.js';
 import { TaxSavingAdvancedAndBars } from './TaxSavingAdvancedAndBars.js';
 import { StrategyGapChart } from './TaxSavingStrategyGapChart.js';
+import { ToolMobileStickyBar } from './ToolMobileStickyBar.js';
 import { ToolResultPanel } from './ToolResultPanel.js';
 import { ToolSharedBenchmarkBanner } from './ToolSharedBenchmarkBanner.js';
 import { resolveShareOrigin, ToolPresetNotice, useToolShareLifecycle } from './ToolSharedUi.js';
-
-const PRESET_SHORT_LABELS: Record<AccountPresetId, string> = {
-  sp500: 'S&P500 적립',
-  nasdaq100: '나스닥100',
-  us_dividend: '미국 배당성장',
-};
 
 const PRESET_ETF_PAIRS: Record<AccountPresetId, { taxSaving: string; direct: string }> = {
   sp500: { taxSaving: 'KODEX·TIGER 미국S&P500', direct: 'VOO' },
   nasdaq100: { taxSaving: 'KODEX·TIGER 미국나스닥100', direct: 'QQQ' },
   us_dividend: { taxSaving: 'KODEX·ACE 미국배당다우존스', direct: 'SCHD' },
-};
-
-const SALARY_COMPACT_LABELS: Record<SalaryBracket, string> = {
-  under_50m: '5,000만 이하',
-  band_50m_55m: '5,000~5,500만',
-  over_55m: '5,500만 초과',
 };
 
 const OVERFLOW_LIMITS: Partial<Record<AccountStrategyCode, readonly [number, string]>> = {
@@ -304,7 +293,7 @@ export function TaxSavingAccountsCalculator({
       )}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.18fr)_minmax(0,0.82fr)] lg:items-start lg:gap-8">
       {/* Interactive Simulator Workspace */}
-      <div className="round-anchor-card min-w-0 space-y-5 p-4.5 sm:space-y-6 sm:p-6">
+      <div className="round-tool-workspace min-w-0 space-y-5 p-4.5 sm:space-y-6 sm:p-6">
         {/* 1. Compact 1-Line Investment Presets */}
         <div
           role="group"
@@ -320,13 +309,13 @@ export function TaxSavingAccountsCalculator({
                 data-testid={`preset-${preset.id}`}
                 aria-pressed={isSelected}
                 onClick={() => applyPreset(preset.id)}
-                className={`cursor-pointer truncate rounded-[4px] px-2 py-2 text-center text-xs transition-colors duration-150 ${
+                className={`min-h-[40px] cursor-pointer truncate rounded-[4px] px-2 py-2 text-center text-xs transition-colors duration-150 sm:min-h-[36px] ${
                   isSelected
                     ? 'bg-[var(--ink-primary)] font-bold text-[var(--surface-content)]'
                     : 'font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
                 }`}
               >
-                {PRESET_SHORT_LABELS[preset.id]}
+                {preset.label}
               </button>
             );
           })}
@@ -463,13 +452,13 @@ export function TaxSavingAccountsCalculator({
                     setSalaryBracket(bracket);
                     recordNextCompletion({ salaryBracket: bracket });
                   }}
-                  className={`cursor-pointer truncate rounded-[4px] border px-1 py-2 text-center text-[11px] tracking-tight transition-colors duration-150 sm:px-2 sm:text-xs sm:tracking-normal ${
+                  className={`min-h-[40px] cursor-pointer truncate rounded-[4px] border px-1 py-2 text-center text-[11px] tracking-tight transition-colors duration-150 sm:min-h-[36px] sm:px-2 sm:text-xs sm:tracking-normal ${
                     active
                       ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] font-bold text-[var(--surface-content)]'
                       : 'border-[var(--border-hairline)] bg-[var(--surface-canvas)] font-semibold text-[var(--ink-primary)] hover:border-[var(--border-strong)]'
                   }`}
                 >
-                  {SALARY_COMPACT_LABELS[bracket]}
+                  {SALARY_BRACKET_RULES[bracket].shortLabel}
                 </button>
               );
             })}
@@ -501,7 +490,7 @@ export function TaxSavingAccountsCalculator({
                 setMonthlyMan(nextMonthlyMan);
                 recordNextCompletion({ monthlyContributionKrw: nextMonthlyMan * 10_000 });
               }}
-              className="w-full accent-[var(--brand-coral)]"
+              className="h-9 w-full cursor-pointer py-2 accent-[var(--brand-coral)] sm:h-6 sm:py-1"
             />
             {overflowAllocation && (
               <div
@@ -553,7 +542,7 @@ export function TaxSavingAccountsCalculator({
                 setHorizonYears(nextYears);
                 recordNextCompletion({ horizonYears: nextYears });
               }}
-              className="w-full accent-[var(--brand-coral)]"
+              className="h-9 w-full cursor-pointer py-2 accent-[var(--brand-coral)] sm:h-6 sm:py-1"
             />
           </div>
         </div>
@@ -590,13 +579,6 @@ export function TaxSavingAccountsCalculator({
           horizonYears={horizonYears}
           selectedStrategy={selectedStrategy}
         />
-
-        <p className="border-t border-[var(--border-hairline)] pt-3 text-[11.5px] leading-[1.6] text-[var(--ink-muted)]">
-          2026년 세법 기준 추정치이며 실제 신고 세액 및 투자 결과와 다를 수 있습니다. ISA는 3년
-          만기 해지·재가입을 기본 반영하며, 미국 배당금 15% 원천징수를 선차감한 뒤 ISA 만기 정산과
-          2026년 7월 시행 연금 수령 시 외국납부세액 크레딧 상계를 반영합니다(중도 해지는 16.5%
-          기타소득세 기준으로 보수 계산).
-        </p>
       </div>
 
       <ToolResultPanel
@@ -646,8 +628,10 @@ export function TaxSavingAccountsCalculator({
             conditionUrl,
             summaryTitle: `연금저축 ISA 비교 ${formattedSignedDiffKrw} | 라운드`,
             summaryText: buildTaxSavingAccountsConditionSummary({
-              presetLabel: activePreset ? PRESET_SHORT_LABELS[activePreset] : '직접 입력',
-              bracketLabel: SALARY_COMPACT_LABELS[salaryBracket],
+              presetLabel: activePreset
+                ? (ACCOUNT_PRESETS.find((p) => p.id === activePreset)?.label ?? '직접 입력')
+                : '직접 입력',
+              bracketLabel: SALARY_BRACKET_RULES[salaryBracket].shortLabel,
               monthlyMan,
               years: horizonYears,
               strategyLabel: ACCOUNT_STRATEGY_LABELS[selectedStrategy],
@@ -663,6 +647,13 @@ export function TaxSavingAccountsCalculator({
         initialRankingsByBand={fallbackRankingsByBand}
       />
       </div>
+      <ToolMobileStickyBar
+        label="직투 대비"
+        value={formattedSignedDiffKrw}
+        grade={result.grade}
+        tone={selectedDiffKrw > 0 ? 'benefit' : selectedDiffKrw < 0 ? 'pressure' : 'default'}
+        secondaryText={`${horizonYears}년`}
+      />
     </div>
   );
 }

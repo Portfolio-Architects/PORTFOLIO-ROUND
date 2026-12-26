@@ -68,60 +68,41 @@ function nodeToElement(node: Node | null): Element | null {
   return node.parentElement;
 }
 
+const FIELD_LABELS: Readonly<Record<string, string>> = {
+  title: '제목',
+  summary: '부제 · 요약',
+  sourceName: '출처 이름',
+  sourceFactSummary: '출처 요약',
+  surfaceNews: '1단계 표면 뉴스',
+  hiddenMechanism: '2단계 이면 원인',
+  secondOrderImpact: '3단계 2차 영향',
+  baseScenario: '기본 시나리오',
+  counterScenario: '반대 시나리오',
+  biasNote: '주의할 점',
+  editorNote: '에디터 메모',
+};
+
 function getFieldLabel(fieldKey: string): string {
-  if (fieldKey === 'title') return '제목';
-  if (fieldKey === 'summary') return '부제 · 요약';
-  if (fieldKey === 'sourceName') return '출처 이름';
-  if (fieldKey === 'sourceFactSummary') return '출처 요약';
-  if (fieldKey === 'surfaceNews') return '1단계 표면 뉴스';
-  if (fieldKey === 'hiddenMechanism') return '2단계 이면 원인';
-  if (fieldKey === 'secondOrderImpact') return '3단계 2차 영향';
-  if (fieldKey === 'baseScenario') return '기본 시나리오';
-  if (fieldKey === 'counterScenario') return '반대 시나리오';
-  if (fieldKey === 'biasNote') return '주의할 점';
-  if (fieldKey === 'editorNote') return '에디터 메모';
-  if (fieldKey.startsWith('checkpoint:')) {
-    const parts = fieldKey.split(':');
-    const idx = /^\d+$/.test(parts[1] ?? '') ? Number.parseInt(parts[1]!, 10) : 0;
-    const num = idx + 1;
-    return parts[2] === 'note' ? `체크포인트 ${num} 메모` : `체크포인트 ${num}`;
-  }
-  if (fieldKey.startsWith('followup:')) {
-    const parts = fieldKey.split(':');
-    const idx = /^\d+$/.test(parts[1] ?? '') ? Number.parseInt(parts[1]!, 10) : 0;
-    const num = idx + 1;
-    if (parts[2] === 'date') return `이어지는 글 ${num} 날짜`;
-    if (parts[2] === 'tag') return `이어지는 글 ${num} 태그`;
-    return `이어지는 글 ${num}`;
+  if (Object.prototype.hasOwnProperty.call(FIELD_LABELS, fieldKey)) return FIELD_LABELS[fieldKey]!;
+  const [kind, rawIdx, prop] = fieldKey.split(':');
+  const num = (/^\d+$/.test(rawIdx ?? '') ? Number.parseInt(rawIdx!, 10) : 0) + 1;
+  if (kind === 'checkpoint') return prop === 'note' ? `체크포인트 ${num} 메모` : `체크포인트 ${num}`;
+  if (kind === 'followup') {
+    return prop === 'date'
+      ? `이어지는 글 ${num} 날짜`
+      : prop === 'tag'
+        ? `이어지는 글 ${num} 태그`
+        : `이어지는 글 ${num}`;
   }
   return '글 수정';
 }
 
 function getSafeRangeRect(range: Range): SimpleRect | null {
-  const rect = range.getBoundingClientRect();
-  if (rect && (rect.width > 0 || rect.height > 0)) {
-    return {
-      top: rect.top,
-      left: rect.left,
-      right: rect.right,
-      bottom: rect.bottom,
-      width: rect.width,
-      height: rect.height,
-    };
-  }
-  const clientRects = range.getClientRects();
-  const first = clientRects.length > 0 ? clientRects[0] : null;
-  if (first && (first.width > 0 || first.height > 0)) {
-    return {
-      top: first.top,
-      left: first.left,
-      right: first.right,
-      bottom: first.bottom,
-      width: first.width,
-      height: first.height,
-    };
-  }
-  return null;
+  const r = range.getBoundingClientRect();
+  const pick = r && (r.width > 0 || r.height > 0) ? r : range.getClientRects()[0];
+  return pick && (pick.width > 0 || pick.height > 0)
+    ? { top: pick.top, left: pick.left, right: pick.right, bottom: pick.bottom, width: pick.width, height: pick.height }
+    : null;
 }
 
 /**
@@ -143,33 +124,37 @@ export function computeTextOffsetWithinElement(
   }
 }
 
-function detectChartRoleHint(el: Element, chartEl: HTMLElement): ChartRoleHint {
-  if (el.closest('.editorial-chart-title')) return 'title';
-  if (el.closest('.editorial-chart-unit')) return 'unit';
-  if (el.closest('.editorial-chart-legend')) return 'legend';
-  if (el.closest('.editorial-bar-label')) return 'bar-label';
-  if (el.closest('.editorial-bar-value')) return 'bar-value';
-  if (el.closest('.editorial-loop-node-title')) return 'loop-node-title';
-  if (el.closest('.editorial-loop-node-desc')) return 'loop-node-desc';
-  if (el.closest('.editorial-loop-tag')) return 'loop-tag';
-  if (el.closest('.editorial-loop-arrow-label')) return 'loop-arrow';
-  if (el.closest('.editorial-loop-external')) return 'loop-external';
-  if (el.closest('.editorial-loop-tab')) return 'loop-tab';
-  if (el.closest('.editorial-loop-center')) return 'loop-center';
+const CHART_ROLE_SELECTORS: ReadonlyArray<readonly [string, ChartRoleHint]> = [
+  ['chart-title', 'title'],
+  ['chart-unit', 'unit'],
+  ['chart-legend', 'legend'],
+  ['bar-label', 'bar-label'],
+  ['bar-value', 'bar-value'],
+  ['loop-node-title', 'loop-node-title'],
+  ['loop-node-desc', 'loop-node-desc'],
+  ['loop-tag', 'loop-tag'],
+  ['loop-arrow-label', 'loop-arrow'],
+  ['loop-external', 'loop-external'],
+  ['loop-tab', 'loop-tab'],
+  ['loop-center', 'loop-center'],
+];
 
+function detectChartRoleHint(el: Element, chartEl: HTMLElement): ChartRoleHint {
+  for (const [cls, role] of CHART_ROLE_SELECTORS) {
+    if (el.closest(`.editorial-${cls}`)) return role;
+  }
   const sourceWrap = el.closest('.editorial-chart-source');
   if (sourceWrap) {
     const txt = (el.textContent ?? '').trim();
     if (txt.startsWith('출처:') || sourceWrap.textContent?.trim().startsWith('출처:')) {
       const span = el.closest('span');
-      if (span && span.textContent?.trim().startsWith('출처:')) return 'source';
-      if (!span && (sourceWrap.textContent ?? '').trim().startsWith('출처:')) return 'source';
+      if (span ? span.textContent?.trim().startsWith('출처:') : (sourceWrap.textContent ?? '').trim().startsWith('출처:')) {
+        return 'source';
+      }
     }
     return 'note';
   }
-
-  if (el.closest('svg') && chartEl.contains(el)) return 'svg-text';
-  return 'unknown';
+  return el.closest('svg') && chartEl.contains(el) ? 'svg-text' : 'unknown';
 }
 
 function getAllProseBlocks(bodyEl: HTMLElement): HTMLElement[] {

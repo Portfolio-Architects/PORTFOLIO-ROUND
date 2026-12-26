@@ -9,6 +9,7 @@ import { directionTextClass } from '../lib/sector-bubble-layout.js';
 interface MarketPulseStripProps {
   initialSnapshot: MarketPulseSnapshot | null;
   refreshIntervalMs?: number;
+  onUsdKrwRate?: (rate: number) => void;
 }
 
 const DEFAULT_REFRESH_INTERVAL_MS = 3 * 60 * 1000;
@@ -16,19 +17,13 @@ const EXPECTED_INDICATOR_COUNT = 10;
 
 function formatKstTimestamp(iso: string): string {
   const ms = Date.parse(iso);
-  if (!Number.isFinite(ms)) return '';
-  const kst = new Date(ms + 9 * 60 * 60 * 1000);
-  const mm = String(kst.getUTCMonth() + 1).padStart(2, '0');
-  const dd = String(kst.getUTCDate()).padStart(2, '0');
-  const hh = String(kst.getUTCHours()).padStart(2, '0');
-  const min = String(kst.getUTCMinutes()).padStart(2, '0');
-  return `${mm}.${dd} ${hh}:${min} KST`;
+  return Number.isFinite(ms)
+    ? `${new Date(ms + 324e5).toISOString().slice(5, 16).replace('-', '.').replace('T', ' ')} KST`
+    : '';
 }
 
 function directionKoLabel(direction: MarketPulseDirection): string {
-  if (direction === 'up') return '상승';
-  if (direction === 'down') return '하락';
-  return '보합';
+  return direction === 'up' ? '상승' : direction === 'down' ? '하락' : '보합';
 }
 
 function buildItemTooltip(item: MarketPulseItem, fetchedAt: string, stale: boolean): string {
@@ -40,6 +35,7 @@ function buildItemTooltip(item: MarketPulseItem, fetchedAt: string, stale: boole
 export function MarketPulseStrip({
   initialSnapshot,
   refreshIntervalMs = DEFAULT_REFRESH_INTERVAL_MS,
+  onUsdKrwRate,
 }: MarketPulseStripProps) {
   const [snapshot, setSnapshot] = useState<MarketPulseSnapshot | null>(initialSnapshot);
   const [paused, setPaused] = useState(false);
@@ -53,6 +49,8 @@ export function MarketPulseStrip({
   const inFlightRef = useRef(false);
   const mountedRef = useRef(true);
   const abortRef = useRef<AbortController | null>(null);
+  const onUsdKrwRateRef = useRef(onUsdKrwRate);
+  onUsdKrwRateRef.current = onUsdKrwRate;
 
   const fetchLatest = useCallback(async () => {
     if (inFlightRef.current || !mountedRef.current) return;
@@ -70,7 +68,10 @@ export function MarketPulseStrip({
         setSnapshot(data);
         const parsed = Date.parse(data.fetchedAt);
         lastFetchedMsRef.current = Number.isFinite(parsed) ? parsed : Date.now();
-        window.dispatchEvent(new CustomEvent('round:market-pulse', { detail: data }));
+        const fx = data.items.find((item) => item.id === 'usdkrw')?.value;
+        if (typeof fx === 'number' && Number.isFinite(fx) && fx > 0) {
+          onUsdKrwRateRef.current?.(fx);
+        }
       }
     } catch {
       // Preserve last valid snapshot or stay quietly hidden on transient network errors
@@ -125,8 +126,8 @@ export function MarketPulseStrip({
   const fxItem = snapshot.items.find((i) => i.id === 'usdkrw') ?? snapshot.items[2] ?? null;
   const tickerItems = snapshot.items.filter((i) => i.id !== fxItem?.id);
 
-  const renderItem = (item: MarketPulseItem, opts: { isClone?: boolean; pinnedFx?: boolean } = {}) => {
-    const { isClone = false, pinnedFx = false } = opts;
+  const renderItem = (item: MarketPulseItem, opts: { isClone?: boolean } = {}) => {
+    const { isClone = false } = opts;
     const tooltip = buildItemTooltip(item, snapshot.fetchedAt, snapshot.stale);
     const ariaLabel = `${item.label} ${item.valueDisplay}, ${directionKoLabel(item.direction)} ${item.changeDisplay}`;
 
@@ -136,36 +137,20 @@ export function MarketPulseStrip({
         data-market-item={isClone ? undefined : item.id}
         title={tooltip}
         aria-label={isClone ? undefined : ariaLabel}
-        className={`flex shrink-0 items-baseline whitespace-nowrap ${
-          pinnedFx ? 'gap-[3px] min-[390px]:gap-1' : 'gap-1 sm:gap-1.5'
-        }`}
+        className="flex shrink-0 items-baseline gap-1 whitespace-nowrap sm:gap-1.5"
       >
         <span
           data-market-label={isClone ? undefined : ''}
-          className={`font-semibold leading-[1.35] text-[var(--ink-muted)] sm:text-[11px] sm:tracking-[-0.01em] ${
-            pinnedFx
-              ? 'text-[9.5px] tracking-[-0.02em] min-[390px]:text-[10.5px] min-[390px]:tracking-[-0.01em]'
-              : 'text-[10.5px] tracking-[-0.01em]'
-          }`}
+          className="text-[10.5px] font-semibold leading-[1.35] tracking-[-0.01em] text-[var(--ink-muted)] sm:text-[11px]"
         >
           {item.label}
         </span>
-        <span
-          className={`font-mono-num font-bold leading-[1.35] text-[var(--ink-primary)] sm:text-[12.5px] sm:tracking-[-0.02em] ${
-            pinnedFx
-              ? 'text-[11px] tracking-[-0.03em] min-[390px]:text-[11.5px] min-[390px]:tracking-[-0.02em]'
-              : 'text-[11.5px] tracking-[-0.02em]'
-          }`}
-        >
+        <span className="font-mono-num text-[11.5px] font-bold leading-[1.35] tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[12.5px]">
           {item.valueDisplay}
         </span>
         <span
           data-market-direction={isClone ? undefined : item.direction}
-          className={`font-mono-num font-semibold leading-[1.35] sm:text-[11px] sm:tracking-normal ${
-            pinnedFx
-              ? 'text-[9.5px] tracking-[-0.02em] min-[390px]:text-[10px] min-[390px]:tracking-normal'
-              : 'text-[10px] tracking-[-0.01em]'
-          } ${directionTextClass(item.direction)}`}
+          className={`font-mono-num text-[10px] font-semibold leading-[1.35] tracking-[-0.01em] sm:text-[11px] sm:tracking-normal ${directionTextClass(item.direction)}`}
         >
           {item.changeDisplay}
         </span>
@@ -178,15 +163,15 @@ export function MarketPulseStrip({
       data-testid="market-pulse-strip"
       role="region"
       aria-label="주요 시장 지표"
-      className="-mt-8 sm:mt-2.5 sm:flex sm:items-center sm:gap-2.5 lg:mt-0 lg:min-w-0 lg:flex-1 lg:max-w-[740px] lg:py-0.5 xl:max-w-[880px]"
+      className="mb-5 flex items-center gap-2.5 border-b border-[var(--border-hairline)] pb-3 sm:mb-6 sm:gap-3.5"
     >
-      {/* Pinned USD/KRW Anchor: mobile top-right beside brand+search, tablet/desktop left side of ticker strip */}
+      {/* Pinned USD/KRW Anchor (left of ticker strip on both mobile and desktop) */}
       {fxItem && (
         <div
           data-market-fx
-          className="ml-auto flex min-h-8 w-fit items-center justify-end pr-[42px] sm:ml-0 sm:min-h-0 sm:w-auto sm:shrink-0 sm:justify-start sm:border-r sm:border-[var(--border-strong)] sm:pr-3"
+          className="flex shrink-0 items-center border-r border-[var(--border-strong)] pr-2.5 sm:pr-3.5"
         >
-          {renderItem(fxItem, { pinnedFx: true })}
+          {renderItem(fxItem)}
         </div>
       )}
 
@@ -206,9 +191,9 @@ export function MarketPulseStrip({
             }
           }}
           title={paused ? '다시 흐르게 하려면 클릭하세요' : '멈추려면 클릭하거나 마우스를 올리세요'}
-          className="mt-2 min-w-0 flex-1 cursor-pointer border-t border-[var(--border-hairline)] pt-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)] sm:mt-0 sm:border-t-0 sm:pt-0"
+          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)]"
         >
-          <div className="market-marquee-viewport">
+          <div className="market-marquee-viewport min-w-0 flex-1">
             <div
               className="market-marquee-track items-center"
               data-paused={paused ? 'true' : 'false'}
@@ -249,6 +234,14 @@ export function MarketPulseStrip({
               </div>
             </div>
           </div>
+          {paused && (
+            <span
+              data-testid="market-pulse-paused-indicator"
+              className="shrink-0 whitespace-nowrap rounded-[4px] border border-[var(--accent-border)] bg-[var(--surface-accent-soft)] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-[var(--accent-ink)]"
+            >
+              일시정지
+            </span>
+          )}
         </div>
       )}
     </div>

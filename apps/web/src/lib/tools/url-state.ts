@@ -1,6 +1,6 @@
 import { cleanShareOrigin } from '../share/share-codec-core.js';
 import type { DividendTaxInput, DividendTaxResult } from './dividend-tax.js';
-import { NHIS_STATUS_LABELS, normalizeDividendTaxInput } from './dividend-tax.js';
+import { NHIS_STATUS_LABELS, normalizeDividendTaxInput } from './dividend-tax-share.js';
 import { formatKrwKorean } from './format-krw.js';
 import type { ShareCardPayload } from './share-card-canvas.js';
 import type {

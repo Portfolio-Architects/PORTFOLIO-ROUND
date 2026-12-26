@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { trackHomeSectorShare, trackShareLanding } from '../../lib/analytics-events.js';
 import type { SectorFlowPeriod } from '../../lib/sector-flow.js';
-import type { SectorFlowCardRow } from '../../lib/share/sector-flow-card-canvas.js';
+import {
+  renderSectorFlowCardPngDataUrl,
+  type SectorFlowCardRow,
+} from '../../lib/share/sector-flow-card-canvas.js';
 import { buildHomeSectorFlowShareUrl, FLOW_PERIOD_LABELS } from '../../lib/share/share-codec-core.js';
+import { shareImageOrDownload, shareTextOrCopy } from '../../lib/share/web-share.js';
 
 export interface SectorFlowShareBarProps {
   period: SectorFlowPeriod;
@@ -52,10 +56,6 @@ export function SectorFlowShareBar({
     if (cardTimerRef.current) window.clearTimeout(cardTimerRef.current);
     setCardStatus('busy');
     try {
-      const [{ renderSectorFlowCardPngDataUrl }, { shareImageOrDownload }] = await Promise.all([
-        import('../../lib/share/sector-flow-card-canvas.js'),
-        import('../../lib/share/web-share.js'),
-      ]);
       const dataUrl = await renderSectorFlowCardPngDataUrl({
         period,
         dateRangeDisplay,
@@ -90,7 +90,6 @@ export function SectorFlowShareBar({
   const handleCopyLink = async () => {
     if (import.meta.env.SSR) return;
     try {
-      const { shareTextOrCopy } = await import('../../lib/share/web-share.js');
       const shareUrl = resolveShareUrl();
       const outcome = await shareTextOrCopy({
         title: `라운드 미국 섹터 자금 흐름 (${FLOW_PERIOD_LABELS[period]})`,

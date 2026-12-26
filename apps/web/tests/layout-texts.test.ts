@@ -255,35 +255,51 @@ describe('Layout site_texts loader, sector overrides & cache headers (Task 9)', 
     ).toBe(false);
   });
 
-  it('aligns 4-tab navigation, footer order, and homepage hierarchy around research first and investor-life fourth', () => {
+  it('aligns 4-tab navigation, footer order, and homepage hierarchy around calculators above-the-fold and investor-life fourth', () => {
     const baseLayout = fs.readFileSync(path.join(WEB_SRC_DIR, 'layouts', 'BaseLayout.astro'), 'utf8');
     const navMatch = baseLayout.match(/const navItems = \[([\s\S]*?)\] as const;/);
     expect(navMatch?.[1]).toBeTruthy();
     const navIds = Array.from((navMatch?.[1] ?? '').matchAll(/\{\s*id:\s*'(home|research|tools|life)'/g), (m) => m[1]);
-    expect(navIds).toEqual(['home', 'research', 'tools', 'life']);
+    expect(navIds).toEqual(['home', 'tools', 'research', 'life']);
+    expect(baseLayout).toContain('max-w-[1400px]');
+    expect(baseLayout).not.toContain('max-w-[1920px]');
+    expect(baseLayout).toContain('id="mobile-theme-toggle-btn"');
+    expect(baseLayout).toContain('data-theme-toggle');
 
     const footerBlock = baseLayout.slice(baseLayout.indexOf('<footer'));
     const homeFooterIdx = footerBlock.indexOf('href="/"');
-    const researchFooterIdx = footerBlock.indexOf('href="/research"');
     const toolsFooterIdx = footerBlock.indexOf('href="/tools"');
+    const researchFooterIdx = footerBlock.indexOf('href="/research"');
     const lifeFooterIdx = footerBlock.indexOf('href="/investor-life"');
     expect(homeFooterIdx).toBeGreaterThan(-1);
-    expect(homeFooterIdx).toBeLessThan(researchFooterIdx);
-    expect(researchFooterIdx).toBeLessThan(toolsFooterIdx);
-    expect(toolsFooterIdx).toBeLessThan(lifeFooterIdx);
+    expect(homeFooterIdx).toBeLessThan(toolsFooterIdx);
+    expect(toolsFooterIdx).toBeLessThan(researchFooterIdx);
+    expect(researchFooterIdx).toBeLessThan(lifeFooterIdx);
 
     const homePage = fs.readFileSync(path.join(WEB_SRC_DIR, 'pages', 'index.astro'), 'utf8');
     expect(homePage).toContain("const homeSeoTitle = '주식 절세 계산기와 미국 섹터 리서치';");
+    expect(homePage).not.toContain('slot="masthead-metrics"');
     const toolsSectionIdx = homePage.indexOf('data-testid="home-tools-section"');
+    const quickScenariosIdx = homePage.indexOf('data-testid="home-quick-scenarios"');
     const researchSectionIdx = homePage.indexOf('data-testid="home-research-section"');
+    const dashboardIdx = homePage.indexOf('<HomeDashboard');
     const lifeSectionIdx = homePage.indexOf('data-testid="home-investor-life-section"');
     expect(toolsSectionIdx).toBeGreaterThan(-1);
-    expect(researchSectionIdx).toBeGreaterThan(toolsSectionIdx);
-    expect(lifeSectionIdx).toBeGreaterThan(researchSectionIdx);
+    expect(quickScenariosIdx).toBeGreaterThan(toolsSectionIdx);
+    expect(researchSectionIdx).toBeGreaterThan(quickScenariosIdx);
+    expect(dashboardIdx).toBeGreaterThan(researchSectionIdx);
+    expect(homePage).toContain('initialMarketPulse={initialMarketPulse}');
+    expect(lifeSectionIdx).toBeGreaterThan(dashboardIdx);
     expect(homePage).toContain('/tools/us-etf-real-cost');
     expect(homePage).toContain('/tools/productive-isa');
     expect(homePage).toContain('/tools/dependent-1m-check');
     expect(homePage).toContain('/tools/scenarios');
+
+    const homeDashboard = fs.readFileSync(path.join(WEB_SRC_DIR, 'components', 'HomeDashboard.tsx'), 'utf8');
+    const pulseIdx = homeDashboard.indexOf('<MarketPulseStrip');
+    const marketBoardIdx = homeDashboard.indexOf('data-testid="home-market-board"');
+    expect(pulseIdx).toBeGreaterThan(-1);
+    expect(marketBoardIdx).toBeGreaterThan(pulseIdx);
   });
 
   it('enforces warm-stone 3-tier hairline tokens, continuous 1px grids, and zero rounded-2xl regressions on public reading/navigation surfaces', () => {

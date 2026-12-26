@@ -109,8 +109,8 @@ export function FeedCoverThumb({
         decoding="async"
         className={
           compact
-            ? 'aspect-[16/9] w-full rounded-[6px] border border-[var(--border-hairline)] bg-[#F9F8F6] object-cover sm:h-[81px] sm:w-[144px]'
-            : 'aspect-[16/9] w-full rounded-[6px] border border-[var(--border-hairline)] bg-[#F9F8F6] object-cover sm:h-[90px] sm:w-[160px]'
+            ? 'aspect-[16/9] w-full rounded-[6px] border border-[var(--border-hairline)] bg-[#F9F8F6] object-cover dark:border-[var(--border-strong)] dark:bg-[var(--surface-recessed)] sm:h-[81px] sm:w-[144px]'
+            : 'aspect-[16/9] w-full rounded-[6px] border border-[var(--border-hairline)] bg-[#F9F8F6] object-cover dark:border-[var(--border-strong)] dark:bg-[var(--surface-recessed)] sm:h-[90px] sm:w-[160px]'
         }
       />
     </a>

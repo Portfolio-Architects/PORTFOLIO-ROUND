@@ -42,11 +42,12 @@ export function DividendTaxResultAside({
       : 0;
 
   return (
-    <div
+    <aside
+      id="tool-result-section"
       data-testid="dividend-tax-result"
       data-q1-sync="result-aside"
       aria-live="polite"
-      className="round-anchor-card min-w-0 space-y-5 p-4.5 sm:space-y-6 sm:p-6"
+      className="round-anchor-card min-w-0 space-y-5 p-4.5 sm:space-y-6 sm:p-6 lg:sticky lg:top-20"
     >
       <p
         role="alert"
@@ -95,7 +96,7 @@ export function DividendTaxResultAside({
                 : `${formatKrwKorean(result.headroomTo20mKrw)} 여유`}
             </span>
           </div>
-          <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[var(--surface-recessed)]">
+          <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[var(--border-hairline)]">
             <div
               className="h-full rounded-full transition-all duration-200"
               style={{
@@ -132,7 +133,7 @@ export function DividendTaxResultAside({
                   : `${formatKrwKorean(result.nhisImpact.headroomToThresholdKrw)} 여유`}
             </span>
           </div>
-          <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[var(--surface-recessed)]">
+          <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[var(--border-hairline)]">
             <div
               className="h-full rounded-full transition-all duration-200"
               style={{
@@ -301,6 +302,6 @@ export function DividendTaxResultAside({
       <p className="break-keep text-[11px] leading-[1.6] text-[var(--ink-muted)]">
         2026년 소득세법(배당가산율 10%)과 건강보험료율(7.19% · 장기요양 13.14%) 기준 참고용 추정치입니다. 실제 신고 시 지방소득세 정산 및 개별 소득·세액공제, 지역가입자 재산보험료에 따라 차이가 날 수 있습니다.
       </p>
-    </div>
+    </aside>
   );
 }

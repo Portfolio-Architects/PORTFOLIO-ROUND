@@ -126,7 +126,7 @@ export function DividendTaxCalculator({
           action="/tools/dividend-tax"
           data-q1-form="1"
           aria-label="배당소득세 건보료 입력 조건"
-          className="round-anchor-card min-w-0 space-y-5 p-4.5 sm:space-y-6 sm:p-6"
+          className="round-tool-workspace min-w-0 space-y-5 p-4.5 sm:space-y-6 sm:p-6"
         >
           <input type="hidden" name="ins" defaultValue={nhisStatus} />
 
@@ -158,7 +158,7 @@ export function DividendTaxCalculator({
                   data-q1-track-group="preset"
                   data-q1-track-value={preset.id}
                   aria-pressed={isSelected}
-                  className={`cursor-pointer truncate rounded-[4px] px-2 py-2 text-center text-xs transition-colors duration-150 ${
+                  className={`min-h-[40px] cursor-pointer truncate rounded-[4px] px-2 py-2 text-center text-xs transition-colors duration-150 sm:min-h-[36px] ${
                     isSelected
                       ? 'bg-[var(--ink-primary)] font-bold text-[var(--surface-content)]'
                       : 'font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
@@ -207,7 +207,7 @@ export function DividendTaxCalculator({
                       inputMode="numeric"
                       defaultValue={val === 0 ? '' : val.toLocaleString('ko-KR')}
                       placeholder="0"
-                      className={`${TOOL_NUMERIC_INPUT_CLASS} pr-11`}
+                      className={`${TOOL_NUMERIC_INPUT_CLASS} pr-12`}
                     />
                     <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs text-[var(--ink-muted)]">
                       만 원
@@ -217,7 +217,7 @@ export function DividendTaxCalculator({
               ))}
             </div>
 
-            <label className="flex cursor-pointer items-center justify-between gap-3 pt-1 text-xs">
+            <label className="flex min-h-[40px] cursor-pointer items-center justify-between gap-3 pt-1 text-xs sm:min-h-0">
               <span className="text-[var(--ink-secondary)]">
                 국내 상장주식 일반 배당 (배당가산율 10% · 배당세액공제 적용)
               </span>
@@ -260,7 +260,7 @@ export function DividendTaxCalculator({
                     data-q1-set={JSON.stringify({ other: String(targetMan) })}
                     data-q1-trigger="salary_bracket"
                     aria-pressed={isSelected}
-                    className={`cursor-pointer rounded-[4px] border px-2.5 py-1.5 text-xs transition-colors duration-150 ${
+                    className={`min-h-[36px] cursor-pointer rounded-[4px] border px-2.5 py-1.5 text-xs transition-colors duration-150 sm:min-h-[32px] ${
                       isSelected
                         ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] font-bold text-[var(--surface-content)]'
                         : 'border-[var(--border-hairline)] bg-[var(--surface-canvas)] font-medium text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]'
@@ -286,7 +286,7 @@ export function DividendTaxCalculator({
                   inputMode="numeric"
                   defaultValue={otherTaxableMan === 0 ? '' : otherTaxableMan.toLocaleString('ko-KR')}
                   placeholder="0"
-                  className={`${TOOL_NUMERIC_INPUT_CLASS} pr-11`}
+                  className={`${TOOL_NUMERIC_INPUT_CLASS} pr-12`}
                 />
                 <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs text-[var(--ink-muted)]">
                   만 원
@@ -327,7 +327,7 @@ export function DividendTaxCalculator({
                     data-q1-track-group="nhis_status"
                     data-q1-track-value={st}
                     aria-pressed={isSelected}
-                    className={`cursor-pointer rounded-[4px] px-2 py-2 text-center text-xs transition-colors duration-150 ${
+                    className={`min-h-[40px] cursor-pointer rounded-[4px] px-2 py-2 text-center text-xs transition-colors duration-150 sm:min-h-[36px] ${
                       isSelected
                         ? 'bg-[var(--ink-primary)] font-bold text-[var(--surface-content)]'
                         : 'font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
@@ -341,7 +341,7 @@ export function DividendTaxCalculator({
 
             {/* Optional Advanced NHIS Conditions (native <details> works with zero JS) */}
             <details open={showAdvanced} className="group">
-              <summary className="cursor-pointer list-none text-xs font-semibold text-[var(--ink-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)] [&::-webkit-details-marker]:hidden">
+              <summary className="inline-flex min-h-[36px] cursor-pointer list-none items-center text-xs font-semibold text-[var(--ink-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)] sm:min-h-0 [&::-webkit-details-marker]:hidden">
                 공적연금·임대소득 · 고재산 피부양자 조건 입력
               </summary>
 
@@ -365,7 +365,7 @@ export function DividendTaxCalculator({
                       inputMode="numeric"
                       defaultValue={otherNonSalaryMan === 0 ? '' : otherNonSalaryMan.toLocaleString('ko-KR')}
                       placeholder="0"
-                      className={`${TOOL_NUMERIC_INPUT_CLASS} pr-11`}
+                      className={`${TOOL_NUMERIC_INPUT_CLASS} pr-12`}
                     />
                     <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs text-[var(--ink-muted)]">
                       만 원
@@ -378,7 +378,7 @@ export function DividendTaxCalculator({
                   data-q1-show-when-value="dependent"
                   className={nhisStatus === 'dependent' ? '' : 'hidden'}
                 >
-                  <label className="flex cursor-pointer items-center justify-between gap-3 text-xs">
+                  <label className="flex min-h-[40px] cursor-pointer items-center justify-between gap-3 text-xs sm:min-h-0">
                     <span className="text-[var(--ink-secondary)]">
                       재산세 과세표준 5억 4,000만 원 초과~9억 원 이하 (피부양자 소득 기준 1,000만 원 적용)
                     </span>

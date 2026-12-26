@@ -7,7 +7,6 @@ import {
 } from '@second-order/shared';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { HomeDashboard } from '../components/HomeDashboard.tsx';
-import { MarketPulseStrip } from '../components/MarketPulseStrip.tsx';
 import {
   DEPENDENT_1M_CHECK_CARD_META,
   DIVIDEND_TAX_CARD_META,
@@ -178,6 +177,34 @@ const homeFeedItems = feedItems.map((item) => {
   };
 });
 
+const homeQuickScenarios = [
+  {
+    id: 'us-tax-250m',
+    label: '비과세 250만 원 매도 주수',
+    href: '/tools/us-stock-tax?mode=reverse&limit=basic_250m&intent=profit_cap&realized=0',
+  },
+  {
+    id: 'us-tax-dependent-100m',
+    label: '부양가족 100만 원 기준',
+    href: '/tools/us-stock-tax?mode=reverse&limit=dependent_100m&intent=profit_cap&realized=0',
+  },
+  {
+    id: 'tax-saving-sp500-15y',
+    label: 'S&P500 월 50만 원 15년 비교',
+    href: '/tools/tax-saving-accounts?preset=sp500&monthly=50&years=15&strategy=combo_optimal',
+  },
+  {
+    id: 'dividend-22m-dependent',
+    label: '배당 2,200만 원 피부양자 건보료',
+    href: '/tools/dividend-tax?kr=600&us=1600&int=0&other=0&ins=dependent',
+  },
+  {
+    id: 'us-tax-spouse-gift',
+    label: '배우자 증여 3,000만 원 절세',
+    href: '/tools/us-stock-tax?gain=3000&loss=0&gift=1',
+  },
+] as const;
+
 setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 300 });
 ---
 
@@ -198,78 +225,92 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
   robotsContent={initialQuery ? 'noindex, follow' : undefined}
   jsonLd={homeJsonLd}
 >
-  <MarketPulseStrip
-    slot="masthead-metrics"
-    client:load
-    initialSnapshot={initialMarketPulse}
-  />
-
-  <!-- Primary Above-the-Fold Engine A Hub: 6 Practical Tax / Account / ETF Calculators -->
+  <!-- 1. Primary Above-the-Fold Engine A Hub: 6 Practical Tax / Account / ETF Calculators + Quick Scenarios -->
   <section
     data-testid="home-tools-section"
     aria-label="실전 투자 세금 계산기"
-    class="pb-8 sm:pb-10"
   >
     <div class="flex flex-wrap items-end justify-between gap-3">
       <div>
         <h2 class="font-editorial-serif text-[20px] font-bold leading-[1.32] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[22px]">
           {texts['tools.title'] || '투자 계산기'}
         </h2>
-        <p class="mt-1.5 break-keep text-[13px] leading-[1.6] text-[var(--ink-secondary)]">
+        <p class="mt-1 break-keep text-[13px] leading-[1.6] text-[var(--ink-secondary)]">
           로그인 없이 2026~2027 세법 기준으로 ETF 비용, ISA, 연말정산, 해외주식 양도세와 건보료를 바로 계산합니다.
         </p>
       </div>
-      <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs font-semibold">
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold">
         <a
           href="/tools/scenarios"
           data-testid="home-scenarios-link"
-          class="text-[var(--ink-primary)] underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--accent-ink)] hover:decoration-current"
+          class="inline-flex min-h-[36px] items-center text-[var(--ink-primary)] underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--accent-ink)] hover:decoration-current lg:min-h-0"
         >
           상황별 시나리오
         </a>
         <a
           href="/tools#tools-faq"
-          class="text-[var(--ink-secondary)] underline decoration-[var(--border-hairline)] underline-offset-4 hover:text-[var(--accent-ink)] hover:decoration-current"
+          class="inline-flex min-h-[36px] items-center text-[var(--ink-secondary)] underline decoration-[var(--border-hairline)] underline-offset-4 hover:text-[var(--accent-ink)] hover:decoration-current lg:min-h-0"
         >
           세금 FAQ
         </a>
         <a
           href="/tools"
-          class="text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
+          class="inline-flex min-h-[36px] items-center text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current lg:min-h-0"
         >
           계산기 전체 보기
         </a>
       </div>
     </div>
 
-    <div class="mt-5 round-hairline-grid-3">
+    <div class="mt-4 round-hairline-grid-3">
       {homeCalculators.map((tool) => (
         <a
           href={tool.href}
           data-testid={tool.testId}
-          class="round-hairline-cell group block px-2 py-5 sm:p-6"
+          class="round-hairline-cell group flex flex-col justify-between px-2 py-4.5 sm:p-5 lg:p-6"
         >
-          <div class="flex items-baseline justify-between gap-2">
-            <h3 class="font-editorial-serif text-[16.5px] font-bold leading-[1.4] tracking-[-0.02em] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
-              {tool.title}
-            </h3>
-            <span class="shrink-0 text-xs font-semibold text-[var(--accent-ink)]">{tool.cta}</span>
+          <div>
+            <div class="flex items-baseline justify-between gap-2">
+              <h3 class="font-editorial-serif text-[16.5px] font-bold leading-[1.4] tracking-[-0.02em] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
+                {tool.title}
+              </h3>
+              <span class="shrink-0 text-xs font-semibold text-[var(--accent-ink)]">{tool.cta}</span>
+            </div>
+            <p class="mt-2 break-keep text-[13px] leading-[1.55] text-[var(--ink-secondary)]">
+              {tool.subtitle}
+            </p>
           </div>
-          <p class="mt-2 break-keep text-[13px] leading-[1.55] text-[var(--ink-secondary)]">
-            {tool.subtitle}
-          </p>
+        </a>
+      ))}
+    </div>
+
+    <!-- Popular Quick Scenarios Bar (1-click calculator deep-links with real presets) -->
+    <div
+      data-testid="home-quick-scenarios"
+      class="flex flex-wrap items-center gap-2 border-b border-[var(--border-hairline)] py-3"
+    >
+      <span class="mr-0.5 shrink-0 text-[11.5px] font-semibold text-[var(--ink-muted)]">
+        자주 찾는 계산
+      </span>
+      {homeQuickScenarios.map((sc) => (
+        <a
+          href={sc.href}
+          data-quick-scenario={sc.id}
+          class="inline-flex min-h-[36px] items-center rounded-[4px] border border-[var(--border-hairline)] bg-[var(--surface-content)] px-2.5 py-1 text-xs font-medium text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--surface-accent-soft)] hover:text-[var(--accent-ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)] lg:min-h-[32px]"
+        >
+          {sc.label}
         </a>
       ))}
     </div>
   </section>
 
-  <!-- Engine B Dedicated Section: US Sector Flow Board & Operator Research Notes -->
+  <!-- 2 & 3. Engine B Dedicated Section: Inline Market Pulse Strip + US Sector Flow Board & Operator Research Notes -->
   <section
     data-testid="home-research-section"
     aria-label="미국 섹터 자금 흐름과 리서치 노트"
-    class="border-t border-[var(--border-ink)] pt-8 sm:pt-10"
+    class="mt-8 border-t border-[var(--border-ink)] pt-6 sm:mt-10 sm:pt-7"
   >
-    <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
+    <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
       <div>
         <h2 class="font-editorial-serif text-[19px] font-bold leading-[1.32] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[21px]">
           시장 자금 흐름과 리서치 노트
@@ -280,7 +321,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
       </div>
       <a
         href="/research"
-        class="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
+        class="inline-flex min-h-[36px] items-center text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current lg:min-h-0"
       >
         리서치 전체 보기
       </a>
@@ -289,8 +330,8 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
     <HomeDashboard
       client:load
       initialItems={homeFeedItems}
+      initialMarketPulse={initialMarketPulse}
       initialSectorFlow={initialSectorFlow}
-      initialUsdKrwRate={initialMarketPulse?.items.find((i) => i.id === 'usdkrw')?.value ?? null}
       initialSectorTrend={trimSectorTrendForSsr(initialSectorTrend)}
       sectors={sectors}
       texts={{
@@ -326,12 +367,12 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
     />
   </section>
 
-  <!-- Secondary Compact Entry for /investor-life -->
+  <!-- 4. Investor Life Compact Strip (4th Nav Tab, Flush Below Research Feed) -->
   <section
     data-testid="home-investor-life-section"
     data-red-day={investorLifeHospitality.isRedDay ? 'true' : 'false'}
     aria-label={INVESTOR_LIFE_CARD_META.title}
-    class="round-deferred-section mt-10 border-y border-[var(--border-hairline)] sm:mt-12"
+    class="round-deferred-section mt-8 border-y border-[var(--border-hairline)] sm:mt-10"
   >
     <a
       href="/investor-life"

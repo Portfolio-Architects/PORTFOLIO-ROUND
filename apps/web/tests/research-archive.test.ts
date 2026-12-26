@@ -520,4 +520,64 @@ describe('Standalone /research 2-tier archive view builder & sitemap integration
     expect(html).not.toContain('data-testid="research-company-quick-filters"');
     expect(html).not.toContain('미국 상무부');
   });
+
+  it('renders 40px mobile touch targets, linear-gradient nav mask, active filter status with 필터 초기화 reset, and dark-mode cover polish', () => {
+    const withPerspectiveAndShared: BriefingFeedItem[] = [
+      makeBriefing('p1', 'semiconductor_ai', 'AI 인프라 비용과 전력 병목', {
+        editorialTrack: 'perspective',
+        coverImageUrl: '/illustrations/power.webp',
+      }),
+      ...sampleItems,
+      makeBriefing('16', 'mobility_battery', '현대차 미국 현지화 전략', {
+        companies: [
+          {
+            id: 'c-hyundai',
+            entityType: 'listed_stock',
+            market: 'KR',
+            ticker: '005380',
+            tvSymbol: 'KRX:005380',
+            nameKo: '현대차',
+            nameEn: 'Hyundai Motor',
+            impactDirection: 'benefit',
+          },
+        ],
+      }),
+    ];
+
+    const shelvesHtml = renderToStaticMarkup(
+      createElement(ResearchArchive, {
+        initialItems: withPerspectiveAndShared,
+        sectors: [],
+        texts: { title: '리서치', description: '', emptyState: '없음' },
+        adConfig: { enabled: false, label: '광고', adsenseClient: '', slotFeed: '' },
+        enableCompanyPages: true,
+        initialTopic: null,
+        initialQuery: '',
+      }),
+    );
+
+    expect(shelvesHtml).toContain('max-w-[1280px]');
+    expect(shelvesHtml).toContain('linear-gradient');
+    expect(shelvesHtml).toContain('min-h-[40px]');
+    expect(shelvesHtml).toContain('dark:border-[var(--border-strong)]');
+    expect(shelvesHtml).toContain('dark:bg-[var(--surface-recessed)]');
+
+    const combinedFilterHtml = renderToStaticMarkup(
+      createElement(ResearchArchive, {
+        initialItems: withPerspectiveAndShared,
+        sectors: [],
+        texts: { title: '리서치', description: '', emptyState: '없음' },
+        adConfig: { enabled: false, label: '광고', adsenseClient: '', slotFeed: '' },
+        enableCompanyPages: true,
+        initialTopic: 'tech',
+        initialQuery: '삼성전기',
+      }),
+    );
+
+    expect(combinedFilterHtml).toContain('data-testid="research-active-filters"');
+    expect(combinedFilterHtml).toContain('data-testid="research-filter-reset"');
+    expect(combinedFilterHtml).toContain('필터 초기화');
+    expect(combinedFilterHtml).toContain('검색어만 지우기');
+    expect(combinedFilterHtml).toContain('적용 조건');
+  });
 });

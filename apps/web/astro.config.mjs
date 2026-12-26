@@ -227,6 +227,8 @@ function roundClientChunkCoalescing() {
             clean.endsWith('/src/lib/sector-trend-shared.ts') ||
             clean.endsWith('/src/lib/sector-holdings-shared.ts') ||
             clean.endsWith('/src/components/MarketPulseStrip.tsx') ||
+            clean.endsWith('/src/components/UnifiedFeed.tsx') ||
+            clean.endsWith('/src/components/share/SectorFlowShareBar.tsx') ||
             clean.endsWith('/src/components/ResearchArchive.tsx') ||
             clean.endsWith('/src/components/ResearchArchiveCard.tsx') ||
             clean.endsWith('/src/components/ResearchPerspectivesSection.tsx') ||
@@ -256,6 +258,7 @@ function roundClientChunkCoalescing() {
           if (
             clean.includes('/src/components/tools/UsStock') ||
             clean.includes('/src/components/tools/TaxSaving') ||
+            clean.endsWith('/src/components/tools/ToolMobileStickyBar.tsx') ||
             clean.endsWith('/src/components/tools/ToolQuickShareBar.tsx') ||
             clean.endsWith('/src/components/tools/ToolResultPanel.tsx') ||
             clean.endsWith('/src/components/tools/ToolSharedBenchmarkBanner.tsx') ||

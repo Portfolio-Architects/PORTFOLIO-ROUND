@@ -17,8 +17,8 @@ export interface ToolQuickShareBarProps {
   hint?: string;
 }
 
-const SECONDARY_BTN_CLASS =
-  'cursor-pointer rounded-[4px] border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-3 py-2 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--surface-accent-soft)] hover:text-[var(--accent-ink)]';
+const SHARE_BTN_BASE = 'cursor-pointer rounded-[4px] px-3 py-2 text-xs font-semibold ';
+const SECONDARY_BTN_CLASS = `${SHARE_BTN_BASE}border border-[var(--border-hairline)] bg-[var(--surface-canvas)] text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--surface-accent-soft)] hover:text-[var(--accent-ink)]`;
 
 export function ToolQuickShareBar({
   toolId,
@@ -46,7 +46,7 @@ export function ToolQuickShareBar({
       data-png-filename={pngFilename}
       data-strategy-code={strategyCode}
       data-card-payload={JSON.stringify(cardPayload)}
-      className={compact ? 'space-y-2 border-t border-[var(--border-hairline)] pt-3.5' : 'space-y-2 border-t border-[var(--border-hairline)] pt-4'}
+      className={`space-y-2 border-t border-[var(--border-hairline)] ${compact ? 'pt-3.5' : 'pt-4'}`}
     >
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         <button
@@ -61,7 +61,7 @@ export function ToolQuickShareBar({
           type="button"
           data-testid="quick-share-summary-btn"
           onClick={(e) => trigger(e.currentTarget, 'summary')}
-          className="cursor-pointer rounded-[4px] bg-[var(--ink-primary)] px-3 py-2 text-xs font-semibold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90"
+          className={`${SHARE_BTN_BASE}bg-[var(--ink-primary)] text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90`}
         >
           결과 요약 복사
         </button>

@@ -66,16 +66,7 @@ export function BriefingEditorNaverTab({ slug, draft }: BriefingEditorNaverTabPr
       body: JSON.stringify({
         action: 'naver_kit',
         slug,
-        title: draft.title,
-        summary: draft.summary,
-        bodyMarkdown: draft.bodyMarkdown,
-        sourceName: draft.sourceName,
-        surfaceNews: draft.surfaceNews,
-        hiddenMechanism: draft.hiddenMechanism,
-        secondOrderImpact: draft.secondOrderImpact,
-        baseScenario: draft.baseScenario,
-        counterScenario: draft.counterScenario,
-        checkpoints: draft.checkpoints,
+        ...draft,
         siteOrigin,
         linkTarget,
       }),
@@ -87,7 +78,7 @@ export function BriefingEditorNaverTab({ slug, draft }: BriefingEditorNaverTabPr
         };
         if (controller.signal.aborted) return;
         if (!res.ok || !data.kit) {
-          setKitError(data.error || '네이버 요약 패키지를 생성하지 못했습니다.');
+          setKitError(data.error || '네이버 요약을 불러오지 못했습니다.');
           return;
         }
         setGenerated(data.kit);
@@ -95,7 +86,7 @@ export function BriefingEditorNaverTab({ slug, draft }: BriefingEditorNaverTabPr
         setNaverBody(data.kit.bodyText);
       })
       .catch(() => {
-        if (!controller.signal.aborted) setKitError('네이버 요약 패키지를 불러오지 못했습니다.');
+        if (!controller.signal.aborted) setKitError('네이버 요약을 불러오지 못했습니다.');
       })
       .finally(() => {
         if (!controller.signal.aborted) setKitLoading(false);
@@ -163,7 +154,7 @@ export function BriefingEditorNaverTab({ slug, draft }: BriefingEditorNaverTabPr
             네이버 2분 컷 요약 패키지
           </h3>
           <p className="mt-0.5 break-keep text-xs text-[var(--ink-secondary)]">
-            원문 복붙 없이 3문단 요약 + 요약 카드 PNG 1장 + 하단 단일 링크 1개 규칙에 맞춰 생성합니다.
+            3문단 요약 · 요약 카드 PNG · 하단 단일 링크 1개
           </p>
         </div>
 
@@ -228,7 +219,7 @@ export function BriefingEditorNaverTab({ slug, draft }: BriefingEditorNaverTabPr
       <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-2">
           <label htmlFor="naver-entry-title" className="text-xs font-bold text-[var(--ink-secondary)]">
-            네이버용 제목 (원문과 문구 분리)
+            네이버용 제목
           </label>
           <button
             type="button"
@@ -253,7 +244,7 @@ export function BriefingEditorNaverTab({ slug, draft }: BriefingEditorNaverTabPr
       <div className="space-y-1.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <label htmlFor="naver-entry-body" className="text-xs font-bold text-[var(--ink-secondary)]">
-            3문단 자체 완결 요약 + 하단 링크 1개
+            3문단 요약 + 하단 링크 1개
           </label>
           <div className="flex items-center gap-3 text-xs">
             <span className="tabular-num text-[var(--ink-muted)]">
@@ -287,7 +278,7 @@ export function BriefingEditorNaverTab({ slug, draft }: BriefingEditorNaverTabPr
           data-testid="naver-entry-body"
           rows={11}
           value={naverBody}
-          placeholder={kitLoading ? '요약 패키지 생성 중...' : ''}
+          placeholder={kitLoading ? '생성 중...' : ''}
           onChange={(e) => setNaverBody(e.target.value)}
           className={`${FIELD_CLS} px-3.5 py-2.5 text-[13.5px] leading-[1.78]`}
         />
@@ -309,11 +300,9 @@ export function BriefingEditorNaverTab({ slug, draft }: BriefingEditorNaverTabPr
         </button>
       </div>
 
-      <ol className="space-y-1 border-t border-[var(--border-hairline)] pt-3 text-[11.5px] leading-[1.6] text-[var(--ink-muted)]">
-        <li>1. 상단 버튼으로 요약 카드 PNG 1장을 저장해 네이버 블로그 대표 이미지로 첨부합니다.</li>
-        <li>2. 3문단 요약을 붙여넣은 뒤 본인 코멘트 1~2줄만 덧붙여 중복 문서 판정을 피합니다.</li>
-        <li>3. 맨 아래 링크 1개와 추천 태그를 넣고 발행합니다 (링크 여러 개 도배 금지).</li>
-      </ol>
+      <p className="border-t border-[var(--border-hairline)] pt-3 text-[11.5px] leading-[1.6] text-[var(--ink-muted)]">
+        요약 카드 PNG 첨부 → 3문단 요약에 코멘트 1~2줄 추가 → 하단 단일 링크·태그로 발행
+      </p>
     </div>
   );
 }

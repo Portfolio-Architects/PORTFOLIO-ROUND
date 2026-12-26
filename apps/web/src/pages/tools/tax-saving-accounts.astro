@@ -85,7 +85,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
   ogImageAlt={sharedOgMeta?.ogImageAlt ?? '라운드 연금저축 ISA 비교 계산기'}
   jsonLd={jsonLd}
 >
-  <div data-tool-page-id="tax-saving-accounts" class="mx-auto w-full max-w-[1080px] space-y-10">
+  <div data-tool-page-id="tax-saving-accounts" class="mx-auto w-full max-w-[1160px] space-y-10">
     <!-- Tier 1: Interactive Simulator (Zero AdSlots inside manipulation zone) -->
     <section aria-label="연금저축 ISA 미국 직투 비교 시뮬레이터">
       <TaxSavingAccountsCalculator
@@ -96,26 +96,32 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
         initialPreset={initialPreset}
         hasSharedCondition={hasSharedCondition}
       />
+      <p class="mt-4 break-keep border-t border-[var(--border-hairline)] pt-3 text-[11.5px] leading-[1.6] text-[var(--ink-muted)]">
+        2026년 세법 기준 추정치이며 실제 신고 세액 및 투자 결과와 다를 수 있습니다. ISA는 3년
+        만기 해지·재가입을 기본 반영하며, 미국 배당금 15% 원천징수를 선차감한 뒤 ISA 만기 정산과
+        2026년 7월 시행 연금 수령 시 외국납부세액 크레딧 상계를 반영합니다(중도 해지는 16.5%
+        기타소득세 기준으로 보수 계산).
+      </p>
     </section>
 
     <nav
       aria-label="이 페이지 바로가기"
       data-testid="tool-section-jump"
-      class="-mt-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5 border-y border-[var(--border-hairline)] py-2.5 text-xs"
+      class="-mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-y border-[var(--border-hairline)] py-2 text-xs"
     >
-      <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        <a href="#tool-guide" class="font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)]">
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-0.5">
+        <a href="#tool-guide" class="inline-flex min-h-[32px] items-center font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)] sm:min-h-0">
           계좌별 세금 비교표
         </a>
-        <a href="#tool-faq" class="font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)]">
+        <a href="#tool-faq" class="inline-flex min-h-[32px] items-center font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)] sm:min-h-0">
           자주 묻는 질문
         </a>
-        <a href="#tool-next-tools" class="font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)]">
+        <a href="#tool-next-tools" class="inline-flex min-h-[32px] items-center font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)] sm:min-h-0">
           다른 계산기
         </a>
         {relatedBriefings.length > 0 && (
-          <a href="#tool-related-faq" class="font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current">
-            상세 FAQ <span class="font-mono-num">{relatedBriefings.length}</span>편
+          <a href="#tool-related-faq" class="inline-flex min-h-[32px] items-center font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current sm:min-h-0">
+            상세 FAQ <span class="font-mono-num ml-0.5">{relatedBriefings.length}</span>편
           </a>
         )}
       </div>

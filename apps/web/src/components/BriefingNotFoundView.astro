@@ -56,10 +56,7 @@ const listHeading = recovery.matchedByTopic ? '관련된 리서치 노트' : '�
   </header>
 
   {recovery.recommendedHub && (
-    <section
-      aria-label="관련 계산기와 시뮬레이션"
-      class="border-b border-[var(--border-hairline)] pb-6"
-    >
+    <section aria-label="관련 계산기와 시뮬레이션">
       <a
         href={recovery.recommendedHub.href}
         data-testid="not-found-recommended-hub"

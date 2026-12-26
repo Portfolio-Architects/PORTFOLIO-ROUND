@@ -188,58 +188,49 @@ export function InlineCommentEditor({
 
     const cleanups: Array<() => void> = [];
 
-    for (const chartEl of Array.from(bodyEl.querySelectorAll<HTMLElement>('[data-md-chart-index]'))) {
-      const idx = Number(chartEl.dataset.mdChartIndex);
-      if (!Number.isInteger(idx)) continue;
-
+    const makeEditBtn = (testId: string, label: string, onClick: (ev: MouseEvent) => void) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'inline-block-edit-btn';
       btn.dataset.inlineEditorUi = 'true';
-      btn.dataset.testid = `inline-chart-edit-btn-${idx}`;
-      btn.textContent = '차트 수정';
+      btn.dataset.testid = testId;
+      btn.textContent = label;
+      btn.addEventListener('click', onClick);
+      return btn;
+    };
+
+    for (const chartEl of bodyEl.querySelectorAll<HTMLElement>('[data-md-chart-index]')) {
+      const idx = Number(chartEl.dataset.mdChartIndex);
+      if (!Number.isInteger(idx)) continue;
       const onClick = (ev: MouseEvent) => {
         ev.preventDefault();
         ev.stopPropagation();
         openChartBlockEditor(idx, getViewportRectFallback(chartEl));
       };
-      btn.addEventListener('click', onClick);
-
+      const btn = makeEditBtn(`inline-chart-edit-btn-${idx}`, '차트 수정', onClick);
       const header = chartEl.querySelector<HTMLElement>('.editorial-chart-header');
-      if (header) {
-        header.appendChild(btn);
-      } else {
-        chartEl.insertBefore(btn, chartEl.firstChild);
-      }
+      if (header) header.appendChild(btn);
+      else chartEl.insertBefore(btn, chartEl.firstChild);
       cleanups.push(() => {
         btn.removeEventListener('click', onClick);
         btn.remove();
       });
     }
 
-    for (const tableEl of Array.from(bodyEl.querySelectorAll<HTMLElement>('[data-md-table-index]'))) {
+    for (const tableEl of bodyEl.querySelectorAll<HTMLElement>('[data-md-table-index]')) {
       const idx = Number(tableEl.dataset.mdTableIndex);
       if (!Number.isInteger(idx)) continue;
-
       const bar = document.createElement('div');
       bar.className = 'inline-table-edit-bar';
       bar.dataset.inlineEditorUi = 'true';
-
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'inline-block-edit-btn';
-      btn.dataset.inlineEditorUi = 'true';
-      btn.dataset.testid = `inline-table-edit-btn-${idx}`;
-      btn.textContent = '표 수정';
       const onClick = (ev: MouseEvent) => {
         ev.preventDefault();
         ev.stopPropagation();
         openTableBlockEditor(idx, getViewportRectFallback(tableEl));
       };
-      btn.addEventListener('click', onClick);
+      const btn = makeEditBtn(`inline-table-edit-btn-${idx}`, '표 수정', onClick);
       bar.appendChild(btn);
       tableEl.parentNode?.insertBefore(bar, tableEl);
-
       cleanups.push(() => {
         btn.removeEventListener('click', onClick);
         bar.remove();
@@ -483,18 +474,21 @@ export function InlineCommentEditor({
     }
   };
 
-  const handleApplyChartBlock = async (
-    nextRawBody: string,
-    nextLearnStyle: boolean,
-    nextEditReason: string,
+  const applyBlockPatch = async (
+    mode: 'chart_block' | 'table_block',
+    raw: string,
+    label: string,
+    learn: boolean,
+    reason: string,
   ) => {
-    if (!session || session.mode !== 'chart_block') return;
-    if (!nextRawBody.trim()) {
-      setError('차트 내용이 비어 있습니다.');
+    if (!session || session.mode !== mode) return;
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      setError(`${label} 내용이 비어 있습니다.`);
       return;
     }
     const current = briefingRef.current;
-    const replacement = `\`\`\`chart\n${nextRawBody.trim()}\n\`\`\``;
+    const replacement = mode === 'chart_block' ? `\`\`\`chart\n${trimmed}\n\`\`\`` : trimmed;
     const nextBody = applyMarkdownRangePatch(
       current.bodyMarkdown,
       session.blockStart,
@@ -503,44 +497,15 @@ export function InlineCommentEditor({
     );
     await persistBriefingPatch(
       { ...current, bodyMarkdown: nextBody },
-      {
-        learnStyle: nextLearnStyle,
-        editReason: nextEditReason,
-        label: '차트',
-        bodyChanged: true,
-        recordUndo: true,
-      },
+      { learnStyle: learn, editReason: reason, label, bodyChanged: true, recordUndo: true },
     );
   };
 
-  const handleApplyTableBlock = async (
-    nextTableMarkdown: string,
-    nextLearnStyle: boolean,
-    nextEditReason: string,
-  ) => {
-    if (!session || session.mode !== 'table_block') return;
-    if (!nextTableMarkdown.trim()) {
-      setError('표 내용이 비어 있습니다.');
-      return;
-    }
-    const current = briefingRef.current;
-    const nextBody = applyMarkdownRangePatch(
-      current.bodyMarkdown,
-      session.blockStart,
-      session.blockEnd,
-      nextTableMarkdown.trim(),
-    );
-    await persistBriefingPatch(
-      { ...current, bodyMarkdown: nextBody },
-      {
-        learnStyle: nextLearnStyle,
-        editReason: nextEditReason,
-        label: '표',
-        bodyChanged: true,
-        recordUndo: true,
-      },
-    );
-  };
+  const handleApplyChartBlock = (raw: string, learn: boolean, reason: string) =>
+    applyBlockPatch('chart_block', raw, '차트', learn, reason);
+
+  const handleApplyTableBlock = (raw: string, learn: boolean, reason: string) =>
+    applyBlockPatch('table_block', raw, '표', learn, reason);
 
   const handleUndo = async () => {
     if (!undoToast || saving) return;

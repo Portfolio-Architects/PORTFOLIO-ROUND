@@ -39,7 +39,7 @@ export function ResearchCompanyDirectory({
         <a
           href={buildResearchHref(null, '')}
           onClick={(event) => onTopicLinkClick(event, null)}
-          className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent-ink)] transition-colors duration-150 hover:underline"
+          className="inline-flex min-h-[40px] items-center gap-1 rounded-[4px] border border-[var(--border-strong)] bg-[var(--surface-content)] px-3 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--ink-primary)]"
         >
           <svg
             className="h-3.5 w-3.5"

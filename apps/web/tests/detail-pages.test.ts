@@ -1,10 +1,24 @@
-import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ScenarioFlipCard } from '../src/components/ScenarioFlipCard.tsx';
+import {
+  initHorizontalScrollCues,
+  reinitArticleBodyEnhancements,
+} from '../src/lib/article-reading-ux.js';
 import { createSeededTestD1 } from '../src/lib/local-sqlite-d1.js';
+import { renderSafeMarkdown } from '../src/lib/markdown.js';
 import {
   fetchListedCompanyDetail,
   fetchPublishedBriefingBySlug,
 } from '../src/lib/queries/details.js';
 import { fetchUnifiedPublishedFeed } from '../src/lib/queries/feed.js';
+import { alignPostPublishSeries } from '../src/lib/scenario-comparison.js';
+
+const WEB_SRC_DIR = fileURLToPath(new URL('../src', import.meta.url));
 
 describe('Briefing & Company detail pages + dual-entity TradingView guard (Task 11)', () => {
   it('returns published briefing with dual entities & hides draft or nonexistent slugs', async () => {
@@ -256,5 +270,222 @@ describe('Briefing & Company detail pages + dual-entity TradingView guard (Task 
     } finally {
       db.close();
     }
+  });
+});
+
+describe('Briefing detail desktop & mobile reading UX contracts', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps <summary> free of nested <a> elements, bounds sticky TOC height, and renders hairline mobile reading bar', () => {
+    const headerDeck = fs.readFileSync(
+      path.join(WEB_SRC_DIR, 'components', 'BriefingHeaderDeck.astro'),
+      'utf8',
+    );
+    const supplemental = fs.readFileSync(
+      path.join(WEB_SRC_DIR, 'components', 'BriefingSupplementalSections.astro'),
+      'utf8',
+    );
+    const tocSidebar = fs.readFileSync(
+      path.join(WEB_SRC_DIR, 'components', 'BriefingTocSidebar.astro'),
+      'utf8',
+    );
+    const detailPage = fs.readFileSync(
+      path.join(WEB_SRC_DIR, 'pages', 'briefings', '[slug].astro'),
+      'utf8',
+    );
+
+    for (const [label, src] of [
+      ['BriefingHeaderDeck', headerDeck],
+      ['BriefingSupplementalSections', supplemental],
+    ] as const) {
+      const summaries = Array.from(src.matchAll(/<summary\b[\s\S]*?<\/summary>/g), (m) => m[0]);
+      expect(summaries.length, `${label} should render <summary>`).toBeGreaterThan(0);
+      for (const summaryHtml of summaries) {
+        expect(summaryHtml, `${label} <summary> must not nest <a>`).not.toMatch(/<a\b/);
+      }
+    }
+
+    expect(headerDeck).toContain('data-testid="source-citation-details"');
+    expect(supplemental).not.toContain('rounded-xl border-2');
+    expect(supplemental).toContain('rounded-[6px] border border-[var(--border-strong)]');
+
+    expect(tocSidebar).toContain('lg:max-h-[calc(100vh-6rem)]');
+    expect(tocSidebar).toContain('lg:overflow-y-auto');
+    expect(tocSidebar).toContain('round-toc-rail');
+    expect(tocSidebar).not.toContain('round-anchor-card');
+
+    expect(detailPage).toContain('data-testid="mobile-reading-bar"');
+    expect(detailPage).toContain('dark:border-[var(--border-strong)]');
+    expect(detailPage).not.toContain('backdrop-blur');
+  });
+
+  it('renders inline SVG chart masks on var(--surface-canvas) and clamps ScenarioFlipCard top/bottom Y-axis labels', () => {
+    const md = [
+      '```chart',
+      'type: multi-line',
+      'title: 금리 비교',
+      'series: A | tone=primary, B | tone=pressure',
+      'baseline: 100 | label=기준선',
+      '2025: 90 | 110',
+      '2026: 120 | 95',
+      '```',
+      '',
+      '```chart',
+      'type: log-bar',
+      'title: 탑재량 비교',
+      '일반 서버: 2,000 | display=2,000',
+      'AI 서버: 28,000 | display=28,000',
+      '```',
+    ].join('\n');
+
+    const { html } = renderSafeMarkdown(md);
+    expect(html).toContain('fill="var(--surface-canvas)"');
+    expect(html).not.toContain('var(--surface-content)');
+
+    const aligned = alignPostPublishSeries(
+      [
+        {
+          tvSymbol: 'NASDAQ:NVDA',
+          nameKo: '엔비디아',
+          impactDirection: 'benefit',
+          points: [
+            { date: '2026-12-01', close: 100 },
+            { date: '2026-12-10', close: 115 },
+          ],
+        },
+        {
+          tvSymbol: 'NYSE:DELL',
+          nameKo: '델',
+          impactDirection: 'pressure',
+          points: [
+            { date: '2026-12-01', close: 100 },
+            { date: '2026-12-10', close: 92 },
+          ],
+        },
+      ],
+      '2026-12-01',
+    );
+    const cardHtml = renderToStaticMarkup(
+      createElement(ScenarioFlipCard, {
+        baseScenario: '기본',
+        counterScenario: '반대',
+        initialAligned: aligned,
+      }),
+    );
+    expect(cardHtml).toContain('translate-y-0');
+    expect(cardHtml).toContain('-translate-y-full');
+  });
+
+  it('toggles data-scroll-more on overflowing table/chart wraps and preserves trailing TOC anchors on live refresh', () => {
+    const scrollListeners: Record<string, Array<() => void>> = {};
+    const tableWrap = {
+      scrollWidth: 640,
+      clientWidth: 320,
+      scrollLeft: 0,
+      dataset: {} as Record<string, string | undefined>,
+      addEventListener: (ev: string, fn: () => void) => {
+        scrollListeners[ev] ??= [];
+        scrollListeners[ev]!.push(fn);
+      },
+      removeEventListener: vi.fn(),
+    };
+    const fixedItems = [
+      { href: '#verification-deck', attrs: {} as Record<string, string> },
+      { href: '#followup-logs', attrs: {} as Record<string, string> },
+      { href: '#related-reports', attrs: {} as Record<string, string> },
+      { href: '#related-stocks', attrs: {} as Record<string, string> },
+      { href: '/tools/us-stock-tax', attrs: { 'data-briefing-bridge-tool': 'us-stock-tax' } },
+    ];
+    const makeLi = (href: string, attrs: Record<string, string> = {}) => {
+      const a = {
+        href,
+        textContent: '',
+        className: '',
+        dataset: {} as Record<string, string>,
+        getAttribute: (name: string) => (name === 'href' ? href : (attrs[name] ?? null)),
+        hasAttribute: (name: string) => name in attrs,
+      };
+      return {
+        className: '',
+        children: [a],
+        appendChild: vi.fn(),
+        hasAttribute: () => false,
+        querySelector: (sel: string) => (sel === 'a' ? a : null),
+      };
+    };
+
+    const initialLis = [makeLi('#old-heading'), ...fixedItems.map((f) => makeLi(f.href, f.attrs))];
+    const ulChildren = [...initialLis];
+    const ul = {
+      get children() {
+        return ulChildren;
+      },
+      set innerHTML(_val: string) {
+        ulChildren.length = 0;
+      },
+      appendChild: (node: ReturnType<typeof makeLi>) => {
+        ulChildren.push(node);
+      },
+    };
+    const mockNav = {
+      closest: () => ({}),
+      querySelector: (sel: string) => (sel === 'ul' ? ul : null),
+    };
+
+    vi.stubGlobal('window', {
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      requestAnimationFrame: (cb: () => void) => {
+        cb();
+        return 1;
+      },
+      cancelAnimationFrame: vi.fn(),
+    });
+    vi.stubGlobal('document', {
+      querySelectorAll: (sel: string) => (sel.includes('.editorial-table-wrap') ? [tableWrap] : []),
+      querySelector: (sel: string) => (sel === 'nav[aria-label="본문 목차"]' ? mockNav : null),
+      createElement: (tag: string) =>
+        tag === 'li'
+          ? {
+              className: '',
+              children: [] as unknown[],
+              appendChild(child: unknown) {
+                this.children.push(child);
+              },
+              hasAttribute: () => false,
+              querySelector() {
+                return this.children[0] ?? null;
+              },
+            }
+          : {
+              href: '',
+              textContent: '',
+              className: '',
+              dataset: {} as Record<string, string>,
+              getAttribute(name: string) {
+                return name === 'href' ? this.href : null;
+              },
+              hasAttribute: () => false,
+            },
+    });
+
+    initHorizontalScrollCues();
+    expect(tableWrap.dataset.scrollMore).toBe('true');
+    tableWrap.scrollLeft = 320;
+    for (const fn of scrollListeners.scroll ?? []) fn();
+    expect(tableWrap.dataset.scrollMore).toBeUndefined();
+
+    reinitArticleBodyEnhancements([{ id: 'new-h2', text: '새 섹션', level: 2 }]);
+    const resultingHrefs = ulChildren.map((li) => li.querySelector('a')?.getAttribute('href'));
+    expect(resultingHrefs).toEqual([
+      '#new-h2',
+      '#verification-deck',
+      '#followup-logs',
+      '#related-reports',
+      '#related-stocks',
+      '/tools/us-stock-tax',
+    ]);
   });
 });

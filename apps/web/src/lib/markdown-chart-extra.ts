@@ -119,7 +119,7 @@ export function renderLogBarChartHtml(spec: ParsedChartSpec): string {
         : '';
 
       return `<rect x="${barX.toFixed(1)}" y="${barTop.toFixed(1)}" width="${barW}" height="${barH.toFixed(1)}" rx="2" fill="${fillColor}" />
-        <rect x="${(cx - maskW / 2).toFixed(1)}" y="${maskY.toFixed(1)}" width="${maskW.toFixed(1)}" height="18" rx="2" fill="var(--surface-content)" />
+        <rect x="${(cx - maskW / 2).toFixed(1)}" y="${maskY.toFixed(1)}" width="${maskW.toFixed(1)}" height="18" rx="2" fill="var(--surface-canvas)" />
         <text x="${cx.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="middle" fill="${labelColor}" font-size="12" font-weight="700">${renderMixedMonoSvgText(displayStr)}</text>
         ${badgeHtml}
         <text x="${cx.toFixed(1)}" y="248" text-anchor="middle" fill="var(--ink-primary)" font-size="12" font-weight="${pt.tone === 'muted' ? '600' : '700'}">${renderMixedMonoSvgText(pt.label)}</text>
