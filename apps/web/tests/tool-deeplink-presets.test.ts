@@ -4,11 +4,14 @@ import { describe, expect, it } from 'vitest';
 import { DEPENDENT_1M_CHECK_GUIDE } from '../src/data/tools/dependent-1m-check-guide.js';
 import { PRODUCTIVE_ISA_GUIDE } from '../src/data/tools/productive-isa-guide.js';
 import { US_ETF_REAL_COST_GUIDE } from '../src/data/tools/us-etf-real-cost-guide.js';
+import { listPublishedScenarios } from '../src/lib/scenarios/catalog.js';
 import { getInteractiveHubCard, INTERACTIVE_HUB_CARDS } from '../src/lib/seo/internal-links.js';
 import { parseDependent1mCheckQuery } from '../src/lib/tools/dependent-1m-check.js';
 import { parseDividendTaxQuery } from '../src/lib/tools/dividend-tax.js';
+import { formatKrwKorean } from '../src/lib/tools/format-krw.js';
 import { parseProductiveIsaQuery } from '../src/lib/tools/productive-isa.js';
 import {
+  computeInstantVerdict as computeInstantVerdictReexport,
   getCuratedBriefingHubOrder,
   getToolNextCheckLinks,
   listMappedBriefingHubPresetSlugs,
@@ -16,8 +19,10 @@ import {
   parseUsStockTaxPresetQuery,
   resolveBriefingHubDeepLink,
   resolveSocialLandingContext,
+  type InstantVerdictTone,
   type SocialLandingToolId,
 } from '../src/lib/tools/tool-deeplink-presets.js';
+import { computeInstantVerdict } from '../src/lib/tools/tool-instant-verdict.js';
 import { parseUsEtfRealCostQuery } from '../src/lib/tools/us-etf-real-cost.js';
 
 describe('tool-deeplink-presets', () => {
@@ -517,7 +522,39 @@ describe('tool-deeplink-presets', () => {
         path.join(webRoot, 'src/lib/tools/tool-deeplink-presets.ts'),
         'utf-8',
       );
-      expect(presetsSrc.split(/\r?\n/).length).toBeLessThanOrEqual(785);
+      expect(presetsSrc.split(/\r?\n/).length).toBeLessThanOrEqual(620);
+
+      const verdictSrc = fs.readFileSync(
+        path.join(webRoot, 'src/lib/tools/tool-instant-verdict.ts'),
+        'utf-8',
+      );
+      expect(verdictSrc.split(/\r?\n/).length).toBeLessThanOrEqual(350);
+      expect(computeInstantVerdictReexport).toBe(computeInstantVerdict);
+
+      // Verify ZERO client bundles or React islands import tool-instant-verdict.ts (0 KB Client JS)
+      const collectTsxFiles = (dir: string): string[] => {
+        const out: string[] = [];
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+          const full = path.join(dir, entry.name);
+          if (entry.isDirectory()) out.push(...collectTsxFiles(full));
+          else if (/\.(?:tsx|ts|mjs|js)$/.test(entry.name)) out.push(full);
+        }
+        return out;
+      };
+      const clientScanFiles = [
+        ...collectTsxFiles(path.join(webRoot, 'src/components')),
+        path.join(webRoot, 'src/lib/tools/q1-progressive-client.ts'),
+        path.join(webRoot, 'src/lib/tools/q1-share-dom.ts'),
+        path.join(webRoot, 'src/lib/tools/quick-share-runner.ts'),
+        path.join(webRoot, 'src/lib/tools/share-card-canvas.ts'),
+        path.join(webRoot, 'src/lib/tools/url-state.ts'),
+      ];
+      for (const file of clientScanFiles) {
+        const src = fs.readFileSync(file, 'utf-8');
+        expect(src, `${path.relative(webRoot, file)} must not import tool-instant-verdict`).not.toContain(
+          'tool-instant-verdict',
+        );
+      }
 
       const astroCfg = fs.readFileSync(path.join(webRoot, 'astro.config.mjs'), 'utf-8');
       expect(astroCfg).toContain('/src/components/tools/ToolSocialLandingBanner.astro');
@@ -539,6 +576,210 @@ describe('tool-deeplink-presets', () => {
         expect(guide.seoTitle).not.toMatch(/[—:·'‘’]|\*\*|==/);
         expect(guide.seoDescription).not.toMatch(/[—:·'‘’]|\*\*|==/);
       }
+    });
+
+    it('produces verified SSR instantVerdict for all 16 programmatic scenarios including all 4 Cycle 6 deep links', async () => {
+      const { simulateTaxSavingAccounts } = await import('../src/lib/tools/tax-saving-accounts.js');
+      const scenarios = listPublishedScenarios();
+      expect(scenarios).toHaveLength(16);
+
+      const allowedTones: readonly InstantVerdictTone[] = ['benefit', 'pressure', 'default'];
+      for (const s of scenarios) {
+        const url = new URL(s.calculatorHref, 'https://roundfolio.net');
+        const toolId = url.pathname.replace(/^\/tools\//, '') as SocialLandingToolId;
+        expect(ALL_TOOL_IDS, s.slug).toContain(toolId);
+
+        const direct = computeInstantVerdict(toolId, url.searchParams);
+        const landing = resolveSocialLandingContext({ toolId, searchParams: url.searchParams });
+        expect(direct, `${s.slug} direct verdict`).not.toBeNull();
+        expect(landing?.instantVerdict, `${s.slug} landing verdict`).toBe(direct!.text);
+        expect(landing?.instantVerdictTone, `${s.slug} tone`).toBe(direct!.tone);
+        expect(allowedTones).toContain(direct!.tone);
+        expect(direct!.text).not.toMatch(/[—:'‘’]|\*\*|==|촉발|역설적|공식이 깨졌다|신호탄/);
+      }
+
+      // Cycle 6 Scenario 13: tax-saving-pension-600-irp-300-refund
+      const s13Url = new URL(
+        scenarios.find((s) => s.slug === 'tax-saving-pension-600-irp-300-refund')!.calculatorHref,
+        'https://roundfolio.net',
+      );
+      const s13Sim = simulateTaxSavingAccounts({
+        salaryBracket: 'band_50m_55m',
+        monthlyContributionKrw: 800_000,
+        horizonYears: 15,
+        annualPriceReturnPct: 7.5,
+        annualDividendYieldPct: 1.3,
+        withdrawalMode: 'pension_55',
+        reinvestTaxCredit: true,
+        enableIsaToPensionTransfer: true,
+        selectedStrategy: 'pension_only',
+      });
+      const s13Verdict = computeInstantVerdict('tax-saving-accounts', s13Url.searchParams);
+      expect(s13Verdict).toEqual({
+        text: `연금저축·IRP 집중 · 직투 대비 +${formatKrwKorean(s13Sim.selectedResult.vsDirectAdvantageKrw)} (세후 ${formatKrwKorean(s13Sim.selectedResult.netAfterTaxKrw)})`,
+        tone: 'benefit',
+      });
+
+      // Cycle 6 Scenario 14: tax-saving-isa-maturity-300m-transfer
+      const s14Url = new URL(
+        scenarios.find((s) => s.slug === 'tax-saving-isa-maturity-300m-transfer')!.calculatorHref,
+        'https://roundfolio.net',
+      );
+      const s14Sim = simulateTaxSavingAccounts({
+        salaryBracket: 'over_55m',
+        monthlyContributionKrw: 1_500_000,
+        horizonYears: 15,
+        annualPriceReturnPct: 7.5,
+        annualDividendYieldPct: 1.3,
+        withdrawalMode: 'pension_55',
+        reinvestTaxCredit: true,
+        enableIsaToPensionTransfer: true,
+        selectedStrategy: 'combo_optimal',
+      });
+      const s14Verdict = computeInstantVerdict('tax-saving-accounts', s14Url.searchParams);
+      expect(s14Verdict).toEqual({
+        text: `연금·ISA 절세 조합 · 직투 대비 +${formatKrwKorean(s14Sim.selectedResult.vsDirectAdvantageKrw)} (세후 ${formatKrwKorean(s14Sim.selectedResult.netAfterTaxKrw)})`,
+        tone: 'benefit',
+      });
+
+      // Cycle 6 Scenario 15: us-stock-tax-loss-harvesting-rebuy
+      const s15Url = new URL(
+        scenarios.find((s) => s.slug === 'us-stock-tax-loss-harvesting-rebuy')!.calculatorHref,
+        'https://roundfolio.net',
+      );
+      expect(computeInstantVerdict('us-stock-tax', s15Url.searchParams)).toEqual({
+        text: '예상 양도세 0원 · 55만 원 절세',
+        tone: 'benefit',
+      });
+
+      // Cycle 6 Scenario 16: us-stock-tax-spouse-gift-30m
+      const s16Url = new URL(
+        scenarios.find((s) => s.slug === 'us-stock-tax-spouse-gift-30m')!.calculatorHref,
+        'https://roundfolio.net',
+      );
+      expect(computeInstantVerdict('us-stock-tax', s16Url.searchParams)).toEqual({
+        text: '예상 양도세 0원 · 605만 원 절세 (증여 1년 보유)',
+        tone: 'benefit',
+      });
+    });
+
+    it('covers boundary conditions and Week 4/5 Threads deep links across all 6 calculators', async () => {
+      const { calculateDividendTax, DIVIDEND_PRESETS } = await import('../src/lib/tools/dividend-tax.js');
+      const { calculateUsEtfRealCost } = await import('../src/lib/tools/us-etf-real-cost.js');
+      const { calculateProductiveIsa } = await import('../src/lib/tools/productive-isa.js');
+
+      // 1. us-stock-tax: tax-free band, precision null, and reverse planner scenarios
+      expect(computeInstantVerdict('us-stock-tax', new URLSearchParams('gain=200&loss=0'))).toEqual({
+        text: '예상 양도세 0원 · 비과세 구간',
+        tone: 'benefit',
+      });
+      expect(computeInstantVerdict('us-stock-tax', new URLSearchParams('mode=precision'))).toBeNull();
+      expect(
+        computeInstantVerdict('us-stock-tax', new URLSearchParams('mode=reverse&limit=dependent_100m&intent=profit_cap&realized=0')),
+      ).toEqual({ text: '부양가족 100만 원 한도 기준', tone: 'default' });
+      expect(
+        computeInstantVerdict('us-stock-tax', new URLSearchParams('mode=reverse&limit=basic_250m&realized=0&buy=100&cur=150')),
+      ).toEqual({ text: '비과세 최대 35주', tone: 'benefit' });
+      expect(
+        computeInstantVerdict('us-stock-tax', new URLSearchParams('mode=reverse&limit=dependent_100m&realized=150&buy=120.5&cur=80.25')),
+      ).toEqual({ text: '손절 필요 9주 · 50만 원 초과', tone: 'pressure' });
+      expect(
+        computeInstantVerdict('us-stock-tax', new URLSearchParams('mode=reverse&limit=basic_250m&realized=300&buy=100&cur=150')),
+      ).toEqual({ text: '연 250만 비과세 50만 원 초과 · 손실 상계 필요', tone: 'pressure' });
+      expect(
+        computeInstantVerdict('us-stock-tax', new URLSearchParams('mode=reverse&limit=basic_250m&realized=100&buy=100&cur=70')),
+      ).toEqual({ text: '연 250만 비과세 여유 150만 원 · 손절 불필요', tone: 'benefit' });
+
+      // 2. tax-saving-accounts: direct_only & early_cancel penalty
+      const directVerdict = computeInstantVerdict(
+        'tax-saving-accounts',
+        new URLSearchParams('preset=sp500&monthly=80&years=15&strategy=direct_only'),
+      );
+      expect(directVerdict?.tone).toBe('default');
+      expect(directVerdict?.text).toContain('미국 직투 단독 · 세후');
+      expect(directVerdict?.text).toContain('절세 조합 +');
+
+      const earlyCancel = computeInstantVerdict(
+        'tax-saving-accounts',
+        new URLSearchParams('preset=sp500&bracket=over_55m&monthly=80&years=15&strategy=pension_only&withdraw=early_cancel'),
+      );
+      expect(earlyCancel?.text).toContain('중도해지');
+
+      // 3. dividend-tax: under 2,000만 safe, 1,200만 dependent cliff, high-property hp=1, local, Week 4 employee > 2,000만, privacy share null
+      expect(
+        computeInstantVerdict('dividend-tax', new URLSearchParams('kr=600&us=600&int=0&other=2800&ins=employee')),
+      ).toMatchObject({ tone: 'benefit' });
+      expect(
+        computeInstantVerdict('dividend-tax', new URLSearchParams('kr=600&us=600&int=0&other=0&ins=dependent')),
+      ).toMatchObject({ text: expect.stringContaining('고재산 피부양자 1,000만 초과'), tone: 'default' });
+      expect(
+        computeInstantVerdict('dividend-tax', new URLSearchParams('kr=600&us=600&int=0&other=0&ins=dependent&hp=1')),
+      ).toMatchObject({ text: expect.stringContaining('피부양자 탈락 위험'), tone: 'pressure' });
+      expect(
+        computeInstantVerdict('dividend-tax', new URLSearchParams('kr=600&us=600&int=0&other=0&ins=local')),
+      ).toMatchObject({ text: expect.stringContaining('건보 연'), tone: 'pressure' });
+
+      const w4DivParams = new URLSearchParams('kr=800&us=1000&int=400&other=5400&ins=employee&utm_source=threads&utm_medium=social');
+      const w4DivRes = calculateDividendTax({
+        ...DIVIDEND_PRESETS[2]!.input,
+        krDividendKrw: 8_000_000,
+        usDividendKrw: 10_000_000,
+        interestKrw: 4_000_000,
+        otherTaxableIncomeKrw: 54_000_000,
+        nhisStatus: 'employee',
+      });
+      const w4DivCtx = resolveSocialLandingContext({ toolId: 'dividend-tax', searchParams: w4DivParams });
+      expect(w4DivCtx?.isThreads).toBe(true);
+      expect(w4DivCtx?.instantVerdictTone).toBe('pressure');
+      expect(w4DivCtx?.instantVerdict).toBe(
+        `세후 월 ${formatKrwKorean(w4DivRes.monthlyNetAfterAllKrw)} · 종합과세 대상 (추가 연 ${formatKrwKorean(w4DivRes.additionalTotalTaxKrw + w4DivRes.nhisImpact.annualTotalNhisKrw)})`,
+      );
+      expect(
+        computeInstantVerdict('dividend-tax', new URLSearchParams('sh=1&ins=employee&ct=1&cl=1&ld=0&tr=194&br=228&hd=0')),
+      ).toBeNull();
+
+      // 4. us-etf-real-cost: S&P500 vs NASDAQ100 vs US Dividend + explicit provider
+      const nqRes = calculateUsEtfRealCost({ indexId: 'nasdaq100', monthlyMan: 50, horizonYears: 15, salaryBracket: 'under_50m' });
+      expect(computeInstantVerdict('us-etf-real-cost', new URLSearchParams('index=nasdaq100&monthly=50&years=15'))).toEqual({
+        text: `${nqRes.selectedRow.name} 실부담 ${nqRes.selectedRow.realCostPct.toFixed(3)}% · 절세계좌 +${formatKrwKorean(nqRes.accountAdvantageKrw)}`,
+        tone: 'benefit',
+      });
+      expect(
+        computeInstantVerdict('us-etf-real-cost', new URLSearchParams('index=sp500&provider=sol&monthly=50&years=15'))?.text,
+      ).toContain('SOL 미국S&P500 실부담 0.141%');
+
+      // 5. productive-isa: youth, national_growth (general), 100% US ETF, and ineligible fin_tax=1
+      const genIsa = calculateProductiveIsa({ age: 38, salaryMan: 7_000, annualBudgetMan: 2_000, usEtfSharePct: 80 });
+      expect(
+        computeInstantVerdict('productive-isa', new URLSearchParams('age=38&salary=7000&annual=2000&us_pct=80'))?.text,
+      ).toContain(genIsa.eligibility.tierLabel);
+      expect(
+        computeInstantVerdict('productive-isa', new URLSearchParams('age=38&salary=7000&annual=2000&us_pct=100')),
+      ).toEqual({ text: '국민성장형 생산적금융 ISA · 미국 ETF 100%는 기존 ISA 유지', tone: 'default' });
+      expect(computeInstantVerdict('productive-isa', new URLSearchParams('fin_tax=1'))).toEqual({
+        text: '가입 제한 (금융소득종합과세) · 연금저축·일반계좌 검토',
+        tone: 'pressure',
+      });
+
+      // 6. dependent-1m-check: over 100만 (Week 4 spouse + non-stock unfixable) and under/exact 100만
+      const w4Dep = resolveSocialLandingContext({
+        toolId: 'dependent-1m-check',
+        searchParams: new URLSearchParams('rel=spouse&gain=150&loss=0&bracket=26.4&utm_source=threads&utm_medium=social'),
+      });
+      expect(w4Dep).toMatchObject({
+        isThreads: true,
+        instantVerdict: '기본공제 탈락 · 추가 세부담 40만 원 (손실 50만 원 상계 시 유지)',
+        instantVerdictTone: 'pressure',
+      });
+      expect(
+        computeInstantVerdict('dependent-1m-check', new URLSearchParams('rel=parent&gain=0&other=150&bracket=26.4')),
+      ).toEqual({ text: '기본공제 탈락 · 추가 세부담 40만 원 (손익통산 복구 불가)', tone: 'pressure' });
+      expect(
+        computeInstantVerdict('dependent-1m-check', new URLSearchParams('rel=spouse&gain=80&loss=0&div=800&bracket=26.4')),
+      ).toEqual({ text: '기본공제 유지 · 100만 한도 여유 20만 원', tone: 'benefit' });
+      expect(
+        computeInstantVerdict('dependent-1m-check', new URLSearchParams('rel=child&gain=100&loss=0&bracket=26.4')),
+      ).toEqual({ text: '기본공제 유지 · 100만 원 한도 도달 (추가 여유 0원)', tone: 'benefit' });
     });
   });
 });
