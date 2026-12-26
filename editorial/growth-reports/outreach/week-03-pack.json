@@ -1,0 +1,254 @@
+{
+  "schemaVersion": 1,
+  "weekNumber": 3,
+  "weekCode": "w03",
+  "generatedDate": "2027-01-02",
+  "prodUrl": "https://roundfolio.net",
+  "targetDeadline": "2027-03-31",
+  "northStarTargetDau": 100,
+  "complianceChecklist": [
+    {
+      "id": "off_duty_hours_only",
+      "label": "근무 외 시간 실행 확인",
+      "detail": "초안 수정, 블로그 게시, 주식 카페 답변, 쓰레드 게시는 모두 출근 전·점심시간·퇴근 후 또는 주말에만 진행한다.",
+      "required": true
+    },
+    {
+      "id": "no_civil_servant_identity",
+      "label": "현직 공무원 신분과 직무 정보 미노출",
+      "detail": "본문·프로필·댓글 어디에도 공무원 신분, 소속 기관, 내부 업무 사례, 허위 금융 전문가 직함을 적지 않는다.",
+      "required": true
+    },
+    {
+      "id": "legacy_blog_profile_audit",
+      "label": "기존 운영 블로그 과거 글과 프로필 1회 사전 점검",
+      "detail": "기존 네이버 블로그·티스토리의 프로필 소개, 닉네임, 과거 게시물에 직무·기관 흔적이 남아 있지 않은지 1회 확인한다.",
+      "required": true
+    },
+    {
+      "id": "exclude_workplace_tag_channels",
+      "label": "블라인드 등 직장 태그 채널 영구 제외",
+      "detail": "소속·직장이 자동 표기되는 블라인드, 직장 인증 커뮤니티, 기관 내부망에는 사이트 링크와 홍보 글을 일절 올리지 않는다.",
+      "required": true
+    },
+    {
+      "id": "official_source_and_as_of_check",
+      "label": "공식 출처와 세법 기준일 확인",
+      "detail": "국세청·소득세법·금융투자협회·기획재정부 1차 출처 기준일(2027-01-02)을 표기하고, 종목 추천이나 매매 권유로 오인될 문구를 뺀다.",
+      "required": true
+    }
+  ],
+  "excludedChannels": [
+    "블라인드 (Blind)",
+    "직장·공무원 인증 게시판",
+    "소속 기관 내부망 및 업무 메신저"
+  ],
+  "bridgeBlogDrafts": [
+    {
+      "id": "blog-01-scenario-fifo-vs-avg",
+      "slug": "us-stock-tax-fifo-vs-moving-average",
+      "hubPath": "/tools/scenarios",
+      "title": "해외주식 선입선출 253만 원 대 이동평균 99만 원 부분 매도 세금 차이",
+      "targetKeywords": [
+        "해외주식 선입선출 이동평균 차이",
+        "증권사별 미국주식 양도세 계산방식",
+        "미국주식 부분매도 양도세"
+      ],
+      "asOfDate": "2026-12-26",
+      "officialSource": "소득세법 시행령 제162조의2 및 국세청 (https://www.law.go.kr/)",
+      "utmUrl": "https://roundfolio.net/tools/scenarios/us-stock-tax-fifo-vs-moving-average?utm_source=bridge_blog&utm_medium=post&utm_campaign=w03_scenario_fifo_vs_avg",
+      "ctaLabel": "내 조건으로 직접 계산해 보기",
+      "bodyMarkdown": "같은 미국주식을 100달러, 150달러, 200달러에 각 100주씩 산 뒤 200달러에서 100주만 팔면 증권사 취득가 계산 방식에 따라 당해 양도세가 **253만 원**과 **99만 원**으로 154만 원 벌어진다.\n\n## 100주 부분 매도와 300주 전량 매도 세금 비교\n\n| 산정 방식 | 적용 매수단가 | 양도차익 (환율 1,400원) | 예상 양도세 |\n|---|---|---:|---:|\n| 선입선출법 (100주 부분) | 100달러 (최초 매수분) | 1,400만 원 | 253만 원 |\n| 이동평균법 (100주 부분) | 150달러 (전체 평균) | 700만 원 | 99만 원 |\n| 300주 한 해 전량 매도 | 총 원가 6,300만 원 | 2,100만 원 | 407만 원 (동일) |\n\n## 계속성 원칙과 증권사별 기본 산정 방식\n\n300주를 한 해에 전부 팔면 두 방식 모두 세금이 407만 원으로 같아지지만, 해마다 250만 원 공제 안쪽에서 일부만 꺼내 쓰는 우상향 적립식에서는 이동평균 쪽이 당해 과세 차익을 천천히 나눠 인식한다. 다만 한 번 신고에 쓴 방식은 계속성 원칙에 따라 해마다 임의로 바꿀 수 없고, 복수 증권사 이용 시 합산 신고 기준을 통일해야 한다.\n\n- [내 조건으로 직접 계산해 보기 (선입선출 대 이동평균 100주 부분 매도 시나리오)](https://roundfolio.net/tools/scenarios/us-stock-tax-fifo-vs-moving-average?utm_source=bridge_blog&utm_medium=post&utm_campaign=w03_scenario_fifo_vs_avg)\n- 출처 및 기준일: 소득세법 시행령 제162조의2·국세청, 2026-12-26 기준 (환율 1,400원 가정)."
+    },
+    {
+      "id": "blog-02-scenario-sp500-5-providers",
+      "slug": "us-etf-sp500-real-cost-5-providers",
+      "hubPath": "/tools/scenarios",
+      "title": "미국 S&P500 ETF 5사 실부담비용률 ACE 0.085%부터 SOL 0.141% 비교",
+      "targetKeywords": [
+        "S&P500 ETF 5사 실부담비용",
+        "ACE TIGER KODEX S&P500 비교",
+        "ETF 갈아타기 손익분기"
+      ],
+      "asOfDate": "2026-12-26",
+      "officialSource": "금융투자협회 전자공시 (https://dis.kofia.or.kr/)",
+      "utmUrl": "https://roundfolio.net/tools/scenarios/us-etf-sp500-real-cost-5-providers?utm_source=bridge_blog&utm_medium=post&utm_campaign=w03_scenario_sp500_5_providers",
+      "ctaLabel": "내 조건으로 직접 계산해 보기",
+      "bodyMarkdown": "국내상장 미국 S&P500 ETF는 표면 총보수가 0.0047%~0.0068%로 엇비슷하지만, 기타비용과 매매중개수수료율을 더한 **실부담비용률**은 ACE 0.085%부터 SOL 0.141%까지 차이가 난다.\n\n## 환노출 S&P500 ETF 5사 실부담비용률 비교표\n\n| 상품명 | 표면 총보수 | 실부담비용률 | 특징 |\n|---|---:|---:|---|\n| ACE 미국S&P500 | 0.0047% | 0.085% | 5사 중 실부담 최저 |\n| TIGER 미국S&P500 | 0.0068% | 0.095% | 대형 순자산 유동성 |\n| RISE 미국S&P500 | 0.0047% | 0.097% | 표면 총보수 최저권 |\n| KODEX 미국S&P500 | 0.0062% | 0.108% | 매매중개수수료 반영 |\n| SOL 미국S&P500 | 0.0500% | 0.141% | 월배당 분배 구조 |\n\n## 0.01%p 차이 갈아타기 손익분기와 계좌 배치\n\n신규 적립은 실부담비용률이 낮은 상품을 고르면 되지만, 일반 계좌에서 이미 수익이 쌓인 기존 S&P500 ETF를 0.01~0.02%p 아끼겠다고 전량 매도해 갈아타면 **배당소득세 15.4% 과세**와 호가 스프레드가 즉시 발생해 15년 수수료 절감액보다 손실이 커진다. 기존 보유분은 유지하고 신규 매수분부터 연금저축·ISA 계좌에 채우는 편이 세후 잔고를 더 크게 바꾼다.\n\n- [내 조건으로 직접 계산해 보기 (미국 S&P500 ETF 5사 실부담비용률 시나리오)](https://roundfolio.net/tools/scenarios/us-etf-sp500-real-cost-5-providers?utm_source=bridge_blog&utm_medium=post&utm_campaign=w03_scenario_sp500_5_providers)\n- 출처 및 기준일: 금융투자협회 전자공시(환노출형), 2026-12-26 기준 (매매중개수수료율은 분기별 변동)."
+    },
+    {
+      "id": "blog-03-scenario-youth-dual-isa",
+      "slug": "productive-isa-youth-dual-account",
+      "hubPath": "/tools/scenarios",
+      "title": "만 29세 청년형 생산적금융 ISA 소득공제 200만 원과 기존 ISA 2계좌 배분",
+      "targetKeywords": [
+        "청년형 생산적금융 ISA 소득공제",
+        "만 29세 ISA 2계좌 배분",
+        "생산적금융 ISA 미국 ETF"
+      ],
+      "asOfDate": "2026-12-26",
+      "officialSource": "기획재정부 및 2026-12-02 국회 통과 조세특례제한법 (https://www.moef.go.kr/)",
+      "utmUrl": "https://roundfolio.net/tools/scenarios/productive-isa-youth-dual-account?utm_source=bridge_blog&utm_medium=post&utm_campaign=w03_scenario_youth_dual_isa",
+      "ctaLabel": "내 조건으로 직접 계산해 보기",
+      "bodyMarkdown": "2027년 1월 시행되는 **청년형 생산적금융 ISA**(만 15~34세, 총급여 7,500만 원 이하)는 납입액의 10%(연 최대 200만 원) 소득공제와 이자·배당 전액 비과세를 제공한다. 다만 미국 지수 ETF를 담을 수 없어 기존 중개형 ISA와 **2계좌 중복 배분**을 따져야 한다.\n\n## 만 29세 연봉 5,500만 원 연 2,000만 원 배분 비교표\n\n| 배분 방식 | 기존 중개형 ISA (미국) | 청년형 생산적금융 (국내) | 연간 소득공제 | 연 예상 환급액 |\n|---|---:|---:|---:|---|\n| 기존 중개형 ISA 단독 | 2,000만 원 | 0원 | 0원 | 0원 (비과세 200만 초과 9.9%) |\n| 2계좌 중복 (미국 60%) | 1,200만 원 | 800만 원 | 80만 원 | 13만 2,000원 + 국내 전액 비과세 |\n| 청년형 집중 (국내 100%) | 0원 | 2,000만 원 | 200만 원 | 33만 원 (세율 26.4% 시 52만 8,000원) |\n\n## 미국 ETF 60% 비중을 지키면서 공제 챙기는 순서\n\n연봉 5,500만 원(한계세율 16.5% 추정) 투자자가 미국 비중 60%를 유지하려면 기존 중개형 ISA에 1,200만 원을 넣어 미국 S&P500·나스닥100 ETF를 모으고, 국내 배당주·국내 주식형 몫 800만 원만 청년형 생산적금융 ISA에 배정해 소득공제 80만 원(연 13만 2,000원 환급)과 국내 배당 전액 비과세를 동시에 챙길 수 있다.\n\n- [내 조건으로 직접 계산해 보기 (만 29세 청년형 생산적금융 ISA 2계좌 배분 시나리오)](https://roundfolio.net/tools/scenarios/productive-isa-youth-dual-account?utm_source=bridge_blog&utm_medium=post&utm_campaign=w03_scenario_youth_dual_isa)\n- 출처 및 기준일: 조세특례제한법 개정안(2026-12-02 국회 통과), 2026-12-26 기준 (직전 3개년 금융소득종합과세 대상자 가입 제한)."
+    }
+  ],
+  "stockCafePacks": [
+    {
+      "id": "cafe-01-scenario-fifo-vs-avg",
+      "slug": "us-stock-tax-fifo-vs-moving-average",
+      "topicLabel": "해외주식 선입선출과 이동평균 100주 부분 매도 세금 비교",
+      "hubPath": "/tools/scenarios",
+      "asOfDate": "2026-12-26",
+      "officialSource": "소득세법 시행령 제162조의2·국세청 (2026-12-26 확인)",
+      "trackALinkAllowed": {
+        "title": "미국주식 선입선출 vs 이동평균 100주 부분 매도 154만 원 격차표",
+        "targetQuestions": [
+          "키움·미래에셋 선입선출이랑 삼성·토스 이동평균 세금이 얼마나 다른가요?",
+          "전량 매도할 때도 선입선출과 이동평균 세금이 다른가요?"
+        ],
+        "presetSummary": "100·150·200달러 각 100주 매수 후 200달러 100주 매도 시나리오",
+        "utmUrl": "https://roundfolio.net/tools/scenarios/us-stock-tax-fifo-vs-moving-average?utm_source=stock_cafe&utm_medium=post&utm_campaign=w03_scenario_fifo_vs_avg",
+        "bodyMarkdown": "같은 종목을 같은 가격에 100주 팔았는데 증권사 예상 양도세가 두 배 넘게 차이 나는 까닭은 **선입선출법**과 **이동평균법** 차이입니다. 환율 1,400원 기준 수치만 모았습니다.\n\n| 산정 방식 | 적용 매수단가 | 양도차익 (환율 1,400원) | 예상 양도세 |\n|---|---|---:|---:|\n| 선입선출법 (100주 부분) | 100달러 (최초 매수분) | 1,400만 원 | 253만 원 |\n| 이동평균법 (100주 부분) | 150달러 (전체 평균) | 700만 원 | 99만 원 |\n| 300주 한 해 전량 매도 | 총 원가 6,300만 원 | 2,100만 원 | 407만 원 (동일) |\n\n### 부분 매도와 전량 매도 핵심 체크\n- 우상향 적립식 부분 매도: 선입선출은 최저가 물량이 먼저 팔려 당해 세금이 크고, 하락장 물타기 뒤 매도는 반대로 선입선출이 유리합니다.\n- 300주 전량 매도 시 총 취득원가가 같아져 두 방식의 총 세금은 **407만 원**으로 완전히 동일합니다.\n- 한 번 선택한 방식은 해마다 갈아탈 수 없으므로(계속성 원칙) 5월 복수 증권사 합산 신고 전 기준을 맞춰야 합니다.\n\n남은 200주 추후 매도 비교표와 계산기 연동까지 한 번에 보실 분: https://roundfolio.net/tools/scenarios/us-stock-tax-fifo-vs-moving-average?utm_source=stock_cafe&utm_medium=post&utm_campaign=w03_scenario_fifo_vs_avg"
+      },
+      "trackBNoLink": {
+        "title": "미국주식 선입선출과 이동평균 100주 부분 매도 세금 요약표",
+        "targetQuestions": [
+          "증권사마다 미국주식 양도세 계산 방식이 다른가요?",
+          "선입선출에서 이동평균으로 매년 바꿔 신고할 수 있나요?"
+        ],
+        "searchKeywords": [
+          "라운드 선입선출 이동평균 비교",
+          "소득세법 시행령 제162조의2 취득가액"
+        ],
+        "bodyMarkdown": "소득세법은 먼저 산 주식이 먼저 팔린다고 보는 선입선출법을 원칙으로 두되 이동평균법의 계속 적용도 인정합니다. 100·150·200달러 각 100주 매수 후 200달러 100주 매도(환율 1,400원) 비교표입니다.\n\n| 산정 방식 | 적용 매수단가 | 양도차익 (환율 1,400원) | 예상 양도세 |\n|---|---|---:|---:|\n| 선입선출법 (100주 부분) | 100달러 (최초 매수분) | 1,400만 원 | 253만 원 |\n| 이동평균법 (100주 부분) | 150달러 (전체 평균) | 700만 원 | 99만 원 |\n| 300주 한 해 전량 매도 | 총 원가 6,300만 원 | 2,100만 원 | 407만 원 (동일) |\n\n### 증권사 합산 신고와 계속성 원칙 체크\n- 100주 부분 매도 당해 세금 격차는 253만 원 대 99만 원으로 154만 원이지만, 300주 전량 매도 시 총 세금은 407만 원으로 같습니다.\n- 연말 250만 원 비과세 한도에 맞춰 팔 때 선입선출 증권사는 앱 평균단가가 아니라 최초 매수 건별 단가와 환율을 확인해야 합니다.\n- 타사 대체입고 시 원래 매수단가와 결제일 환율이 누락되지 않았는지 잔고 화면을 꼭 대조해야 합니다.\n\n남은 200주 분할 매도 시나리오와 증권사별 차이까지 확인하려면 검색창에 \"라운드 선입선출 이동평균 비교\"를 검색해 보실 수 있습니다."
+      }
+    },
+    {
+      "id": "cafe-02-scenario-sp500-5-providers",
+      "slug": "us-etf-sp500-real-cost-5-providers",
+      "topicLabel": "국내상장 S&P500 ETF 5사 실부담비용률과 15년 누적 비용 비교",
+      "hubPath": "/tools/scenarios",
+      "asOfDate": "2026-12-26",
+      "officialSource": "금융투자협회 전자공시 (2026-12-26 확인)",
+      "trackALinkAllowed": {
+        "title": "국내상장 S&P500 ETF 5사 실부담비용률과 갈아타기 손익분기 표",
+        "targetQuestions": [
+          "TIGER S&P500 들고 있는데 ACE로 갈아타는 게 이득인가요?",
+          "S&P500 ETF 5사 실제 수수료 순위가 어떻게 되나요?"
+        ],
+        "presetSummary": "S&P500 5사 공시 실부담비용률 · 월 50만 원 · 15년 적립 시나리오",
+        "utmUrl": "https://roundfolio.net/tools/scenarios/us-etf-sp500-real-cost-5-providers?utm_source=stock_cafe&utm_medium=post&utm_campaign=w03_scenario_sp500_5_providers",
+        "bodyMarkdown": "표면 총보수 0.0047%만 보고 고르면 실제 비용 순위와 어긋납니다. 금융투자협회 전자공시(환노출형) 기준 S&P500 5사 실부담비용률과 갈아타기 주의점을 묶었습니다.\n\n| 상품명 | 표면 총보수 | 실부담비용률 | 특징 |\n|---|---:|---:|---|\n| ACE 미국S&P500 | 0.0047% | 0.085% | 5사 중 실부담 최저 |\n| TIGER 미국S&P500 | 0.0068% | 0.095% | 대형 순자산 유동성 |\n| RISE 미국S&P500 | 0.0047% | 0.097% | 표면 총보수 최저권 |\n| KODEX 미국S&P500 | 0.0062% | 0.108% | 매매중개수수료 반영 |\n| SOL 미국S&P500 | 0.0500% | 0.141% | 월배당 분배 구조 |\n\n### 갈아타기 전 확인할 2가지 기준\n- 0.01%p 차이는 1억 원 보유 기준 연 1만 원 정도이며, 분기별 매매중개수수료율에 따라 순위가 소폭 뒤바뀝니다.\n- 일반 위탁계좌에서 국내상장 미국 ETF를 팔면 매매차익에 15.4% 배당소득세가 즉시 붙어 0.02%p 절감분보다 손실이 큽니다.\n- 기존 물량은 유지하고 신규 적립분부터 절세계좌(ISA·연금저축)에서 비교해 담는 편이 실익이 큽니다.\n\n월 50만 원 15년 누적 비용 차이와 계좌 비교까지 한 번에 보실 분: https://roundfolio.net/tools/scenarios/us-etf-sp500-real-cost-5-providers?utm_source=stock_cafe&utm_medium=post&utm_campaign=w03_scenario_sp500_5_providers"
+      },
+      "trackBNoLink": {
+        "title": "국내상장 S&P500 ETF 5사 실부담비용률과 갈아타기 기준 요약표",
+        "targetQuestions": [
+          "ACE랑 TIGER S&P500 수수료 차이가 15년이면 얼마나 나나요?",
+          "환헤지(H) 상품도 공시 실부담비용률만 보면 되나요?"
+        ],
+        "searchKeywords": [
+          "라운드 S&P500 5사 실부담비용",
+          "금융투자협회 ETF 실부담비용률"
+        ],
+        "bodyMarkdown": "국내상장 환노출 S&P500 ETF 5사의 표면 총보수와 금융투자협회 공시 **실부담비용률** 비교표입니다. 실부담비용률은 매일 ETF 순자산가치(NAV)에서 자동 차감됩니다.\n\n| 상품명 | 표면 총보수 | 실부담비용률 | 특징 |\n|---|---:|---:|---|\n| ACE 미국S&P500 | 0.0047% | 0.085% | 5사 중 실부담 최저 |\n| TIGER 미국S&P500 | 0.0068% | 0.095% | 대형 순자산 유동성 |\n| RISE 미국S&P500 | 0.0047% | 0.097% | 표면 총보수 최저권 |\n| KODEX 미국S&P500 | 0.0062% | 0.108% | 매매중개수수료 반영 |\n| SOL 미국S&P500 | 0.0500% | 0.141% | 월배당 분배 구조 |\n\n### 실부담비용과 환헤지 체크포인트\n- 1억 원 보유 시 연간 실부담은 ACE 8.5만 원, TIGER 9.5만 원, KODEX 10.8만 원, SOL 14.1만 원입니다.\n- 환헤지(H) 상품은 공시 실부담비용률 외에 한미 금리차에 따른 환헤지 비용이 수익률에서 매일 추가 차감됩니다.\n- 일반 계좌 보유분을 0.01~0.02%p 차이로 전량 교체하면 15.4% 과세와 스프레드 손실이 더 크므로 신규 매수분만 조정하는 편이 안전합니다.\n\n월 50만 원 15년 적립 시 5사 최종 잔고 격차와 갈아타기 손익분기를 보려면 검색창에 \"라운드 S&P500 5사 실부담비용\"을 검색해 확인해 보실 수 있습니다."
+      }
+    },
+    {
+      "id": "cafe-03-scenario-youth-dual-isa",
+      "slug": "productive-isa-youth-dual-account",
+      "topicLabel": "만 29세 청년형 생산적금융 ISA 소득공제와 기존 ISA 중복 배분",
+      "hubPath": "/tools/scenarios",
+      "asOfDate": "2026-12-26",
+      "officialSource": "2026-12-02 국회 통과 조세특례제한법 (2026-12-26 확인)",
+      "trackALinkAllowed": {
+        "title": "만 29세 청년형 생산적금융 ISA와 기존 ISA 2계좌 중복 배분 계산표",
+        "targetQuestions": [
+          "청년형 생산적금융 ISA 나오면 기존 중개형 ISA 해지해야 하나요?",
+          "미국 ETF 비중 60% 유지하면서 청년형 소득공제 받는 법 있나요?"
+        ],
+        "presetSummary": "만 29세 · 총급여 5,500만 원 · 연 2,000만 원 · 미국 ETF 60% 시나리오",
+        "utmUrl": "https://roundfolio.net/tools/scenarios/productive-isa-youth-dual-account?utm_source=stock_cafe&utm_medium=post&utm_campaign=w03_scenario_youth_dual_isa",
+        "bodyMarkdown": "2027년 시행 청년형 생산적금융 ISA는 기존 중개형 ISA를 깨지 않고 **중복 개설**이 가능합니다. 만 29세·연봉 5,500만 원·연 2,000만 원 투자 시 3가지 배분 수치입니다.\n\n| 배분 방식 | 기존 중개형 ISA (미국) | 청년형 생산적금융 (국내) | 연간 소득공제 | 연 예상 환급액 |\n|---|---:|---:|---:|---|\n| 기존 중개형 ISA 단독 | 2,000만 원 | 0원 | 0원 | 0원 (비과세 200만 초과 9.9%) |\n| 2계좌 중복 (미국 60%) | 1,200만 원 | 800만 원 | 80만 원 | 13만 2,000원 + 국내 전액 비과세 |\n| 청년형 집중 (국내 100%) | 0원 | 2,000만 원 | 200만 원 | 33만 원 (세율 26.4% 시 52만 8,000원) |\n\n### 청년형 소득공제 환급 검산 공식\n- 청년형 요건: 만 15~34세(병역 최대 6년 차감) + 총급여 7,500만 원 이하 (직전 3개년 금융소득종합과세 대상자 제외)\n- 연 환급액 추정 = 청년형 납입액 × 10%(한도 200만 원) × 지방세 포함 한계세율 (16.5% 구간 최대 33만 원, 26.4% 구간 최대 52만 8,000원)\n- 미국 지수 ETF는 생산적금융 ISA 편입 불가하므로 기존 중개형 ISA와 투트랙으로 역할을 나누는 편이 유리합니다.\n\n만 29세 2계좌 중복 배분 상세표와 본인 연봉 시뮬레이션을 바로 보실 분: https://roundfolio.net/tools/scenarios/productive-isa-youth-dual-account?utm_source=stock_cafe&utm_medium=post&utm_campaign=w03_scenario_youth_dual_isa"
+      },
+      "trackBNoLink": {
+        "title": "만 29세 청년형 생산적금융 ISA 소득공제와 기존 ISA 중복 배분 요약표",
+        "targetQuestions": [
+          "만 29세 연봉 5,500만 원이면 청년형 생산적금융 ISA 환급 얼마인가요?",
+          "청년형 생산적금융 ISA에서 미국 S&P500 살 수 있나요?"
+        ],
+        "searchKeywords": [
+          "라운드 청년형 생산적금융 ISA 배분",
+          "조세특례제한법 생산적금융 ISA 소득공제"
+        ],
+        "bodyMarkdown": "2027년 1월 시행 청년형 생산적금융 ISA는 기존 중개형 ISA와 **중복 보유**가 가능하며, 미국 ETF는 기존 ISA에 두고 국내 자산만 청년형에 배분해 공제를 챙길 수 있습니다.\n\n| 배분 방식 | 기존 중개형 ISA (미국) | 청년형 생산적금융 (국내) | 연간 소득공제 | 연 예상 환급액 |\n|---|---:|---:|---:|---|\n| 기존 중개형 ISA 단독 | 2,000만 원 | 0원 | 0원 | 0원 (비과세 200만 초과 9.9%) |\n| 2계좌 중복 (미국 60%) | 1,200만 원 | 800만 원 | 80만 원 | 13만 2,000원 + 국내 전액 비과세 |\n| 청년형 집중 (국내 100%) | 0원 | 2,000만 원 | 200만 원 | 33만 원 (세율 26.4% 시 52만 8,000원) |\n\n### 2계좌 배분과 가입 제한 자가 검산\n- 800만 원 청년형 배분 시 소득공제 80만 원(16.5% 구간 연 13만 2,000원 환급) + 국내 이자·배당 전액 비과세\n- 2,000만 원 전액 청년형 배분 시 최대 200만 원 소득공제(16.5% 33만 원, 26.4% 52만 8,000원)이나 미국 ETF 비중을 포기해야 합니다.\n- 병역 기간은 만 34세 기준에서 최대 6년까지 차감되며, 금융사별 출시 일정은 2027년 공지를 확인해야 합니다.\n\n본인 나이와 연봉, 미국 ETF 목표 비중에 맞춘 2계좌 배분표를 확인하려면 검색창에 \"라운드 청년형 생산적금융 ISA 배분\"을 검색해 바로 보실 수 있습니다."
+      }
+    }
+  ],
+  "threadsPacks": [
+    {
+      "id": "threads-01-03-dividend-tax-nhis-cliff",
+      "slug": "03-dividend-tax-nhis-cliff",
+      "hubPath": "/tools/dividend-tax",
+      "topicLabel": "배당소득 2,000만 원 종합과세와 2026 건보료 피부양자 탈락선",
+      "asOfDate": "2026-12-26",
+      "officialSource": "국민건강보험공단 2026년 요율 및 소득세법 제62조",
+      "presetSummary": "국내 배당 600만 원, 미국 배당 1,600만 원, 타 소득 0원, 피부양자 조건",
+      "post1Main": {
+        "hookLine": "연 배당 2,200만 원 받으면 추가 소득세는 0원이어도 건보료가 연 179만 원 넘게 붙습니다.",
+        "bodyText": "연 배당 2,200만 원 받으면 추가 소득세는 0원이어도 건보료가 연 179만 원 넘게 붙습니다.\n\n2026년 건보료율 7.19%와 장기요양보험료를 합친 실효 부담률은 약 8.13%입니다. 이자와 배당이 연 1,000만 원을 1원만 넘겨도 전액이 건보료 소득에 합산됩니다.\n\n- 피부양자 일반 합산 소득 2,000만 원 초과 시 탈락 (지역가입 전환 시 재산보험료 추가)\n- 피부양자 재산과표 5.4억 초과~9억 이하는 연 1,000만 원만 넘겨도 즉시 탈락\n- 해외주식 양도차익과 중개형 ISA 수익은 건보료 소득 산정에서 제외\n\n자격별 탈락선과 1,000만 원 절벽 구간은 카드에 담았습니다.\n기준 국민건강보험공단·소득세법 제62조 (2026-12-26)",
+        "attachedCards": {
+          "aspect4x3Path": "editorial/growth-reports/threads/cards/03-dividend-tax-nhis-cliff-4x3.png",
+          "aspect4x5Path": "editorial/growth-reports/threads/cards/03-dividend-tax-nhis-cliff-4x5.png",
+          "recommendedRatio": "4:5"
+        }
+      },
+      "post2Reply": {
+        "ctaText": "국내와 미국 배당 금액, 건보 자격을 넣으면 추가 종합소득세와 피부양자 유지 여부를 바로 확인할 수 있습니다.",
+        "utmUrl": "https://roundfolio.net/tools/dividend-tax?kr=600&us=1600&int=0&other=0&ins=dependent&utm_source=threads&utm_medium=post&utm_campaign=w03_03-dividend-tax-nhis-cliff",
+        "replyText": "국내와 미국 배당 금액, 건보 자격을 넣으면 추가 종합소득세와 피부양자 유지 여부를 바로 확인할 수 있습니다.\nhttps://roundfolio.net/tools/dividend-tax?kr=600&us=1600&int=0&other=0&ins=dependent&utm_source=threads&utm_medium=post&utm_campaign=w03_03-dividend-tax-nhis-cliff"
+      }
+    },
+    {
+      "id": "threads-02-05-productive-isa-2027",
+      "slug": "05-productive-isa-2027",
+      "hubPath": "/tools/productive-isa",
+      "topicLabel": "2027 생산적금융 ISA와 기존 중개형 ISA 중복 보유와 배분",
+      "asOfDate": "2026-12-26",
+      "officialSource": "조세특례제한법 개정안 2026-12-02 국회 통과",
+      "presetSummary": "만 29세, 총급여 5,500만 원, 연 2,000만 원 납입, 미국 ETF 비중 60%",
+      "post1Main": {
+        "hookLine": "2027년 생산적금융 ISA가 나와도 기존 중개형 ISA를 해지하면 미국 ETF 담을 자리가 사라집니다.",
+        "bodyText": "2027년 생산적금융 ISA가 나와도 기존 중개형 ISA를 해지하면 미국 ETF 담을 자리가 사라집니다.\n\n새 생산적금융 ISA는 기존 계좌와 2계좌 중복 보유가 가능하지만 국내 주식과 펀드 전용이라 미국 지수 ETF를 담을 수 없습니다.\n\n- 기존 중개형 ISA 연 2,000만 원, 일반형 200만·서민형 400만 비과세 후 9.9% 분리과세 (미국 ETF 가능)\n- 2027 생산적금융 ISA 연 2,000만 원, 이자·배당 전액 비과세 (국내 자산 전용)\n- 청년형(만 15~34세, 총급여 7,500만 원 이하) 납입액 10% 연 최대 200만 원 소득공제\n\n두 ISA 혜택과 투트랙 배분표는 카드에 담았습니다.\n기준 조세특례제한법 개정안 (2026-12-26)",
+        "attachedCards": {
+          "aspect4x3Path": "editorial/growth-reports/threads/cards/05-productive-isa-2027-4x3.png",
+          "aspect4x5Path": "editorial/growth-reports/threads/cards/05-productive-isa-2027-4x5.png",
+          "recommendedRatio": "4:5"
+        }
+      },
+      "post2Reply": {
+        "ctaText": "나이와 연봉, 미국 ETF 목표 비중을 넣으면 두 ISA 계좌 최적 배분과 청년형 소득공제 환급액이 바로 나옵니다.",
+        "utmUrl": "https://roundfolio.net/tools/productive-isa?age=29&salary=5500&annual=2000&us_pct=60&utm_source=threads&utm_medium=post&utm_campaign=w03_05-productive-isa-2027",
+        "replyText": "나이와 연봉, 미국 ETF 목표 비중을 넣으면 두 ISA 계좌 최적 배분과 청년형 소득공제 환급액이 바로 나옵니다.\nhttps://roundfolio.net/tools/productive-isa?age=29&salary=5500&annual=2000&us_pct=60&utm_source=threads&utm_medium=post&utm_campaign=w03_05-productive-isa-2027"
+      }
+    }
+  ],
+  "feedbackLoop": {
+    "recordMaturationCommands": [
+      "npm run rsi:growth -- --record-maturation --share-note \"w03 기존 블로그 브리지 3편 게시\" --outreach-log \"w03_bridge_blog\"",
+      "npm run rsi:growth -- --record-maturation --share-note \"w03 주식 카페 가치 우선 정리글 게시\" --outreach-log \"w03_stock_cafe\"",
+      "npm run rsi:growth -- --record-maturation --share-note \"w03 쓰레드 2부작 2세트 게시\" --outreach-log \"w03_threads\""
+    ],
+    "ga4CheckCommands": [
+      "npm run analytics:remote -- --days 7",
+      "npm run rsi:growth -- --days 7"
+    ],
+    "metricsToReview": [
+      "GA4 7일 평균 한국 실유저 DAU (koreaHuman7dAvgDau, 봇 제외)",
+      "네이버 검색 유입 (naverSearchBreakdown PC vs 모바일 세션·참여율)",
+      "외부 브리지 블로그, 주식 카페, 쓰레드 유입 (outreachBreakdown.bridge_blog, stock_cafe, threads)",
+      "도구 상호작용 및 공유 이벤트 (toolInteractionEvents, shareEvents)"
+    ],
+    "nextWeekOptimizationRule": "다음 주 실행팩에서는 이번 주 참여 세션과 도구 실행 전환이 가장 높았던 주제와 채널 비중을 확대하고, 노출 대비 클릭이 낮은 키워드의 표와 제목을 교체한다."
+  }
+}

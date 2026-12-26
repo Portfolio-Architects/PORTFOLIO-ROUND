@@ -1,0 +1,44 @@
+# 라운드 쓰레드 카드 운영표
+
+`roundfolio.net` 세금 계산기 6종에 대응하는 쓰레드 정보 카드 12장(4x5 세로형 1080×1350, 4x3 가로형 1200×900)과 3주 순환 슬롯, 프리셋 UTM 링크를 묶은 운영 참고표다.
+
+## 계산기별 카드와 순환 슬롯
+
+모바일 피드에서는 4x5 카드를 기본으로 첨부하고, 가로 미리보기가 필요한 경우에만 4x3 카드를 쓴다. 4주차 이후 순환 시 `utm_campaign` 접두어는 해당 주차(`w04_`, `w05_`, `w06_`)로 자동 갱신된다.
+
+| 슬롯 | 계산기 | 모바일 카드 (4x5) | 가로 카드 (4x3) | 프리셋 UTM 링크 |
+|---|---|---|---|---|
+| W01 (W04 반복) | 미국 ETF 실부담비용 (`/tools/us-etf-real-cost`) | `cards/04-us-etf-real-cost-5-4x5.png` | `cards/04-us-etf-real-cost-5-4x3.png` | `https://roundfolio.net/tools/us-etf-real-cost?index=sp500&monthly=50&years=15&utm_source=threads&utm_medium=post&utm_campaign=w01_04-us-etf-real-cost-5` |
+| W01 (W04 반복) | 부양가족 100만 원 판정 (`/tools/dependent-1m-check`) | `cards/06-dependent-1m-trap-4x5.png` | `cards/06-dependent-1m-trap-4x3.png` | `https://roundfolio.net/tools/dependent-1m-check?rel=child&child_count=1&gain=180&loss=0&bracket=26.4&utm_source=threads&utm_medium=post&utm_campaign=w01_06-dependent-1m-trap` |
+| W02 (W05 반복) | 해외주식 양도소득세 (`/tools/us-stock-tax`) | `cards/01-us-stock-tax-250m-4x5.png` | `cards/01-us-stock-tax-250m-4x3.png` | `https://roundfolio.net/tools/us-stock-tax?gain=1000&loss=500&tlh=1&split=1&utm_source=threads&utm_medium=post&utm_campaign=w02_01-us-stock-tax-250m` |
+| W02 (W05 반복) | 연금저축 IRP ISA 비교 (`/tools/tax-saving-accounts`) | `cards/02-tax-saving-accounts-900m-4x5.png` | `cards/02-tax-saving-accounts-900m-4x3.png` | `https://roundfolio.net/tools/tax-saving-accounts?preset=sp500&monthly=50&years=15&strategy=combo_optimal&utm_source=threads&utm_medium=post&utm_campaign=w02_02-tax-saving-accounts-900m` |
+| W03 (W06 반복) | 배당소득세 건보료 (`/tools/dividend-tax`) | `cards/03-dividend-tax-nhis-cliff-4x5.png` | `cards/03-dividend-tax-nhis-cliff-4x3.png` | `https://roundfolio.net/tools/dividend-tax?kr=600&us=1600&int=0&other=0&ins=dependent&utm_source=threads&utm_medium=post&utm_campaign=w03_03-dividend-tax-nhis-cliff` |
+| W03 (W06 반복) | 2027 생산적금융 ISA (`/tools/productive-isa`) | `cards/05-productive-isa-2027-4x5.png` | `cards/05-productive-isa-2027-4x3.png` | `https://roundfolio.net/tools/productive-isa?age=29&salary=5500&annual=2000&us_pct=60&utm_source=threads&utm_medium=post&utm_campaign=w03_05-productive-isa-2027` |
+
+## 카드 재생성과 주간 팩 명령
+
+세법 수치나 ETF 실부담비용률이 바뀌면 `scripts/threads-card-specs.mjs`와 `scripts/growth-rsi/outreach-pack-threads.ts`를 함께 수정한 뒤 아래 명령으로 PNG 카드 12장과 주간 실행팩을 다시 만든다.
+
+```bash
+# 6종 × 2비율 전체 12장 PNG 재생성
+npm run threads:cards
+
+# 모바일 4x5 또는 가로 4x3 비율만 선택 재생성
+npm run threads:cards -- --ratio 4:5
+npm run threads:cards -- --ratio 4:3
+
+# 특정 슬러그 1종만 재생성
+npm run threads:cards -- --only 03-dividend-tax-nhis-cliff
+
+# 주간 바깥작업 실행팩 생성 (예시 W03)
+npm run outreach:pack -- --week 3 --date 2027-01-02 --prod-url https://roundfolio.net
+```
+
+## 게시 방식과 복무 안전 수칙
+
+- **2부작 분리 게시** 본글(1/2)에는 외부 URL과 도메인을 0건으로 두고 정보 카드만 첨부하며, 게시 직후 첫 답글(2/2)에 1~2줄 안내와 위 표의 프리셋 UTM 링크를 올린다.
+- **브랜드 표기와 개인 계정 분리** 카드 워터마크와 출처 표기는 `roundfolio.net`만 사용하며, 본문과 답글, 문서 어디에도 개인 SNS 계정 핸들이나 개인 프로필 주소를 넣지 않는다.
+- **근무 외 시간 실행** 카드 점검, 문구 수정, 쓰레드 게시와 답글 작성은 출근 전, 점심시간, 퇴근 후 또는 주말에만 진행한다.
+- **공무원 신분과 직무 정보 미노출** 프로필, 본문, 답글에 현직 공무원 신분, 소속 기관, 내부 업무 사례, 허위 금융 전문가 직함을 적지 않는다.
+- **직장 태그 채널 영구 제외** 블라인드(Blind), 직장 및 공무원 인증 게시판, 소속 기관 내부망과 업무 메신저에는 링크와 카드를 올리지 않는다.
+- **공식 출처 기준일 확인** 게시 전 국세청, 국민건강보험공단, 금융투자협회, 기획재정부 1차 출처 기준일을 확인하고 종목 추천이나 매매 권유로 읽힐 문구는 뺀다.

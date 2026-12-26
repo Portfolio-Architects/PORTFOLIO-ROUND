@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-26T07:00:23.403Z",
+  "generatedAt": "2026-12-26T08:25:57.532Z",
   "prodUrl": "https://roundfolio.net",
   "days": 28,
   "offline": false,
   "git": {
-    "branch": "feat/threads-tax-rsi",
-    "commitSha": "6570e46",
+    "branch": "feat/q1-og-engine-a-cycle",
+    "commitSha": "abddd7c",
     "dirty": true
   },
   "leading": {
@@ -322,11 +322,11 @@
   },
   "engineeringGuard": {
     "available": true,
-    "generatedAt": "2026-12-26T07:00:02.491Z",
+    "generatedAt": "2026-12-26T08:25:41.134Z",
     "ageDays": 0,
     "totalScore": 100,
-    "clientJsGzipKb": 458.41,
-    "workerGzipKb": 688.92,
+    "clientJsGzipKb": 458.38,
+    "workerGzipKb": 687.15,
     "totalSuppressions": 0,
     "budgetBreaches": [],
     "passed": true,
@@ -335,7 +335,7 @@
   "prodProbe": {
     "mode": "live",
     "prodUrl": "https://roundfolio.net",
-    "checkedAt": "2026-12-26T07:00:36.434Z",
+    "checkedAt": "2026-12-26T08:26:09.891Z",
     "coreRoutes": [
       {
         "path": "/",
@@ -898,10 +898,10 @@
   },
   "nextRoadmapTarget": null,
   "deltaFromPrevious": {
-    "previousTimestamp": "2026-12-26T05:14:21.901Z",
+    "previousTimestamp": "2026-12-26T07:00:23.403Z",
     "leadingScoreDelta": 0,
     "laggingScoreDelta": 0,
-    "publishedCountDelta": 2,
+    "publishedCountDelta": 0,
     "gscImpressionsDelta": 0,
     "gscClicksDelta": 0
   }
