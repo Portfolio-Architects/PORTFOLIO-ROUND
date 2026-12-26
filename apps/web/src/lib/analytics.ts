@@ -34,8 +34,11 @@ export function isNonProductionAnalyticsHost(hostname: string): boolean {
   );
 }
 
-const THREADS_SOURCE_RE = /^threads(?:\.(?:net|com)|[_-]|$)/i;
+const THREADS_SOURCE_RE =
+  /^(?:(?:[a-z0-9-]+\.)*threads\.(?:net|com)$|threads(?:[_-]|$)|ig_text_post[a-z0-9_-]*$|barcelona$)/i;
 const THREADS_HOST_RE = /(?:^|\.)threads\.(?:net|com)$/i;
+const LANDING_SOURCE_EVENT_RE =
+  /^(?:tool_(?:first_interact|option_select|next_click|briefing_click|ranking_submit)|share)$/;
 
 export function resolveAnalyticsLandingSource(
   search: string | null | undefined,
@@ -101,7 +104,7 @@ export function buildGa4InlineBootstrapScript(rawMeasurementId: string | undefin
     'var ls="";',
     'try{',
     'var u=new URL(window.location.href);',
-    'for(var i=0,pk=["utm_source","ref","src"];i<3;i++){if(/^threads(?:\\.(?:net|com)|[_-]|$)/i.test((u.searchParams.get(pk[i])||"").trim())){ls="threads";break;}}',
+    `for(var i=0,pk=["utm_source","ref","src"];i<3;i++){if(${THREADS_SOURCE_RE.toString()}.test((u.searchParams.get(pk[i])||"").trim())){ls="threads";break;}}`,
     'if(!ls&&document&&document.referrer){try{if(/(?:^|\\.)threads\\.(?:net|com)$/i.test(new URL(document.referrer).hostname)){ls="threads";}}catch(e){}}',
     'var rawQ=u.searchParams.get(param);',
     'var q=(rawQ||"").trim().replace(/^[\\s`\'"\\x3c\\x3e()[\\]{}]+|[\\s`\'"\\x3c\\x3e()[\\]{}.,;!?]+$/g,"").toLowerCase();',
@@ -129,7 +132,7 @@ export function buildGa4InlineBootstrapScript(rawMeasurementId: string | undefin
     'else if(ev==="tool_option_select"&&!tfi&&p&&typeof p==="object"&&p.tool_id){',
     'tfi=true;var fp={tool_id:p.tool_id,trigger:p.option_group||"preset"};if(ls){fp.landing_source=ls;}pa("event","tool_first_interact",fp);',
     '}',
-    'if(ls&&p&&typeof p==="object"&&!p.landing_source&&/^(?:tool_(?:first_interact|option_select|next_click)|share)$/.test(ev)){',
+    `if(ls&&p&&typeof p==="object"&&!p.landing_source&&${LANDING_SOURCE_EVENT_RE.toString()}.test(ev)){`,
     'var cp={landing_source:ls};for(var k in p){if(Object.prototype.hasOwnProperty.call(p,k)){cp[k]=p[k];}}pa("event",ev,cp);return;',
     '}',
     '}',
