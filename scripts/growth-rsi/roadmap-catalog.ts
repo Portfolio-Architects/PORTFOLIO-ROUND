@@ -220,11 +220,29 @@ export function findRoadmapSpecBySlug(slug: string): RoadmapArticleSpec | null {
   return EVERGREEN_ROADMAP_CATALOG.find((item) => item.slug === normalized) ?? null;
 }
 
+export interface PickNextRoadmapTargetOptions {
+  /**
+   * Include operator-owned Engine B (`/research`, `D*`) entries.
+   * Defaults to `false` under Dual-Engine rules so automated AI growth loops
+   * only target Engine A (`tools_faq` / calculator & investor-life) entries.
+   */
+  includeEngineB?: boolean;
+}
+
+export function isEngineARoadmapArticle(spec: RoadmapArticleSpec): boolean {
+  return spec.primaryHub !== '/research' && !spec.code.trim().toUpperCase().startsWith('D');
+}
+
 export function pickNextRoadmapTarget(
   publishedSlugs: ReadonlySet<string>,
   draftSlugs: ReadonlySet<string>,
+  options: PickNextRoadmapTargetOptions = {},
 ): RoadmapArticleSpec | null {
+  const includeEngineB = options.includeEngineB === true;
   for (const item of EVERGREEN_ROADMAP_CATALOG) {
+    if (!includeEngineB && !isEngineARoadmapArticle(item)) {
+      continue;
+    }
     if (!publishedSlugs.has(item.slug) && !draftSlugs.has(item.slug)) {
       return item;
     }

@@ -14,7 +14,9 @@ import { validateEditorialDraft } from '../../../scripts/growth-rsi/draft-valida
 import {
   computeLaggingScore,
   computeLeadingScore,
+  evaluateGrowthRsi,
   findGscExposedMissingUrls,
+  resolveGscExposedMissingUrls,
   selectGrowthBottlenecks,
 } from '../../../scripts/growth-rsi/evaluator.js';
 import {
@@ -32,12 +34,18 @@ import {
   hasAboutCoreToolsCoverage,
   hasStaticLastmodInSitemap,
   normalizeProdBaseUrl,
+  probeMissingBriefingRedirects,
+  validatePermanentRedirectLocation,
 } from '../../../scripts/growth-rsi/prod-growth-probe.js';
 import {
   formatGrowthConsoleSummary,
   formatGrowthReportMarkdown,
 } from '../../../scripts/growth-rsi/reporter.js';
-import { EVERGREEN_ROADMAP_CATALOG, pickNextRoadmapTarget } from '../../../scripts/growth-rsi/roadmap-catalog.js';
+import {
+  EVERGREEN_ROADMAP_CATALOG,
+  isEngineARoadmapArticle,
+  pickNextRoadmapTarget,
+} from '../../../scripts/growth-rsi/roadmap-catalog.js';
 import type {
   EngineeringGuardSnapshot,
   GrowthReport,
@@ -1182,6 +1190,305 @@ describe('Growth Objective RSI two-tier scoring, bottlenecks & 5-layer draft val
     expect(bottlenecks[2]?.title).toContain('1건');
     expect(bottlenecks[2]?.evidence).toContain('live-post-1');
     for (const b of bottlenecks) {
+      expect(hasDecorativePunctuation(b.title), `AGENTS.md violation in ${b.title}`).toBe(false);
+    }
+  });
+
+  it('skips Engine B (/research, D*) entries in pickNextRoadmapTarget and P2 roadmap bottlenecks', () => {
+    const engineAItems = EVERGREEN_ROADMAP_CATALOG.filter((item) => isEngineARoadmapArticle(item));
+    const engineBItems = EVERGREEN_ROADMAP_CATALOG.filter((item) => !isEngineARoadmapArticle(item));
+
+    expect(engineAItems).toHaveLength(15);
+    expect(engineBItems.map((item) => item.code)).toEqual(['D1', 'D2', 'D3', 'D4', 'D5']);
+    expect(engineBItems.every((item) => item.primaryHub === '/research')).toBe(true);
+
+    // When #1..#6 are published, #7 D1 (/research) MUST be skipped in favor of #8 A3
+    const firstSixSlugs = new Set(EVERGREEN_ROADMAP_CATALOG.slice(0, 6).map((item) => item.slug));
+    const afterSix = pickNextRoadmapTarget(firstSixSlugs, new Set());
+    expect(afterSix?.rank).toBe(8);
+    expect(afterSix?.code).toBe('A3');
+    expect(afterSix?.primaryHub).not.toBe('/research');
+
+    // Explicit opt-in still finds #7 D1 when requested
+    const optInEngineB = pickNextRoadmapTarget(firstSixSlugs, new Set(), { includeEngineB: true });
+    expect(optInEngineB?.rank).toBe(7);
+    expect(optInEngineB?.code).toBe('D1');
+
+    // When all 15 Engine A entries are published (and all 5 D1..D5 are archived/unpublished), return null
+    const allEngineASlugs = new Set(engineAItems.map((item) => item.slug));
+    expect(pickNextRoadmapTarget(allEngineASlugs, new Set())).toBeNull();
+
+    // If one Engine A entry is in drafts and the rest are published, also return null
+    const fourteenEngineASlugs = new Set(engineAItems.slice(0, 14).map((item) => item.slug));
+    const draftEngineASlugs = new Set([engineAItems[14]!.slug]);
+    expect(pickNextRoadmapTarget(fourteenEngineASlugs, draftEngineASlugs)).toBeNull();
+
+    // Defense-in-depth: selectGrowthBottlenecks never emits a P2 generation task for Engine B targets
+    const d1Spec = engineBItems[0]!;
+    const guardOk = makePassingEngineeringGuard();
+    const underTwentyProbe = makeProdProbe();
+    const emptyLag = computeLaggingScore({ analytics: null, days: 28, publishedAudits: [] });
+    const bottlenecks = selectGrowthBottlenecks({
+      prodProbe: underTwentyProbe,
+      leading: computeLeadingScore({ prodProbe: underTwentyProbe, engineeringGuard: guardOk }),
+      lagging: emptyLag,
+      engineeringGuard: guardOk,
+      nextRoadmapTarget: d1Spec,
+    });
+    expect(bottlenecks.some((b) => b.id.startsWith('p2_roadmap_rank_'))).toBe(false);
+  });
+
+  it('distinguishes live 301/308 archived briefing redirects from genuine 404 bleed and stays network-free offline', async () => {
+    // 1. Permanent redirect target validation (same-origin non-self only)
+    expect(
+      validatePermanentRedirectLocation(
+        '/research?topic=tech',
+        'https://roundfolio.net/briefings/tsmc-asml-samsung-foundry-high-na-euv-gap',
+        'https://roundfolio.net',
+        '/briefings/tsmc-asml-samsung-foundry-high-na-euv-gap',
+      ),
+    ).toBe('/research?topic=tech');
+    expect(
+      validatePermanentRedirectLocation(
+        'https://roundfolio.net/research?topic=industry',
+        'https://roundfolio.net/briefings/korea-defense-backlog-us-navy-mro-comparison',
+        'https://roundfolio.net',
+        '/briefings/korea-defense-backlog-us-navy-mro-comparison',
+      ),
+    ).toBe('/research?topic=industry');
+    expect(
+      validatePermanentRedirectLocation(
+        '//evil.example/phish',
+        'https://roundfolio.net/briefings/tsmc-asml-samsung-foundry-high-na-euv-gap',
+        'https://roundfolio.net',
+        '/briefings/tsmc-asml-samsung-foundry-high-na-euv-gap',
+      ),
+    ).toBeNull();
+    expect(
+      validatePermanentRedirectLocation(
+        '/briefings/tsmc-asml-samsung-foundry-high-na-euv-gap/',
+        'https://roundfolio.net/briefings/tsmc-asml-samsung-foundry-high-na-euv-gap',
+        'https://roundfolio.net',
+        '/briefings/tsmc-asml-samsung-foundry-high-na-euv-gap',
+      ),
+    ).toBeNull();
+
+    // 2. Offline mode makes zero network calls
+    let offlineCalls = 0;
+    const offlineFetch: typeof fetch = async () => {
+      offlineCalls += 1;
+      return new Response(null, { status: 404 });
+    };
+    const offlineResult = await probeMissingBriefingRedirects({
+      prodUrl: 'https://roundfolio.net',
+      paths: ['/briefings/tsmc-asml-samsung-foundry-high-na-euv-gap'],
+      offline: true,
+      fetchImpl: offlineFetch,
+    });
+    expect(offlineResult.size).toBe(0);
+    expect(offlineCalls).toBe(0);
+
+    // 3. Live redirect probe checks 301/308, HEAD->GET fallback on 405, 302 non-permanent, 404/410/500, and maxCandidates cap
+    const seenMethods: string[] = [];
+    const mockRedirectFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      const method = (init?.method ?? 'GET').toUpperCase();
+      expect(init?.redirect).toBe('manual');
+      seenMethods.push(`${method} ${new URL(url).pathname}`);
+      if (url.endsWith('/briefings/tsmc-asml-samsung-foundry-high-na-euv-gap')) {
+        return new Response(null, { status: 301, headers: { Location: '/research?topic=tech' } });
+      }
+      if (url.endsWith('/briefings/eli-lilly-vs-novo-nordisk-glp1-oral-pill-race')) {
+        if (method === 'HEAD') {
+          return new Response(null, { status: 405 });
+        }
+        return new Response(null, { status: 308, headers: { Location: '/research?topic=consumer' } });
+      }
+      if (url.endsWith('/briefings/temp-302-slug')) {
+        return new Response(null, { status: 302, headers: { Location: '/research' } });
+      }
+      if (url.endsWith('/briefings/true-404-slug')) {
+        return new Response(null, { status: 404 });
+      }
+      return new Response(null, { status: 500 });
+    };
+
+    const probeMap = await probeMissingBriefingRedirects({
+      prodUrl: 'https://roundfolio.net',
+      paths: [
+        '/briefings/tsmc-asml-samsung-foundry-high-na-euv-gap',
+        '/briefings/eli-lilly-vs-novo-nordisk-glp1-oral-pill-race',
+        '/briefings/temp-302-slug',
+        '/briefings/true-404-slug',
+        '/briefings/extra-capped-slug',
+      ],
+      maxCandidates: 4,
+      fetchImpl: mockRedirectFetch,
+    });
+    expect(probeMap.size).toBe(4);
+    expect(probeMap.has('/briefings/extra-capped-slug')).toBe(false);
+    expect(probeMap.get('/briefings/tsmc-asml-samsung-foundry-high-na-euv-gap')).toMatchObject({
+      status: 301,
+      isPermanentRedirect: true,
+      redirectLocation: '/research?topic=tech',
+    });
+    expect(probeMap.get('/briefings/eli-lilly-vs-novo-nordisk-glp1-oral-pill-race')).toMatchObject({
+      status: 308,
+      isPermanentRedirect: true,
+      redirectLocation: '/research?topic=consumer',
+    });
+    expect(seenMethods).toContain('HEAD /briefings/eli-lilly-vs-novo-nordisk-glp1-oral-pill-race');
+    expect(seenMethods).toContain('GET /briefings/eli-lilly-vs-novo-nordisk-glp1-oral-pill-race');
+    expect(probeMap.get('/briefings/temp-302-slug')?.isPermanentRedirect).toBe(false);
+    expect(probeMap.get('/briefings/true-404-slug')).toMatchObject({
+      status: 404,
+      isPermanentRedirect: false,
+      redirectLocation: null,
+    });
+
+    // 4. End-to-end: archived 301 slugs are excluded from p3_gsc_missing_live_urls & P4 quick-win/low-CTR, while true 404 stays flagged
+    const allEngineASlugs = EVERGREEN_ROADMAP_CATALOG.filter((item) => isEngineARoadmapArticle(item)).map(
+      (item) => item.slug,
+    );
+    const liveSlugs = [...allEngineASlugs, 'extra-live-1', 'extra-live-2', 'extra-live-3', 'extra-live-4', 'extra-live-5'];
+    const liveProbe = makeProdProbe({
+      publishedSlugs: liveSlugs,
+      publishedAudits: liveSlugs.map((slug) => makePublishedAudit(slug)),
+      aboutHasMailto: true,
+      aboutCoversCoreTools: true,
+      hasAdsenseMeta: true,
+      adsTxtStatus: 200,
+    });
+
+    const mixedAnalytics = makeAnalytics({
+      impressions: 90,
+      clicks: 1,
+      activePages: [
+        {
+          key: 'https://roundfolio.net/briefings/tsmc-asml-samsung-foundry-high-na-euv-gap',
+          impressions: 24,
+          clicks: 0,
+          ctr: 0,
+          position: 8.5,
+        },
+        {
+          key: 'https://roundfolio.net/briefings/eli-lilly-vs-novo-nordisk-glp1-oral-pill-race',
+          impressions: 16,
+          clicks: 0,
+          ctr: 0,
+          position: 9.2,
+        },
+        {
+          key: 'https://roundfolio.net/briefings/true-404-slug',
+          impressions: 12,
+          clicks: 0,
+          ctr: 0,
+          position: 11.0,
+        },
+        {
+          key: `https://roundfolio.net/briefings/${allEngineASlugs[0]!}`,
+          impressions: 18,
+          clicks: 0,
+          ctr: 0,
+          position: 10.5,
+        },
+      ],
+      krUsers: 12,
+      organicEngaged: 4,
+      customEvents: 20,
+    });
+
+    const resolvedMixed = await resolveGscExposedMissingUrls({
+      analytics: mixedAnalytics,
+      prodProbe: liveProbe,
+      fetchImpl: mockRedirectFetch,
+    });
+    expect(resolvedMixed.redirectedUrls.map((u) => u.path)).toEqual([
+      '/briefings/tsmc-asml-samsung-foundry-high-na-euv-gap',
+      '/briefings/eli-lilly-vs-novo-nordisk-glp1-oral-pill-race',
+    ]);
+    expect(resolvedMixed.missingUrls).toEqual([
+      {
+        url: 'https://roundfolio.net/briefings/true-404-slug',
+        path: '/briefings/true-404-slug',
+        impressions: 12,
+        clicks: 0,
+        position: 11.0,
+        httpStatus: 404,
+      },
+    ]);
+    expect(findGscExposedMissingUrls(mixedAnalytics, liveProbe, { redirectProbes: resolvedMixed.redirectProbes })).toEqual(
+      resolvedMixed.missingUrls,
+    );
+
+    const mixedReport = await evaluateGrowthRsi({
+      repoRoot: REPO_ROOT,
+      prodProbeOverride: liveProbe,
+      analyticsOverride: mixedAnalytics,
+      maturationStateOverride: {
+        ...createDefaultMaturationState(),
+        outreachPackLogs: ['2026-12-25: w01'],
+      },
+      fetchImpl: mockRedirectFetch,
+      nowMs: Date.parse('2026-12-25T09:00:00Z'),
+    });
+    expect(mixedReport.nextRoadmapTarget).toBeNull();
+    const p3Mixed = mixedReport.topBottlenecks.find((b) => b.id === 'p3_gsc_missing_live_urls');
+    expect(p3Mixed?.title).toBe('GSC 노출 URL 중 실서버 미노출 1건');
+    expect(p3Mixed?.evidence).toContain('/briefings/true-404-slug (HTTP 404, 12회, 순위 11)');
+    expect(p3Mixed?.evidence).not.toContain('tsmc-asml');
+    expect(mixedReport.dauObjective?.quickWinPages.map((p) => p.url)).toEqual([
+      `https://roundfolio.net/briefings/${allEngineASlugs[0]!}`,
+    ]);
+
+    // 5. When ALL non-published GSC briefings return 301/308, p3_gsc_missing_live_urls MUST NOT trigger
+    const redirectedOnlyAnalytics = makeAnalytics({
+      impressions: 60,
+      clicks: 1,
+      activePages: [
+        {
+          key: 'https://roundfolio.net/briefings/tsmc-asml-samsung-foundry-high-na-euv-gap',
+          impressions: 24,
+          clicks: 0,
+          ctr: 0,
+          position: 8.5,
+        },
+        {
+          key: 'https://roundfolio.net/briefings/eli-lilly-vs-novo-nordisk-glp1-oral-pill-race',
+          impressions: 16,
+          clicks: 0,
+          ctr: 0,
+          position: 9.2,
+        },
+        {
+          key: `https://roundfolio.net/briefings/${allEngineASlugs[0]!}`,
+          impressions: 18,
+          clicks: 0,
+          ctr: 0,
+          position: 10.5,
+        },
+      ],
+      krUsers: 12,
+      organicEngaged: 4,
+      customEvents: 20,
+    });
+    const redirectedOnlyReport = await evaluateGrowthRsi({
+      repoRoot: REPO_ROOT,
+      prodProbeOverride: liveProbe,
+      analyticsOverride: redirectedOnlyAnalytics,
+      maturationStateOverride: {
+        ...createDefaultMaturationState(),
+        outreachPackLogs: ['2026-12-25: w01'],
+      },
+      fetchImpl: mockRedirectFetch,
+      nowMs: Date.parse('2026-12-25T09:00:00Z'),
+    });
+    expect(redirectedOnlyReport.nextRoadmapTarget).toBeNull();
+    expect(redirectedOnlyReport.topBottlenecks.some((b) => b.id === 'p3_gsc_missing_live_urls')).toBe(false);
+    expect(redirectedOnlyReport.dauObjective?.quickWinPages.map((p) => p.url)).toEqual([
+      `https://roundfolio.net/briefings/${allEngineASlugs[0]!}`,
+    ]);
+    for (const b of redirectedOnlyReport.topBottlenecks) {
       expect(hasDecorativePunctuation(b.title), `AGENTS.md violation in ${b.title}`).toBe(false);
     }
   });

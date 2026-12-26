@@ -8,6 +8,14 @@ import {
   hasSoliloquyOrSummaryConnector,
 } from '../../packages/pipeline/src/ai/editorial-style.js';
 import { NORTH_STAR_DEADLINE_DATE, NORTH_STAR_TARGET_DAU } from './dau-objective.js';
+import {
+  buildOutreachUtmUrl,
+  buildWeek2BridgeBlogDrafts,
+  buildWeek2StockCafePacks,
+  buildWeek3BridgeBlogDrafts,
+  buildWeek3StockCafePacks,
+  resolveOutreachRotationSlot,
+} from './outreach-pack-rotations.js';
 import { normalizeProdBaseUrl } from './prod-growth-probe.js';
 import type {
   BridgeBlogDraft,
@@ -20,38 +28,40 @@ import type {
 const FORBIDDEN_TRACK_B_URL_RE = /(?:https?:\/\/|roundfolio\.net|\bwww\.)/i;
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-const COMPLIANCE_CHECKLIST: readonly OutreachComplianceItem[] = [
-  {
-    id: 'off_duty_hours_only',
-    label: '근무 외 시간 실행 확인',
-    detail: '초안 수정, 블로그 게시, 주식 카페 답변은 모두 출근 전·점심시간·퇴근 후 또는 주말에만 진행한다.',
-    required: true,
-  },
-  {
-    id: 'no_civil_servant_identity',
-    label: '현직 공무원 신분과 직무 정보 미노출',
-    detail: '본문·프로필·댓글 어디에도 공무원 신분, 소속 기관, 내부 업무 사례, 허위 금융 전문가 직함을 적지 않는다.',
-    required: true,
-  },
-  {
-    id: 'legacy_blog_profile_audit',
-    label: '기존 운영 블로그 과거 글과 프로필 1회 사전 점검',
-    detail: '기존 네이버 블로그·티스토리의 프로필 소개, 닉네임, 과거 게시물에 직무·기관 흔적이 남아 있지 않은지 1회 확인한다.',
-    required: true,
-  },
-  {
-    id: 'exclude_workplace_tag_channels',
-    label: '블라인드 등 직장 태그 채널 영구 제외',
-    detail: '소속·직장이 자동 표기되는 블라인드, 직장 인증 커뮤니티, 기관 내부망에는 사이트 링크와 홍보 글을 일절 올리지 않는다.',
-    required: true,
-  },
-  {
-    id: 'official_source_and_as_of_check',
-    label: '공식 출처와 세법 기준일 확인',
-    detail: '국세청·소득세법·금융투자협회·기획재정부 1차 출처 기준일(2026-12-25)을 표기하고, 종목 추천이나 매매 권유로 오인될 문구를 뺀다.',
-    required: true,
-  },
-] as const;
+function buildComplianceChecklist(asOfDate: string): readonly OutreachComplianceItem[] {
+  return [
+    {
+      id: 'off_duty_hours_only',
+      label: '근무 외 시간 실행 확인',
+      detail: '초안 수정, 블로그 게시, 주식 카페 답변은 모두 출근 전·점심시간·퇴근 후 또는 주말에만 진행한다.',
+      required: true,
+    },
+    {
+      id: 'no_civil_servant_identity',
+      label: '현직 공무원 신분과 직무 정보 미노출',
+      detail: '본문·프로필·댓글 어디에도 공무원 신분, 소속 기관, 내부 업무 사례, 허위 금융 전문가 직함을 적지 않는다.',
+      required: true,
+    },
+    {
+      id: 'legacy_blog_profile_audit',
+      label: '기존 운영 블로그 과거 글과 프로필 1회 사전 점검',
+      detail: '기존 네이버 블로그·티스토리의 프로필 소개, 닉네임, 과거 게시물에 직무·기관 흔적이 남아 있지 않은지 1회 확인한다.',
+      required: true,
+    },
+    {
+      id: 'exclude_workplace_tag_channels',
+      label: '블라인드 등 직장 태그 채널 영구 제외',
+      detail: '소속·직장이 자동 표기되는 블라인드, 직장 인증 커뮤니티, 기관 내부망에는 사이트 링크와 홍보 글을 일절 올리지 않는다.',
+      required: true,
+    },
+    {
+      id: 'official_source_and_as_of_check',
+      label: '공식 출처와 세법 기준일 확인',
+      detail: `국세청·소득세법·금융투자협회·기획재정부 1차 출처 기준일(${asOfDate})을 표기하고, 종목 추천이나 매매 권유로 오인될 문구를 뺀다.`,
+      required: true,
+    },
+  ];
+}
 
 const EXCLUDED_CHANNELS: readonly string[] = [
   '블라인드 (Blind)',
@@ -59,25 +69,10 @@ const EXCLUDED_CHANNELS: readonly string[] = [
   '소속 기관 내부망 및 업무 메신저',
 ] as const;
 
-function buildUtmUrl(
-  baseUrl: string,
-  hubPath: string,
-  presetQuery: string,
-  source: 'bridge_blog' | 'stock_cafe',
-  weekCode: string,
-  campaignSlug: string,
-): string {
-  const params = new URLSearchParams(presetQuery);
-  params.set('utm_source', source);
-  params.set('utm_medium', 'post');
-  params.set('utm_campaign', `${weekCode}_${campaignSlug}`);
-  return `${baseUrl}${hubPath}?${params.toString()}`;
-}
-
 function buildBridgeBlogDrafts(baseUrl: string, weekCode: string): readonly BridgeBlogDraft[] {
-  const etfUtm = buildUtmUrl(baseUrl, '/tools/us-etf-real-cost', 'index=sp500&monthly=50&years=15', 'bridge_blog', weekCode, 'us_etf_real_cost');
-  const isaUtm = buildUtmUrl(baseUrl, '/tools/productive-isa', 'age=29&salary=5500&annual=2000&us_pct=60', 'bridge_blog', weekCode, 'productive_isa');
-  const depUtm = buildUtmUrl(baseUrl, '/tools/dependent-1m-check', 'rel=child&child_count=1&gain=180&loss=0&bracket=24', 'bridge_blog', weekCode, 'dependent_1m_check');
+  const etfUtm = buildOutreachUtmUrl(baseUrl, '/tools/us-etf-real-cost', 'index=sp500&monthly=50&years=15', 'bridge_blog', weekCode, 'us_etf_real_cost');
+  const isaUtm = buildOutreachUtmUrl(baseUrl, '/tools/productive-isa', 'age=29&salary=5500&annual=2000&us_pct=60', 'bridge_blog', weekCode, 'productive_isa');
+  const depUtm = buildOutreachUtmUrl(baseUrl, '/tools/dependent-1m-check', 'rel=child&child_count=1&gain=180&loss=0&bracket=24', 'bridge_blog', weekCode, 'dependent_1m_check');
 
   return [
     {
@@ -183,9 +178,9 @@ function buildBridgeBlogDrafts(baseUrl: string, weekCode: string): readonly Brid
 }
 
 function buildStockCafePacks(baseUrl: string, weekCode: string): readonly StockCafeTopicPack[] {
-  const etfUtm = buildUtmUrl(baseUrl, '/tools/us-etf-real-cost', 'index=sp500&monthly=50&years=15', 'stock_cafe', weekCode, 'us_etf_real_cost');
-  const isaUtm = buildUtmUrl(baseUrl, '/tools/productive-isa', 'age=29&salary=5500&annual=2000&us_pct=60', 'stock_cafe', weekCode, 'productive_isa');
-  const depUtm = buildUtmUrl(baseUrl, '/tools/dependent-1m-check', 'rel=child&child_count=1&gain=180&loss=0&bracket=24', 'stock_cafe', weekCode, 'dependent_1m_check');
+  const etfUtm = buildOutreachUtmUrl(baseUrl, '/tools/us-etf-real-cost', 'index=sp500&monthly=50&years=15', 'stock_cafe', weekCode, 'us_etf_real_cost');
+  const isaUtm = buildOutreachUtmUrl(baseUrl, '/tools/productive-isa', 'age=29&salary=5500&annual=2000&us_pct=60', 'stock_cafe', weekCode, 'productive_isa');
+  const depUtm = buildOutreachUtmUrl(baseUrl, '/tools/dependent-1m-check', 'rel=child&child_count=1&gain=180&loss=0&bracket=24', 'stock_cafe', weekCode, 'dependent_1m_check');
 
   const etfTable = [
     '| 지수 | 운용사 | 표면 총보수 | 실부담비용률 |',
@@ -352,6 +347,28 @@ function buildStockCafePacks(baseUrl: string, weekCode: string): readonly StockC
   ];
 }
 
+function buildBridgeBlogDraftsForWeek(
+  baseUrl: string,
+  weekCode: string,
+  weekNumber: number,
+): readonly BridgeBlogDraft[] {
+  const slot = resolveOutreachRotationSlot(weekNumber);
+  if (slot === 2) return buildWeek2BridgeBlogDrafts(baseUrl, weekCode);
+  if (slot === 3) return buildWeek3BridgeBlogDrafts(baseUrl, weekCode);
+  return buildBridgeBlogDrafts(baseUrl, weekCode);
+}
+
+function buildStockCafePacksForWeek(
+  baseUrl: string,
+  weekCode: string,
+  weekNumber: number,
+): readonly StockCafeTopicPack[] {
+  const slot = resolveOutreachRotationSlot(weekNumber);
+  if (slot === 2) return buildWeek2StockCafePacks(baseUrl, weekCode);
+  if (slot === 3) return buildWeek3StockCafePacks(baseUrl, weekCode);
+  return buildStockCafePacks(baseUrl, weekCode);
+}
+
 export function generateWeeklyOutreachPack(options: {
   weekNumber?: number;
   generatedDate?: string;
@@ -377,10 +394,10 @@ export function generateWeeklyOutreachPack(options: {
     prodUrl,
     targetDeadline: NORTH_STAR_DEADLINE_DATE,
     northStarTargetDau: NORTH_STAR_TARGET_DAU,
-    complianceChecklist: COMPLIANCE_CHECKLIST,
+    complianceChecklist: buildComplianceChecklist(generatedDate),
     excludedChannels: EXCLUDED_CHANNELS,
-    bridgeBlogDrafts: buildBridgeBlogDrafts(prodUrl, weekCode),
-    stockCafePacks: buildStockCafePacks(prodUrl, weekCode),
+    bridgeBlogDrafts: buildBridgeBlogDraftsForWeek(prodUrl, weekCode, weekNumber),
+    stockCafePacks: buildStockCafePacksForWeek(prodUrl, weekCode, weekNumber),
     feedbackLoop: {
       recordMaturationCommands: [
         `npm run rsi:growth -- --record-maturation --share-note "${weekCode} 기존 블로그 브리지 3편 게시" --outreach-log "${weekCode}_bridge_blog"`,
@@ -435,6 +452,9 @@ export function validateWeeklyOutreachPack(pack: WeeklyOutreachPack): OutreachPa
   }
 
   for (const cafe of pack.stockCafePacks) {
+    if (hasDecorativePunctuation(cafe.topicLabel)) {
+      errors.push(`[cafe:${cafe.slug}] 주제 라벨 장식 기호 감지: ${cafe.topicLabel}`);
+    }
     const a = cafe.trackALinkAllowed;
     if (hasDecorativePunctuation(a.title)) errors.push(`[cafeA:${cafe.slug}] 제목 장식 기호 감지: ${a.title}`);
     scanWritingQuality(`cafeA:${cafe.slug}:title`, a.title, errors);

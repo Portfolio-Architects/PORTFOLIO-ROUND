@@ -1,7 +1,14 @@
 import { spawnSync } from 'node:child_process';
 import type { RemoteAnalyticsResult } from '../analytics/cli.js';
 import { runRemoteAnalytics } from '../analytics/cli.js';
-import { selectGrowthBottlenecks, type GscMissingLiveUrl } from './bottlenecks.js';
+import {
+  findGscExposedMissingUrls,
+  resolveGscExposedMissingUrls,
+  selectGrowthBottlenecks,
+  type FindGscExposedMissingUrlsOptions,
+  type GscMissingLiveUrl,
+  type ResolvedGscMissingUrls,
+} from './bottlenecks.js';
 import {
   CORE_INTERACTIVE_HUBS,
   evaluateDauObjective,
@@ -16,7 +23,11 @@ import {
   loadEngineeringGuardSnapshot,
   loadMaturationState,
 } from './maturation.js';
-import { collectProdGrowthProbe, normalizeProdBaseUrl } from './prod-growth-probe.js';
+import {
+  collectProdGrowthProbe,
+  normalizeProdBaseUrl,
+  type MissingUrlRedirectProbe,
+} from './prod-growth-probe.js';
 import { EVERGREEN_ROADMAP_CATALOG, pickNextRoadmapTarget } from './roadmap-catalog.js';
 import type {
   AdsenseGateItem,
@@ -40,12 +51,16 @@ export {
   CORE_INTERACTIVE_HUBS,
   evaluateDauObjective,
   extractGscQuickWinCandidates,
+  findGscExposedMissingUrls,
   findUnindexedLiveUrls,
   LEGACY_CORE_INTERACTIVE_HUBS,
   loadEngineeringGuardSnapshot,
   Q1_WAVE1_INTERACTIVE_HUBS,
+  resolveGscExposedMissingUrls,
   selectGrowthBottlenecks,
+  type FindGscExposedMissingUrlsOptions,
   type GscMissingLiveUrl,
+  type ResolvedGscMissingUrls,
 };
 
 const TARGET_PUBLISHED_COUNT = 20;
@@ -494,50 +509,6 @@ export interface EvaluateGrowthRsiOptions {
   nowMs?: number;
 }
 
-export function findGscExposedMissingUrls(
-  analytics: RemoteAnalyticsResult | null,
-  prodProbe: ProdGrowthProbeResult,
-): GscMissingLiveUrl[] {
-  if (
-    prodProbe.mode !== 'live' ||
-    !prodProbe.sitemapOk ||
-    !analytics ||
-    analytics.gsc.status !== 'ok' ||
-    !analytics.gsc.summary
-  ) {
-    return [];
-  }
-  const liveBriefingPaths = new Set(
-    prodProbe.publishedSlugs.map((slug) => normalizeGrowthUrlPath(`/briefings/${slug}`)),
-  );
-  const failedCorePaths = new Set(
-    prodProbe.coreRoutes.filter((r) => !r.ok).map((r) => normalizeGrowthUrlPath(r.path)),
-  );
-  const byPath = new Map<string, GscMissingLiveUrl>();
-  for (const row of analytics.gsc.summary.topPages) {
-    if (!row || row.impressions <= 0) continue;
-    const normPath = normalizeGrowthUrlPath(row.key);
-    if (!normPath) continue;
-    const isMissingBriefing =
-      normPath.startsWith('/briefings/') && !liveBriefingPaths.has(normPath);
-    const isDownCoreRoute = failedCorePaths.has(normPath);
-    if (!isMissingBriefing && !isDownCoreRoute) continue;
-    const existing = byPath.get(normPath);
-    if (!existing || row.impressions > existing.impressions) {
-      byPath.set(normPath, {
-        url: row.key,
-        path: normPath,
-        impressions: row.impressions,
-        clicks: row.clicks,
-        position: row.position,
-      });
-    }
-  }
-  return Array.from(byPath.values()).sort(
-    (a, b) => b.impressions - a.impressions || a.position - b.position || a.path.localeCompare(b.path),
-  );
-}
-
 export async function evaluateGrowthRsi(
   options: EvaluateGrowthRsiOptions,
 ): Promise<GrowthReport> {
@@ -601,12 +572,46 @@ export async function evaluateGrowthRsi(
     engineeringGuard,
     prodProbe,
   });
-  const gscMissingLiveUrls = findGscExposedMissingUrls(analytics, prodProbe);
+
+  const shouldProbeMissingRedirects =
+    !offline && prodProbe.mode === 'live' && (!options.prodProbeOverride || Boolean(options.fetchImpl));
+  const resolvedGscMissing = shouldProbeMissingRedirects
+    ? await resolveGscExposedMissingUrls({
+        analytics,
+        prodProbe,
+        prodUrl,
+        offline,
+        fetchImpl: options.fetchImpl,
+      })
+    : {
+        missingUrls: findGscExposedMissingUrls(analytics, prodProbe),
+        redirectedUrls: [] as GscMissingLiveUrl[],
+        redirectProbes: new Map<string, MissingUrlRedirectProbe>(),
+      };
+  const gscMissingLiveUrls = resolvedGscMissing.missingUrls;
+  const gscRedirectedUrls = resolvedGscMissing.redirectedUrls;
+
+  const excludedPaths = new Set([
+    ...gscMissingLiveUrls.map((u) => u.path),
+    ...gscRedirectedUrls.map((u) => u.path),
+  ]);
+  const excludedQuickWinUrls = new Set([
+    ...gscMissingLiveUrls.map((u) => u.url),
+    ...gscRedirectedUrls.map((u) => u.url),
+  ]);
+  if (analytics?.gsc.status === 'ok' && analytics.gsc.summary && excludedPaths.size > 0) {
+    for (const row of analytics.gsc.summary.topPages) {
+      if (row?.key && excludedPaths.has(normalizeGrowthUrlPath(row.key))) {
+        excludedQuickWinUrls.add(row.key);
+      }
+    }
+  }
+
   const dauObjective = evaluateDauObjective({
     analytics,
     prodProbe,
     maturationState,
-    excludedQuickWinUrls: new Set(gscMissingLiveUrls.map((u) => u.url)),
+    excludedQuickWinUrls,
     nowMs,
   });
 
@@ -618,6 +623,7 @@ export async function evaluateGrowthRsi(
     nextRoadmapTarget,
     adsenseMaturation,
     gscMissingLiveUrls,
+    gscRedirectedUrls,
     dauObjective,
     nowMs,
   });

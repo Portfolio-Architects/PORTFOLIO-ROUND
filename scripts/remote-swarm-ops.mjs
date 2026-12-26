@@ -410,13 +410,22 @@ export function renderWalDashboardMarkdown(wal) {
   return `${lines.join('\n')}\n`;
 }
 
+/**
+ * @param {{
+ *   backlog?: Array<{ id?: string; title?: string; priority?: string; impactScore?: number; effortScore?: number; status?: string }>;
+ *   quotaPct?: number;
+ *   cycleCount?: number;
+ *   maxCycles?: number;
+ *   minWeightedRoi?: number;
+ * }} [options]
+ */
 export function evaluateMarginalRoi({
   backlog = [],
   quotaPct = 100,
   cycleCount = 0,
   maxCycles = 4,
   minWeightedRoi = 1.2,
-}) {
+} = {}) {
   if (quotaPct < 15) {
     return {
       decision: 'HALT_LOW_QUOTA',
