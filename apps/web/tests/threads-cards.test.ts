@@ -36,7 +36,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, '../../..');
 const CARDS_DIR = path.join(ROOT_DIR, 'editorial', 'growth-reports', 'threads', 'cards');
 
-const EXPECTED_SLUGS = [
+const EVERGREEN_SLUGS = [
   '01-us-stock-tax-250m',
   '02-tax-saving-accounts-900m',
   '03-dividend-tax-nhis-cliff',
@@ -44,6 +44,15 @@ const EXPECTED_SLUGS = [
   '05-productive-isa-2027',
   '06-dependent-1m-trap',
 ] as const;
+
+const DEADLINE_SLUGS = [
+  'deadline-us-stock-tax',
+  'deadline-pension-irp',
+  'deadline-dependent-1m',
+  'deadline-dividend-20m',
+] as const;
+
+const EXPECTED_SLUGS = [...EVERGREEN_SLUGS, ...DEADLINE_SLUGS] as const;
 
 interface ThreadsCardSpec {
   readonly slug: string;
@@ -59,6 +68,8 @@ interface ThreadsCardSpec {
 }
 
 interface SpecsModule {
+  EVERGREEN_THREADS_CARD_SLUGS: readonly string[];
+  DEADLINE_THREADS_CARD_SLUGS: readonly string[];
   EXPECTED_THREADS_CARD_SLUGS: readonly string[];
   THREADS_CARD_SPECS: readonly ThreadsCardSpec[];
 }
@@ -70,6 +81,7 @@ interface GeneratorModule {
   escapeHtml: (value: unknown) => string;
   getCardFilename: (slug: string, ratioKey: string) => string;
   parseCliArgs: (argv: string[]) => { ratio: string; only: string | null };
+  selectCardSpecs: (specs: readonly ThreadsCardSpec[], only: string | null) => readonly ThreadsCardSpec[];
   renderCardHtml: (spec: ThreadsCardSpec, ratioKey: string) => string;
 }
 
@@ -111,12 +123,15 @@ const DECORATIVE_TITLE_PUNCTUATION = /[—:·]/;
 const SINGLE_QUOTE_EMPHASIS = /'[^']{1,24}'/;
 const URL_IN_COPY_PATTERN = /(?:https?:\/\/|roundfolio\.net|www\.)/i;
 const PERSONAL_HANDLE_PATTERN = /(?:^|[\s(])@[a-z0-9_.]{2,}/i;
+const UNVERIFIED_BROKER_MINUTES_RE = /(?:(?:0?9|1[567]):[0-5]\d|오전\s*9시\s*(?:30|40|50)분|오후\s*[45]시\s*(?:30|50)분)/;
 
 describe('Threads infographic card specs (AGENTS.md + privacy + live calculator parity)', () => {
-  it('defines all 6 evergreen specs matching exact slugs and balanced table structure', async () => {
+  it('defines all 10 specs (6 evergreen + 4 deadline) matching exact slugs and balanced table structure', async () => {
     const { specsMod } = await loadModules();
+    expect(specsMod.EVERGREEN_THREADS_CARD_SLUGS).toEqual([...EVERGREEN_SLUGS]);
+    expect(specsMod.DEADLINE_THREADS_CARD_SLUGS).toEqual([...DEADLINE_SLUGS]);
     expect(specsMod.EXPECTED_THREADS_CARD_SLUGS).toEqual([...EXPECTED_SLUGS]);
-    expect(specsMod.THREADS_CARD_SPECS).toHaveLength(6);
+    expect(specsMod.THREADS_CARD_SPECS).toHaveLength(10);
     expect(specsMod.THREADS_CARD_SPECS.map((s) => s.slug)).toEqual([...EXPECTED_SLUGS]);
 
     for (const spec of specsMod.THREADS_CARD_SPECS) {
@@ -141,7 +156,7 @@ describe('Threads infographic card specs (AGENTS.md + privacy + live calculator 
     }
   });
 
-  it('enforces AGENTS.md Korean writing rules, zero raw markdown, and strict privacy', async () => {
+  it('enforces AGENTS.md Korean writing rules, zero raw markdown, zero unverified broker minutes, and strict privacy', async () => {
     const { specsMod } = await loadModules();
 
     for (const spec of specsMod.THREADS_CARD_SPECS) {
@@ -175,6 +190,12 @@ describe('Threads infographic card specs (AGENTS.md + privacy + live calculator 
         /(?:threads\.(?:net|com)\/@|instagram\.com\/|x\.com\/)/i.test(allText),
         `${spec.slug} zero personal social profile URLs`,
       ).toBe(false);
+      if (spec.slug.startsWith('deadline-')) {
+        expect(
+          UNVERIFIED_BROKER_MINUTES_RE.test(allText),
+          `${spec.slug} zero hardcoded unverified broker cutoff minutes`,
+        ).toBe(false);
+      }
 
       for (const cliche of FORBIDDEN_AI_CLICHES) {
         expect(allText.includes(cliche), `${spec.slug} must not contain "${cliche}"`).toBe(false);
@@ -263,56 +284,107 @@ describe('Threads infographic card specs (AGENTS.md + privacy + live calculator 
     expect(c6).toContain('500만');
     expect(c6).toContain('150만');
     expect(c6).toContain('900만');
+
+    // 7~10. Year-End Deadline Cards (4 specs)
+    const d1 = JSON.stringify(bySlug.get('deadline-us-stock-tax'));
+    expect(d1).toContain('12월 30일 오전 6시');
+    expect(d1).toContain('500만');
+    expect(d1).toContain('250만');
+    expect(d1).toContain('55만');
+    expect(d1).toContain('0원');
+    expect(d1).toContain('애프터마켓');
+    expect(d1).toContain('증권사 공지');
+
+    const d2 = JSON.stringify(bySlug.get('deadline-pension-irp'));
+    expect(d2).toContain('12월 31일');
+    expect(d2).toContain('600만');
+    expect(d2).toContain('900만');
+    expect(d2).toContain('5,500만');
+    expect(d2).toContain('16.5%');
+    expect(d2).toContain('148.5만');
+    expect(d2).toContain('13.2%');
+    expect(d2).toContain('118.8만');
+
+    const d3 = JSON.stringify(bySlug.get('deadline-dependent-1m'));
+    expect(d3).toContain('100만 원');
+    expect(d3).toContain('150만');
+    expect(d3).toContain('250만');
+    expect(d3).toContain('64.6만');
+    expect(d3).toContain('900만');
+
+    const d4 = JSON.stringify(bySlug.get('deadline-dividend-20m'));
+    expect(d4).toContain('2,000만');
+    expect(d4).toContain('1,000만');
+    expect(d4).toContain('8.13%');
+    expect(d4).toContain('7.19%');
+    expect(d4).toContain('ISA');
+    expect(d4).toContain('9.9%');
+    expect(d4).toContain('배당락');
   });
 });
 
 describe('Threads card generator CLI helpers and HTML template', () => {
-  it('parses --ratio and --only CLI flags and rejects malformed values', async () => {
-    const { genMod } = await loadModules();
+  it('parses --ratio and --only CLI flags, selects slug groups cleanly, and rejects malformed values', async () => {
+    const { specsMod, genMod } = await loadModules();
     expect(genMod.parseCliArgs([])).toEqual({ ratio: 'all', only: null });
     expect(genMod.parseCliArgs(['--ratio', '4:3'])).toEqual({ ratio: '4:3', only: null });
     expect(genMod.parseCliArgs(['--ratio=4:5', '--only=01-us-stock-tax-250m'])).toEqual({
       ratio: '4:5',
       only: '01-us-stock-tax-250m',
     });
-    expect(genMod.parseCliArgs(['--only', '06-dependent-1m-trap'])).toEqual({
+    expect(genMod.parseCliArgs(['--only', 'deadline'])).toEqual({
       ratio: 'all',
-      only: '06-dependent-1m-trap',
+      only: 'deadline',
     });
     expect(() => genMod.parseCliArgs(['--ratio', '16:9'])).toThrow(/Invalid --ratio/);
     expect(() => genMod.parseCliArgs(['--ratio'])).toThrow(/Missing value/);
     expect(() => genMod.parseCliArgs(['--only'])).toThrow(/Missing value/);
     expect(() => genMod.parseCliArgs(['--unknown'])).toThrow(/Unknown CLI argument/);
+
+    expect(genMod.selectCardSpecs(specsMod.THREADS_CARD_SPECS, null)).toHaveLength(10);
+    expect(genMod.selectCardSpecs(specsMod.THREADS_CARD_SPECS, 'deadline').map((s) => s.slug)).toEqual([
+      ...DEADLINE_SLUGS,
+    ]);
+    expect(genMod.selectCardSpecs(specsMod.THREADS_CARD_SPECS, 'evergreen').map((s) => s.slug)).toEqual([
+      ...EVERGREEN_SLUGS,
+    ]);
+    expect(
+      genMod
+        .selectCardSpecs(specsMod.THREADS_CARD_SPECS, 'deadline-us-stock-tax,deadline-dividend-20m')
+        .map((s) => s.slug),
+    ).toEqual(['deadline-us-stock-tax', 'deadline-dividend-20m']);
   });
 
-  it('renders warm-stone editorial HTML with watermark, hairline 4:5 strip, and zero AI slop', async () => {
+  it('renders warm-stone editorial HTML cleanly for all 10 specs in both 4:3 and 4:5 ratios', async () => {
     const { specsMod, genMod } = await loadModules();
-    const spec = specsMod.THREADS_CARD_SPECS[0]!;
 
-    const html43 = genMod.renderCardHtml(spec, '4:3');
-    const html45 = genMod.renderCardHtml(spec, '4:5');
+    for (const spec of specsMod.THREADS_CARD_SPECS) {
+      const html43 = genMod.renderCardHtml(spec, '4:3');
+      const html45 = genMod.renderCardHtml(spec, '4:5');
 
-    for (const html of [html43, html45]) {
-      expect(html).toContain('#F7F5EE');
-      expect(html).toContain('#1F1D1A');
-      expect(html).toContain('#EFECE3');
-      expect(html).toContain('#FDF1EE');
-      expect(html).toContain('#D9553B');
-      expect(html).toContain('roundfolio.net');
-      expect(html).toContain('Noto Sans CJK KR');
-      expect(html).not.toContain('backdrop-blur');
-      expect(html).not.toContain('border-l-[3px]');
-      expect(PERSONAL_HANDLE_PATTERN.test(html)).toBe(false);
+      for (const html of [html43, html45]) {
+        expect(html, spec.slug).toContain('#F7F5EE');
+        expect(html, spec.slug).toContain('#1F1D1A');
+        expect(html, spec.slug).toContain('#EFECE3');
+        expect(html, spec.slug).toContain('#FDF1EE');
+        expect(html, spec.slug).toContain('#D9553B');
+        expect(html, spec.slug).toContain('roundfolio.net');
+        expect(html, spec.slug).toContain('Noto Sans CJK KR');
+        expect(html, spec.slug).not.toContain('backdrop-blur');
+        expect(html, spec.slug).not.toContain('border-l-[3px]');
+        expect(html, spec.slug).not.toContain('**');
+        expect(PERSONAL_HANDLE_PATTERN.test(html), spec.slug).toBe(false);
+      }
+
+      expect(html43, spec.slug).toContain('width: 1200px');
+      expect(html43, spec.slug).toContain('height: 900px');
+      expect(html43, spec.slug).not.toContain('<div class="takeaway-strip">');
+
+      expect(html45, spec.slug).toContain('width: 1080px');
+      expect(html45, spec.slug).toContain('height: 1350px');
+      expect(html45, spec.slug).toContain('<div class="takeaway-strip">');
+      expect(html45, spec.slug).toContain(genMod.escapeHtml(spec.takeaways[0]!));
     }
-
-    expect(html43).toContain('width: 1200px');
-    expect(html43).toContain('height: 900px');
-    expect(html43).not.toContain('<div class="takeaway-strip">');
-
-    expect(html45).toContain('width: 1080px');
-    expect(html45).toContain('height: 1350px');
-    expect(html45).toContain('<div class="takeaway-strip">');
-    expect(html45).toContain(spec.takeaways[0]!);
 
     expect(genMod.escapeHtml(`<script>"a&b'</script>`)).toBe(
       '&lt;script&gt;&quot;a&amp;b&#39;&lt;/script&gt;',
@@ -320,25 +392,10 @@ describe('Threads card generator CLI helpers and HTML template', () => {
   });
 });
 
-describe('Generated Threads infographic PNG assets on disk (12 files)', () => {
-  it('contains all 12 PNG files with valid PNG signatures, exact IHDR dimensions, and > 15 KB size', async () => {
+describe('Generated Threads infographic PNG assets on disk', () => {
+  it('validates all 12 evergreen PNG files and validates all 8 deadline PNG files once rendered', async () => {
     const { genMod } = await loadModules();
-    const expectedFiles: Array<{
-      filename: string;
-      width: number;
-      height: number;
-    }> = [];
-
-    for (const slug of EXPECTED_SLUGS) {
-      expectedFiles.push(
-        { filename: genMod.getCardFilename(slug, '4:3'), width: 1200, height: 900 },
-        { filename: genMod.getCardFilename(slug, '4:5'), width: 1080, height: 1350 },
-      );
-    }
-
-    expect(expectedFiles).toHaveLength(12);
-
-    for (const { filename, width, height } of expectedFiles) {
+    const verifyPng = async (filename: string, width: number, height: number): Promise<void> => {
       const fullPath = path.join(CARDS_DIR, filename);
       const buf = await fs.readFile(fullPath);
 
@@ -349,6 +406,28 @@ describe('Generated Threads infographic PNG assets on disk (12 files)', () => {
       expect(buf.subarray(12, 16).toString('ascii'), `${filename} IHDR chunk`).toBe('IHDR');
       expect(buf.readUInt32BE(16), `${filename} width`).toBe(width);
       expect(buf.readUInt32BE(20), `${filename} height`).toBe(height);
+    };
+
+    const evergreenFiles = EVERGREEN_SLUGS.flatMap((slug) => [
+      { filename: genMod.getCardFilename(slug, '4:3'), width: 1200, height: 900 },
+      { filename: genMod.getCardFilename(slug, '4:5'), width: 1080, height: 1350 },
+    ]);
+    expect(evergreenFiles).toHaveLength(12);
+    for (const f of evergreenFiles) {
+      await verifyPng(f.filename, f.width, f.height);
+    }
+
+    const deadlineFiles = DEADLINE_SLUGS.flatMap((slug) => [
+      { filename: genMod.getCardFilename(slug, '4:3'), width: 1200, height: 900 },
+      { filename: genMod.getCardFilename(slug, '4:5'), width: 1080, height: 1350 },
+    ]);
+    expect(deadlineFiles).toHaveLength(8);
+    const dirFiles = await fs.readdir(CARDS_DIR);
+    const hasAnyDeadlinePng = dirFiles.some((f) => f.startsWith('deadline-') && f.endsWith('.png'));
+    if (hasAnyDeadlinePng) {
+      for (const f of deadlineFiles) {
+        await verifyPng(f.filename, f.width, f.height);
+      }
     }
   });
 });

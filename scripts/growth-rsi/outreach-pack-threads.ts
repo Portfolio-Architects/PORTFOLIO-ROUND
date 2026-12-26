@@ -23,7 +23,11 @@ export type ThreadsCardSlug =
   | '03-dividend-tax-nhis-cliff'
   | '04-us-etf-real-cost-5'
   | '05-productive-isa-2027'
-  | '06-dependent-1m-trap';
+  | '06-dependent-1m-trap'
+  | 'deadline-us-stock-tax'
+  | 'deadline-pension-irp'
+  | 'deadline-dependent-1m'
+  | 'deadline-dividend-20m';
 
 export type ThreadsCalculatorHub =
   | '/tools/us-stock-tax'
@@ -95,15 +99,31 @@ export const THREADS_CARD_HUB_MAP: Readonly<Record<ThreadsCardSlug, ThreadsCalcu
   '04-us-etf-real-cost-5': '/tools/us-etf-real-cost',
   '05-productive-isa-2027': '/tools/productive-isa',
   '06-dependent-1m-trap': '/tools/dependent-1m-check',
+  'deadline-us-stock-tax': '/tools/us-stock-tax',
+  'deadline-pension-irp': '/tools/tax-saving-accounts',
+  'deadline-dependent-1m': '/tools/dependent-1m-check',
+  'deadline-dividend-20m': '/tools/dividend-tax',
 };
 
-export const ALL_THREADS_CARD_SLUGS: readonly ThreadsCardSlug[] = [
+export const EVERGREEN_THREADS_CARD_SLUGS: readonly ThreadsCardSlug[] = [
   '01-us-stock-tax-250m',
   '02-tax-saving-accounts-900m',
   '03-dividend-tax-nhis-cliff',
   '04-us-etf-real-cost-5',
   '05-productive-isa-2027',
   '06-dependent-1m-trap',
+] as const;
+
+export const DEADLINE_THREADS_CARD_SLUGS: readonly ThreadsCardSlug[] = [
+  'deadline-us-stock-tax',
+  'deadline-pension-irp',
+  'deadline-dependent-1m',
+  'deadline-dividend-20m',
+] as const;
+
+export const ALL_THREADS_CARD_SLUGS: readonly ThreadsCardSlug[] = [
+  ...EVERGREEN_THREADS_CARD_SLUGS,
+  ...DEADLINE_THREADS_CARD_SLUGS,
 ] as const;
 
 export const FORBIDDEN_THREADS_POST1_URL_RE =
@@ -268,6 +288,102 @@ const THREADS_TOPIC_SPECS: readonly ThreadsTopicSpec[] = [
     ],
     ctaText:
       '나이와 연봉, 미국 ETF 목표 비중을 넣으면 두 ISA 계좌 최적 배분과 청년형 소득공제 환급액이 바로 나옵니다.',
+  },
+  {
+    slot: 4,
+    slug: 'deadline-us-stock-tax',
+    hubPath: '/tools/us-stock-tax',
+    presetQuery: 'gain=500&loss=250&tlh=1&split=0&gift=0',
+    topicLabel: '12월 30일 오전 6시 미국주식 양도세 500만 수익 손익통산 마감',
+    asOfDate: '2026-12-26',
+    officialSource: '국세청 및 소득세법 제98·118조의2',
+    presetSummary: '수익 500만 원, 손실 250만 원 손익통산 켜기, 분할매도·증여 끄기',
+    hookLine: '미국주식 500만 원 벌었다면 12월 30일 오전 6시 전에 손실 250만 원만 챙겨도 세금이 0원입니다.',
+    bodyLines: [
+      '미국주식 500만 원 벌었다면 12월 30일 오전 6시 전에 손실 250만 원만 챙겨도 세금이 0원입니다.',
+      '',
+      '12월 31일 한국 증시 휴장이 겹쳐 2026년 귀속 매도는 한국시간 12월 30일 오전 6시 미국 정규장 안에서 끝내는 편이 안전합니다.',
+      '',
+      '- 수익 500만 원 단독 매도 시 양도세 55만 원 (초과 250만 × 22%)',
+      '- 손실 250만 원 동시 상계 시 순이익 250만 원으로 세금 0원 (55만 원 절세)',
+      '- 애프터마켓과 소수점은 증권사별 마감 기준이 달라 각 증권사 공지 확인 필수',
+      '',
+      '시점별 귀속 기준과 500만 수익 절세표는 카드에 담았습니다.',
+      '기준 국세청·소득세법 제98·118조의2 (2026-12-26)',
+    ],
+    ctaText: '내 수익과 평가손실을 넣으면 55만 원 절세 여부와 250만 원 한도 매도 주수가 바로 계산됩니다.',
+  },
+  {
+    slot: 4,
+    slug: 'deadline-pension-irp',
+    hubPath: '/tools/tax-saving-accounts',
+    presetQuery: 'preset=sp500&bracket=under_50m&monthly=80&years=15&strategy=pension_only',
+    topicLabel: '12월 31일 연금저축 600만과 IRP 300만 세액공제 막차 비교',
+    asOfDate: '2026-12-26',
+    officialSource: '국세청 및 소득세법 제59조의3',
+    presetSummary: 'S&P500, 총급여 5,000만 이하 16.5%, 월 80만 원, 15년, 연금계좌 단독',
+    hookLine: '12월 31일 연금저축과 IRP 900만 원 막차, 급여 구간에 따라 환급액이 29만 7,000원 갈립니다.',
+    bodyLines: [
+      '12월 31일 연금저축과 IRP 900만 원 막차, 급여 구간에 따라 환급액이 29만 7,000원 갈립니다.',
+      '',
+      '주식형 100% 운용이 되는 연금저축 600만 원을 먼저 채운 뒤 나머지 300만 원을 IRP에 넣어야 인출과 비중 제약이 적습니다.',
+      '',
+      '- 총급여 5,500만 이하 16.5% 적용 시 900만 납입 최대 148만 5,000원 환급',
+      '- 총급여 5,500만 초과 13.2% 적용 시 900만 납입 최대 118만 8,000원 환급',
+      '- 12월 31일은 금융사별 입금 마감 시각이 달라 전날까지 입금 완료 권장',
+      '',
+      '납입 조합별 한도와 급여 구간 환급표는 카드에 담았습니다.',
+      '기준 국세청·소득세법 제59조의3 (2026-12-26)',
+    ],
+    ctaText: '내 급여 구간과 월 적립금을 넣으면 세액공제 환급과 15년 장기 세후 잔고를 바로 비교할 수 있습니다.',
+  },
+  {
+    slot: 4,
+    slug: 'deadline-dependent-1m',
+    hubPath: '/tools/dependent-1m-check',
+    presetQuery: 'rel=spouse&gain=150&loss=0&bracket=26.4',
+    topicLabel: '연말정산 부양가족 100만 원과 미국주식 인적공제 150만 실수 방지',
+    asOfDate: '2026-12-26',
+    officialSource: '국세청 및 소득세법 제50·59조의2·59조의4',
+    presetSummary: '배우자, 미국주식 차익 150만 원, 손실 0원, 근로자 한계세율 26.4%',
+    hookLine: '배우자 미국주식 수익 150만 원, 양도세는 0원인데 연말정산 인적공제 150만 원이 빠집니다.',
+    bodyLines: [
+      '배우자 미국주식 수익 150만 원, 양도세는 0원인데 연말정산 인적공제 150만 원이 빠집니다.',
+      '',
+      '부양가족 소득금액 100만 원 기준은 250만 원 공제를 빼기 전 순매매차익으로 판정하기 때문입니다.',
+      '',
+      '- 150만 원 실현 시 아끼는 양도세 11만 원 vs 세율 26.4% 기본공제 손실 39만 6,000원',
+      '- 자녀 1명 사례는 자녀세액공제 25만 원까지 빠져 64만 6,000원 세부담 증가',
+      '- 12월 30일 오전 6시 전 평가손실 50만 원 이상 상계하면 인적공제 유지 가능',
+      '',
+      '부양가족 구간별 탈락 기준과 예외 공제표는 카드에 담았습니다.',
+      '기준 국세청·소득세법 제50조 (2026-12-26)',
+    ],
+    ctaText: '가족 관계와 해외주식 차익, 세율 구간을 넣으면 인적공제 손실과 필요한 손실상계액이 바로 나옵니다.',
+  },
+  {
+    slot: 4,
+    slug: 'deadline-dividend-20m',
+    hubPath: '/tools/dividend-tax',
+    presetQuery: 'kr=800&us=1000&int=400&other=5400&ins=employee',
+    topicLabel: '연말 배당과 이자 2,000만 원 종합과세 건보료와 ISA 점검',
+    asOfDate: '2026-12-26',
+    officialSource: '국민건강보험공단 2026년 요율 및 소득세법 제14·62조',
+    presetSummary: '직장가입자, 국내 배당 800만, 미국 배당 1,000만, 이자 400만, 타 소득 5,400만',
+    hookLine: '12월 미국 배당과 예적금 만기 이자까지 합쳐 2,000만 원 넘으면 직장인도 건보료가 더 붙습니다.',
+    bodyLines: [
+      '12월 미국 배당과 예적금 만기 이자까지 합쳐 2,000만 원 넘으면 직장인도 건보료가 더 붙습니다.',
+      '',
+      '국내 12월 결산배당(12월 29일 배당락)은 내년 지급이라 내년 귀속이지만, 12월 실제 입금되는 미국 배당과 만기 이자는 올해 2,000만 원에 바로 합산됩니다.',
+      '',
+      '- 직장인 2,200만 원 수령 시 초과 200만 원에 종합과세와 보수외 건보료(실효 약 8.13%) 추가',
+      '- 지역가입자와 피부양자는 1,000만 원 초과 시 금융소득 전액 건보료 합산',
+      '- 중개형 ISA 국내 배당과 이자는 2,000만 원 합산과 건보료 모두 제외',
+      '',
+      '연말 배당락 구분과 ISA 분리과세 비교표는 카드에 담았습니다.',
+      '기준 국민건강보험공단·소득세법 제14·62조 (2026-12-26)',
+    ],
+    ctaText: '국내와 미국 배당, 만기 이자, 건보 자격을 넣으면 추가 종합소득세와 건보료가 바로 계산됩니다.',
   },
 ];
 

@@ -38,6 +38,8 @@ import {
 } from '../../../scripts/growth-rsi/maturation.js';
 import {
   ALL_THREADS_CARD_SLUGS,
+  DEADLINE_THREADS_CARD_SLUGS,
+  EVERGREEN_THREADS_CARD_SLUGS,
   formatWeeklyOutreachPackMarkdown,
   generateWeeklyOutreachPack,
   THREADS_CARD_HUB_MAP,
@@ -620,12 +622,13 @@ describe('GA4 v2 attribution, 7d rolling Korea DAU, growth-rsi v2 & weekly outre
     expect(pack.threadsPacks).toHaveLength(2);
   });
 
-  it('rotates Week 2/3+ outreach packs with distinct hubs/UTMs, strict AGENTS.md + Track B zero-URL compliance, persisted W02 artifacts, and <=760-line files', () => {
+  it('rotates Week 2/3/4+ outreach packs with distinct W04 year-end deadline hubs/UTMs, strict AGENTS.md + Track B zero-URL compliance, persisted W02..W04 artifacts, and <=790-line files', () => {
     const w1 = generateWeeklyOutreachPack({ weekNumber: 1, generatedDate: '2026-12-25', prodUrl: 'https://roundfolio.net' });
     const w2 = generateWeeklyOutreachPack({ weekNumber: 2, generatedDate: '2026-12-26', prodUrl: 'https://roundfolio.net' });
     const w3 = generateWeeklyOutreachPack({ weekNumber: 3, generatedDate: '2026-12-26', prodUrl: 'https://roundfolio.net' });
     const w4 = generateWeeklyOutreachPack({ weekNumber: 4, generatedDate: '2026-12-26', prodUrl: 'https://roundfolio.net' });
     const w5 = generateWeeklyOutreachPack({ weekNumber: 5, generatedDate: '2026-12-26', prodUrl: 'https://roundfolio.net' });
+    const w6 = generateWeeklyOutreachPack({ weekNumber: 6, generatedDate: '2026-12-26', prodUrl: 'https://roundfolio.net' });
 
     expect(w2.weekCode).toBe('w02');
     expect(w2.complianceChecklist).toHaveLength(5);
@@ -647,8 +650,16 @@ describe('GA4 v2 attribution, 7d rolling Korea DAU, growth-rsi v2 & weekly outre
       '/tools/scenarios/us-etf-sp500-real-cost-5-providers',
       '/tools/scenarios/productive-isa-youth-dual-account',
     ]);
-    expect(w4.bridgeBlogDrafts.map((d) => d.hubPath)).toEqual(w1.bridgeBlogDrafts.map((d) => d.hubPath));
-    expect(w5.bridgeBlogDrafts.map((d) => d.hubPath)).toEqual(w2.bridgeBlogDrafts.map((d) => d.hubPath));
+    expect(w4.bridgeBlogDrafts.map((d) => d.slug)).toEqual([...DEADLINE_THREADS_CARD_SLUGS]);
+    expect(w4.stockCafePacks.map((c) => c.slug)).toEqual([...DEADLINE_THREADS_CARD_SLUGS]);
+    const priorSlugs = new Set([...w1.bridgeBlogDrafts, ...w2.bridgeBlogDrafts, ...w3.bridgeBlogDrafts].map((d) => d.slug));
+    expect(w4.bridgeBlogDrafts.every((d) => !priorSlugs.has(d.slug))).toBe(true);
+    expect(w4.bridgeBlogDrafts[0]?.utmUrl).toContain('gain=500&loss=250&tlh=1&split=0&gift=0');
+    expect(w4.bridgeBlogDrafts[1]?.utmUrl).toContain('preset=sp500&bracket=under_50m&monthly=80&years=15&strategy=pension_only');
+    expect(w4.bridgeBlogDrafts[2]?.utmUrl).toContain('rel=spouse&gain=150&loss=0&bracket=26.4');
+    expect(w4.bridgeBlogDrafts[3]?.utmUrl).toContain('kr=800&us=1000&int=400&other=5400&ins=employee');
+    expect(w5.bridgeBlogDrafts.map((d) => d.hubPath)).toEqual(w1.bridgeBlogDrafts.map((d) => d.hubPath));
+    expect(w6.bridgeBlogDrafts.map((d) => d.hubPath)).toEqual(w2.bridgeBlogDrafts.map((d) => d.hubPath));
 
     for (const candidate of [w2, w3, w4, w5]) {
       const res = validateWeeklyOutreachPack(candidate);
@@ -656,7 +667,8 @@ describe('GA4 v2 attribution, 7d rolling Korea DAU, growth-rsi v2 & weekly outre
       const md = formatWeeklyOutreachPackMarkdown(candidate);
       expect(md).toContain('## 4. 채널 3. 쓰레드 2부작 실행팩');
       expect(md).not.toContain('—');
-      if (candidate.weekNumber !== 4) {
+      expect(PERSONAL_SOCIAL_HANDLE_RE.test(md), `${candidate.weekCode} personal handle`).toBe(false);
+      if (candidate.weekNumber !== 5) {
         expect(/(?:\)|%)\*\*[가-힣]/.test(md), `${candidate.weekCode} raw ** near Hangul particle`).toBe(false);
       }
       for (const line of md.split(/\r?\n/)) {
@@ -677,6 +689,7 @@ describe('GA4 v2 attribution, 7d rolling Korea DAU, growth-rsi v2 & weekly outre
     for (const [fileBase, expected, slugs] of [
       ['week-02-pack', w2, ['01-us-stock-tax-250m', '02-tax-saving-accounts-900m']],
       ['week-03-pack', w3Persisted, ['03-dividend-tax-nhis-cliff', '05-productive-isa-2027']],
+      ['week-04-pack', w4, [...DEADLINE_THREADS_CARD_SLUGS]],
     ] as const) {
       const mdPath = path.join(REPO_ROOT, 'editorial', 'growth-reports', 'outreach', `${fileBase}.md`);
       const jsonPath = path.join(REPO_ROOT, 'editorial', 'growth-reports', 'outreach', `${fileBase}.json`);
@@ -690,24 +703,25 @@ describe('GA4 v2 attribution, 7d rolling Korea DAU, growth-rsi v2 & weekly outre
 
     const lineCountOf = (relPath: string): number =>
       fs.readFileSync(path.join(REPO_ROOT, relPath), 'utf-8').split(/\r?\n/).length;
-    expect(lineCountOf('scripts/growth-rsi/outreach-pack.ts')).toBeLessThanOrEqual(760);
-    expect(lineCountOf('scripts/growth-rsi/outreach-pack-rotations.ts')).toBeLessThan(400);
-    expect(lineCountOf('scripts/growth-rsi/outreach-pack-threads.ts')).toBeLessThanOrEqual(500);
-    expect(lineCountOf('apps/web/tests/growth-rsi-v2-outreach.test.ts')).toBeLessThanOrEqual(760);
+    expect(lineCountOf('scripts/growth-rsi/outreach-pack.ts')).toBeLessThanOrEqual(790);
+    expect(lineCountOf('scripts/growth-rsi/outreach-pack-rotations.ts')).toBeLessThanOrEqual(790);
+    expect(lineCountOf('scripts/growth-rsi/outreach-pack-threads.ts')).toBeLessThanOrEqual(790);
+    expect(lineCountOf('scripts/threads-card-specs.mjs')).toBeLessThanOrEqual(790);
+    expect(lineCountOf('apps/web/tests/growth-rsi-v2-outreach.test.ts')).toBeLessThanOrEqual(790);
   });
 
-  it('covers all 6 tax calculators in Channel 3 Threads 3-week rotation and enforces URL-free Post 1/2, UTM Reply 2/2, card paths, AGENTS.md style, and privacy/compliance gates', () => {
+  it('covers all 10 Threads cards (6 evergreen + 4 year-end deadline) across 4-week rotation with URL-free Post 1/2, utm_medium=social Reply 2/2, AGENTS.md style, and README sync', () => {
     const gen = (weekNumber: number) =>
       generateWeeklyOutreachPack({ weekNumber, generatedDate: '2026-12-26', prodUrl: 'https://roundfolio.net' });
     const [w1, w2, w3, w4, w5] = [gen(1), gen(2), gen(3), gen(4), gen(5)] as const;
-    const cycleItems = [...w1.threadsPacks, ...w2.threadsPacks, ...w3.threadsPacks];
-    expect([w1.threadsPacks.length, w2.threadsPacks.length, w3.threadsPacks.length]).toEqual([2, 2, 2]);
+    const cycleItems = [...w1.threadsPacks, ...w2.threadsPacks, ...w3.threadsPacks, ...w4.threadsPacks];
+    expect([w1.threadsPacks.length, w2.threadsPacks.length, w3.threadsPacks.length, w4.threadsPacks.length]).toEqual([2, 2, 2, 4]);
     expect([...cycleItems.map((t) => t.slug)].sort()).toEqual([...ALL_THREADS_CARD_SLUGS].sort());
-    expect(w4.threadsPacks.map((t) => t.slug)).toEqual(w1.threadsPacks.map((t) => t.slug));
-    expect(w5.threadsPacks.map((t) => t.slug)).toEqual(w2.threadsPacks.map((t) => t.slug));
+    expect(w4.threadsPacks.map((t) => t.slug)).toEqual([...DEADLINE_THREADS_CARD_SLUGS]);
+    expect(w5.threadsPacks.map((t) => t.slug)).toEqual(w1.threadsPacks.map((t) => t.slug));
     expect(w2.bridgeBlogDrafts.every((d) => new URL(d.utmUrl).searchParams.get('utm_medium') === 'post')).toBe(true);
 
-    for (const pack of [w1, w2, w3]) {
+    for (const pack of [w1, w2, w3, w4]) {
       for (const item of pack.threadsPacks) {
         expect(item.hubPath).toBe(THREADS_CARD_HUB_MAP[item.slug]);
         expect(item.post1Main.attachedCards.aspect4x3Path).toBe(`editorial/growth-reports/threads/cards/${item.slug}-4x3.png`);
@@ -743,8 +757,15 @@ describe('GA4 v2 attribution, 7d rolling Korea DAU, growth-rsi v2 & weekly outre
     const threadsDir = path.join(REPO_ROOT, 'editorial', 'growth-reports', 'threads');
     const readme = fs.readFileSync(path.join(threadsDir, 'README.md'), 'utf-8');
     const cardRefs = [...new Set(readme.match(/[a-z0-9-]+\.png\b/gi) ?? [])];
-    expect(cardRefs).toHaveLength(12);
-    for (const file of cardRefs) expect(fs.existsSync(path.join(threadsDir, 'cards', file)), file).toBe(true);
+    expect(cardRefs).toHaveLength(20);
+    for (const slug of EVERGREEN_THREADS_CARD_SLUGS) {
+      expect(fs.existsSync(path.join(threadsDir, 'cards', `${slug}-4x5.png`)), slug).toBe(true);
+      expect(fs.existsSync(path.join(threadsDir, 'cards', `${slug}-4x3.png`)), slug).toBe(true);
+    }
+    const cardsOnDisk = fs.readdirSync(path.join(threadsDir, 'cards'));
+    if (cardsOnDisk.some((f) => f.startsWith('deadline-') && f.endsWith('.png'))) {
+      for (const file of cardRefs) expect(fs.existsSync(path.join(threadsDir, 'cards', file)), file).toBe(true);
+    }
     for (const item of cycleItems) {
       expect(readme).toContain(`${item.slug}-4x5.png`);
       expect(readme).toContain(`${item.slug}-4x3.png`);

@@ -1,6 +1,6 @@
 import type { BridgeBlogDraft, RoadmapPrimaryHub, StockCafeTopicPack } from './types.js';
 
-export type OutreachRotationSlot = 1 | 2 | 3;
+export type OutreachRotationSlot = 1 | 2 | 3 | 4;
 
 interface RotationTopicSpec {
   readonly idSuffix: string;
@@ -56,7 +56,7 @@ export function buildOutreachUtmUrl(
 
 export function resolveOutreachRotationSlot(weekNumber: number): OutreachRotationSlot {
   const normalized = Number.isFinite(weekNumber) ? Math.max(1, Math.round(weekNumber)) : 1;
-  return (((normalized - 1) % 3) + 1) as OutreachRotationSlot;
+  return (((normalized - 1) % 4) + 1) as OutreachRotationSlot;
 }
 
 function toBridgeBlogDrafts(specs: readonly RotationTopicSpec[], baseUrl: string, weekCode: string): readonly BridgeBlogDraft[] {
@@ -339,6 +339,153 @@ const WEEK3_SPECS: readonly RotationTopicSpec[] = [
   },
 ];
 
+export const WEEK4_SPECS: readonly RotationTopicSpec[] = [
+  {
+    idSuffix: 'deadline-us-stock-tax',
+    slug: 'deadline-us-stock-tax',
+    hubPath: '/tools/us-stock-tax',
+    targetPath: '/tools/us-stock-tax',
+    presetQuery: 'gain=500&loss=250&tlh=1&split=0&gift=0',
+    campaignSlug: 'deadline_us_stock_tax',
+    topicLabel: '12월 30일 오전 6시 미국주식 양도세 500만 수익과 250만 손익통산 마감',
+    asOfDate: '2026-12-26',
+    blogOfficialSource: '국세청 및 소득세법 제98·118조의2 (https://www.nts.go.kr/)',
+    cafeOfficialSource: '국세청·소득세법 제98·118조의2 (2026-12-26 확인)',
+    blogTitle: '미국주식 양도세 마감 12월 30일 오전 6시, 수익 500만 손실 250만 절세 점검',
+    targetKeywords: ['미국주식 양도세 마감 12월 30일', '미국주식 손익통산 500만원', '해외주식 정규장 애프터마켓 마감'],
+    ctaLabel: '내 조건으로 직접 계산해 보기',
+    ctaLinkText: '해외주식 양도소득세 500만 수익 250만 손익통산 계산기',
+    blogIntro: '미국 증시는 체결 다음 영업일에 대금이 정산되는 1영업일(T+1) 결제지만, 12월 31일 한국 증시와 예탁결제원이 휴장한다. 따라서 2026년 귀속 양도세 손익통산과 **250만 원 기본공제**를 확정하려면 한국시간 **12월 30일 오전 6시** 미국 정규장 종료 전까지 매도를 끝내는 편이 안전하다.',
+    blogTableHeading: '2026년 연말 미국주식 매도 시점별 귀속과 500만 수익 세액표',
+    summaryTable: '| 구분 | 매도 시점 (한국시간) | 결제와 과세 기준 | 예상 양도세 |\n|---|---|---|---|\n| 미국 정규장 마감 | 12월 30일 오전 6시 전 | 12월 30일 결제 (2026년 귀속) | 당해 공제와 손익통산 반영 |\n| 수익 500만 단독 매도 | 손실 상계 없이 마감 전 매도 | 초과 250만 원 × 22% | 55만 원 납부 |\n| 수익 500만 / 손실 250만 | 마감 전 손실 종목 동시 매도 | 순이익 250만 원 공제 내 | 0원 (55만 원 절세) |\n| 애프터마켓과 소수점 | 정규장 종료 이후 | 증권사별 인정 기준 상이 | 각 증권사 공지 필수 확인 |\n| 12월 30일 밤 매도 | 12월 31일 한국 휴장 경과 | 2027년 첫 영업일 결제 | 2027년 양도세로 이월 |',
+    blogSecondHeading: '정규장과 애프터마켓 차이와 결제일 환율 여유분',
+    blogSecondBody: '정규장 종료 뒤 애프터마켓과 소수점 주문은 증권사마다 2026년 결제 인정 시각과 접수 마감이 다르므로 반드시 본인 증권사 연말 공지를 확인해야 한다. 한국 세법은 손실 매도 뒤 30일 재매수 제한이 없어 마감 전 손익통산 직후 재매수도 가능하며, 매도 결제일 기준환율 변동을 감안해 비과세 목표 수익은 **240만 원 선**에서 끊는 편이 안전하다.',
+    blogSourceFooter: '출처 및 기준일: 국세청·소득세법 제98·118조의2, 2026-12-26 기준 (애프터마켓·소수점 마감은 증권사별 공지 확인 필수).',
+    trackATitle: '12월 30일 오전 6시 미국주식 양도세 마감과 수익 500만 손익통산 점검표',
+    trackAQuestions: ['12월 30일 오전 미국 애프터마켓에 팔아도 2026년 양도세로 잡히나요?', '미국주식 수익 500만 원에 손실 250만 원 상계하면 세금이 정말 0원인가요?'],
+    trackAPresetSummary: '수익 500만 원 · 손실 250만 원 · 손익통산 켜기 · 분할매도와 증여 끄기 프리셋',
+    trackAIntro: '미국 증시 T+1 결제만 보고 12월 30일 밤에 매도하면 12월 31일 한국 휴장 때문에 모두 2027년 귀속으로 넘어갑니다. 12월 30일 오전 6시 정규장 기준과 **수익 500만 / 손실 250만** 절세 수치를 표로 묶었습니다.',
+    trackAFormulaHeading: '500만 수익 계좌 연말 손익통산 검산',
+    trackABullets: '- 수익 500만 원만 실현 시: (500만 − 250만) × 22% = **55만 원** 납부\n- 손실 250만 원 동시 상계 시: (500만 − 250만 − 250만) = 0원 → **55만 원 전액 절세**\n- 애프터마켓·소수점은 증권사별 마감 기준이 다르니 정규장(12월 30일 오전 6시) 내 매도와 증권사 공지 확인이 안전합니다.',
+    trackALinkPrefix: '수익 500만 원·손실 250만 원 손익통산 조건으로 바로 계산해 보실 분:',
+    trackBTitle: '12월 30일 오전 6시 미국주식 양도세 마감과 손익통산 자가 점검표',
+    trackBQuestions: ['미국주식 연말 매도 마감 시간이 증권사마다 다른가요?', '손실 종목 팔아 250만 원 맞추고 바로 다시 사도 인정되나요?'],
+    trackBSearchKeywords: ['라운드 해외주식 양도세 계산기', '국세청 해외주식 양도소득세 결제일 기준'],
+    trackBIntro: '2026년 해외주식 양도세는 12월 31일 한국 증시·예탁결제원 휴장이 겹쳐 한국시간 **12월 30일 오전 6시** 미국 정규장 종료 전 체결분이 안전선입니다. 시점별 귀속과 500만 수익 상계 수치를 요약했습니다.',
+    trackBFormulaHeading: '정규장 마감과 환율 오차 자가 검산',
+    trackBBullets: '- 수익 500만 원 계좌에서 250만 원 손실 종목을 마감 전 상계하면 양도세 55만 원이 **0원**으로 내려옵니다.\n- 한국 세법에는 30일 재매수 제한이 없어 손실 확정 직후 재매수해도 2026년 손익통산이 그대로 반영됩니다.\n- 애프터마켓과 소수점 주문은 증권사별 마감 공지가 다르고, 결제일 기준환율 변동이 붙으므로 240만 원 안팎에서 끊는 편이 안전합니다.',
+    trackBClosing: '보유 수익과 평가손실 금액으로 절세액과 250만 원 역산 주수를 확인하려면 검색창에 "라운드 해외주식 양도세 계산기"를 검색해 조건을 넣어 보실 수 있습니다.',
+  },
+  {
+    idSuffix: 'deadline-pension-irp',
+    slug: 'deadline-pension-irp',
+    hubPath: '/tools/tax-saving-accounts',
+    targetPath: '/tools/tax-saving-accounts',
+    presetQuery: 'preset=sp500&bracket=under_50m&monthly=80&years=15&strategy=pension_only',
+    campaignSlug: 'deadline_pension_irp',
+    topicLabel: '12월 31일 연금저축 600만과 IRP 300만 세액공제 막차 납입 비교',
+    asOfDate: '2026-12-26',
+    blogOfficialSource: '국세청 및 소득세법 제59조의3 (https://www.nts.go.kr/)',
+    cafeOfficialSource: '국세청·소득세법 제59조의3 (2026-12-26 확인)',
+    blogTitle: '12월 31일 연금저축 600만 IRP 300만 막차, 16.5%와 13.2% 환급 비교',
+    targetKeywords: ['연금저축 IRP 12월 31일 마감', '연금저축 600만원 IRP 300만원 환급', '총급여 5500만원 세액공제'],
+    ctaLabel: '내 조건으로 직접 계산해 보기',
+    ctaLinkText: '연금저축 IRP 900만 원 세액공제 장기 비교 계산기',
+    blogIntro: '2026년 연말정산 세액공제 한도 **연 900만 원**을 챙기려면 **12월 31일** 안에 연금저축과 IRP 계좌로 실제 입금이 완료되어야 한다. 총급여 5,500만 원 이하(종합소득 4,500만 원 이하)는 16.5% 공제율로 최대 **148만 5,000원**, 초과는 13.2% 공제율로 최대 **118만 8,000원**을 돌려받는다.',
+    blogTableHeading: '연말 연금저축과 IRP 900만 원 납입 조합별 환급표',
+    summaryTable: '| 납입 조합 | 연간 공제 한도 | 총급여 5,500만 이하 (16.5%) | 총급여 5,500만 초과 (13.2%) |\n|---|---:|---:|---:|\n| 연금저축 단독 | 600만 원 | 최대 99만 원 | 최대 79만 2,000원 |\n| 연금저축 600 + IRP 300 | 900만 원 | 최대 148만 5,000원 | 최대 118만 8,000원 |\n| IRP 단독 납입 | 900만 원 | 최대 148만 5,000원 | 최대 118만 8,000원 |\n| ISA 만기 연금전환 | 추가 300만 원 | 최대 49만 5,000원 추가 | 최대 39만 6,000원 추가 |',
+    blogSecondHeading: '연금저축 우선 채우기와 12월 31일 입금 마감 주의',
+    blogSecondBody: '같은 900만 원을 넣더라도 주식형 ETF를 100% 담고 부분 인출이 가능한 **연금저축 600만 원**을 먼저 채운 뒤 나머지 **300만 원**을 IRP에 넣는 순서가 유리하다. 12월 31일은 금융사마다 연금·IRP 당해 입금 마감 시각과 계좌 개설 제한 시간이 다르므로 전날까지 입금을 끝내고, 본인 결정세액이 환급 예상액보다 적지 않은지도 함께 확인해야 한다.',
+    blogSourceFooter: '출처 및 기준일: 국세청·소득세법 제59조의3, 2026-12-26 기준 (결정세액 한도 내 환급, 금융사별 12월 31일 입금 마감 공지 확인 필수).',
+    trackATitle: '12월 31일 연금저축 600만과 IRP 300만 막차 환급액 비교표',
+    trackAQuestions: ['12월 31일에 연금저축이나 IRP 입금해도 올해 연말정산에 들어가나요?', '총급여 5,500만 원 기준 연금저축 600만 + IRP 300만 환급 차이가 얼마인가요?'],
+    trackAPresetSummary: 'S&P500 · 총급여 5,000만 이하 16.5% · 월 80만 원 · 15년 · 연금계좌 단독 프리셋',
+    trackAIntro: '연말정산 막차로 **연금저축 600만 원과 IRP 300만 원** 합산 900만 원을 채울 때 급여 구간별 환급액과 12월 31일 입금 마감 주의점을 표로 묶었습니다.',
+    trackAFormulaHeading: '900만 원 막차 납입 전 3가지 체크',
+    trackABullets: '- 총급여 5,500만 원 이하(16.5%): 연금저축 600만 원 99만 원 + IRP 300만 원 49만 5,000원 = **최대 148만 5,000원**\n- 총급여 5,500만 원 초과(13.2%): 연금저축 600만 원 79만 2,000원 + IRP 300만 원 39만 6,000원 = **최대 118만 8,000원**\n- 12월 31일은 금융사별 입금 마감이 앞당겨질 수 있으니 전날 입금하고, 결정세액이 0원이라면 공제 한도 초과 납입 실익이 없는 점도 점검하세요.',
+    trackALinkPrefix: '급여 구간별 연금 세액공제와 15년 장기 세후 잔고를 바로 비교해 보실 분:',
+    trackBTitle: '12월 31일 연금저축 600만과 IRP 300만 세액공제 막차 요약표',
+    trackBQuestions: ['연금저축 600만 원만 채울 때와 IRP 300만 원 더할 때 환급액이 얼마나 다른가요?', '결정세액이 적은데 IRP 300만 원 막차로 넣어도 돌려받나요?'],
+    trackBSearchKeywords: ['라운드 연금저축 IRP 비교 계산기', '국세청 연금계좌 세액공제 900만 원'],
+    trackBIntro: '12월 31일 납입 마감을 앞두고 연금저축 600만 원과 IRP 300만 원(합산 900만 원) 세액공제 환급액과 우선순위를 급여 구간별로 묶었습니다.',
+    trackBFormulaHeading: '막차 납입 전 자가 검산 체크',
+    trackBBullets: '- 납입 순서: 주식형 100%·부분 인출이 되는 연금저축 600만 원 우선 → 나머지 300만 원은 IRP로 채우는 편이 운용 제약이 적습니다.\n- 환급 상한: 세액공제는 본인이 낼 결정세액 한도 안에서만 돌려받으며, 만 55세 전 중도해지 시 16.5% 기타소득세가 부과됩니다.\n- 12월 31일은 은행·증권사별 입금 마감 시각이 다르므로 당일 마감 직전 이체보다 하루 여유를 두고 납입하는 편이 안전합니다.',
+    trackBClosing: '급여 구간별 세액공제 환급과 ISA 병행 15년 세후 수령액을 대조하려면 검색창에 "라운드 연금저축 IRP 비교 계산기"를 검색해 확인해 보실 수 있습니다.',
+  },
+  {
+    idSuffix: 'deadline-dependent-1m',
+    slug: 'deadline-dependent-1m',
+    hubPath: '/tools/dependent-1m-check',
+    targetPath: '/tools/dependent-1m-check',
+    presetQuery: 'rel=spouse&gain=150&loss=0&bracket=26.4',
+    campaignSlug: 'deadline_dependent_1m',
+    topicLabel: '연말정산 부양가족 소득금액 100만 원과 미국주식 인적공제 150만 탈락 점검',
+    asOfDate: '2026-12-26',
+    blogOfficialSource: '국세청 및 소득세법 제50·59조의2·59조의4 (https://www.nts.go.kr/)',
+    cafeOfficialSource: '국세청·소득세법 제50·59조의2·59조의4 (2026-12-26 확인)',
+    blogTitle: '연말정산 부양가족 100만 원 실수 방지, 미국주식 차익 150만 원 인적공제 탈락 점검',
+    targetKeywords: ['연말정산 부양가족 100만원 미국주식', '배우자 해외주식 인적공제 150만원', '부양가족 손익통산 100만원'],
+    ctaLabel: '내 조건으로 직접 계산해 보기',
+    ctaLinkText: '연말정산 부양가족 소득금액 100만 원 판정기',
+    blogIntro: '배우자나 자녀 계좌에서 미국주식을 팔아 연 **150만 원** 수익을 내면 5월 양도소득세는 0원이다. 그러나 연말정산 부양가족 소득금액 **100만 원 기준**은 250만 원 기본공제를 빼기 전 순매매차익으로 계산하므로 **인적공제 150만 원**에서 탈락한다.',
+    blogTableHeading: '부양가족 미국주식 순차익 구간별 인적공제 판정표',
+    summaryTable: '| 연간 순매매차익 | 양도세 여부 | 인적공제 150만 원 | 연말 대응과 손익 |\n|---|---|---|---|\n| 100만 원 이하 | 0원 | 유지 | 타 종합·퇴직소득 합산 100만 이하 확인 |\n| 배우자 150만 원 | 0원 (절세 11만) | 탈락 (26.4% 시 39.6만 손실) | 12월 30일 전 50만 손실 상계 시 유지 |\n| 자녀 1명 150만 원 | 0원 (절세 11만) | 탈락 (자녀공제 포함 64.6만 손실) | 12월 30일 전 50만 손실 상계 시 유지 |\n| 분리과세 배당·이자 | 연 2,000만 이하 | 100만 원 합산 제외 | 부양가족 인적공제 유지 |',
+    blogSecondHeading: '12월 30일 오전 전 손실 상계 방어와 예외 공제',
+    blogSecondBody: '배우자 계좌 순차익이 150만 원이라면 한계세율 26.4% 구간에서 아끼는 양도세는 11만 원(초과 50만 × 22%)이지만 기본공제 150만 원 상실로 **39만 6,000원** 세부담이 늘어 가구 기준 28만 6,000원 손해다. 12월 30일 오전 6시 정규장 마감 전 평가손실 **50만 원** 이상 종목을 매도해 순차익을 100만 원 이하로 낮추면 인적공제를 지킬 수 있고, 이미 초과했다면 **의료비**와 **대학생 등록금 세액공제**(연 900만 한도 15%)는 예외로 챙겨야 한다.',
+    blogSourceFooter: '출처 및 기준일: 국세청·소득세법 제50·59조의2·59조의4, 2026-12-26 기준 (신용카드·보험료·초중고 교육비는 탈락 시 제외).',
+    trackATitle: '연말정산 부양가족 100만 원 실수 방지, 배우자 미국주식 150만 원 판정표',
+    trackAQuestions: ['배우자가 미국주식으로 150만 원 벌었는데 연말정산 인적공제 받을 수 있나요?', '12월 말에 손실 종목 팔아서 순차익 100만 원 밑으로 낮추면 부양가족 유지되나요?'],
+    trackAPresetSummary: '배우자 · 미국주식 차익 150만 원 · 손실 0원 · 근로자 한계세율 26.4% 프리셋',
+    trackAIntro: '연말에 가장 잦은 실수가 배우자·자녀 계좌에서 250만 원 공제만 보고 101만~250만 원 수익을 확정하는 경우입니다. **인적공제 150만 원** 탈락 기준과 12월 30일 전 손익통산 방어 수치를 모았습니다.',
+    trackAFormulaHeading: '배우자 150만 원 수익 시 손익과 방어 공식',
+    trackABullets: '- 아끼는 양도세: (150만 − 100만) × 22% = **11만 원**\n- 세율 26.4% 근로자 탈락 손실: 기본공제 150만 × 26.4% = **39만 6,000원** (자녀 1명은 자녀세액공제 25만 포함 **64만 6,000원**)\n- 방어 방법: 12월 30일 오전 6시 정규장 마감 전 평가손실 50만 원 이상 종목을 매도해 순차익을 100만 원 이하로 맞추면 유지됩니다.',
+    trackALinkPrefix: '배우자·자녀 차익과 세율 구간별 탈락 손실과 필요 손실상계액을 바로 계산해 보실 분:',
+    trackBTitle: '연말정산 부양가족 소득금액 100만 원과 미국주식 인적공제 150만 요약표',
+    trackBQuestions: ['미국주식 양도세 0원인데 왜 부양가족 인적공제에서 떨어지나요?', '배우자가 해외주식 150만 원 벌면 신용카드랑 병원비 공제도 못 받나요?'],
+    trackBSearchKeywords: ['라운드 부양가족 100만원 판정기', '국세청 연말정산 부양가족 양도소득 100만원'],
+    trackBIntro: '부양가족 소득금액 100만 원 기준은 해외주식 250만 원 기본공제를 빼기 전 순매매차익으로 판정합니다. 연말 마감 전 손익통산으로 인적공제 150만 원을 지키는 핵심 기준표입니다.',
+    trackBFormulaHeading: '탈락 손실과 살아남는 예외 공제 체크',
+    trackBBullets: '- 150만 원 차익 기준(근로자 세율 26.4%): 절세 11만 원 대비 기본공제 상실 39만 6,000원(자녀 1명은 64만 6,000원)으로 순손실이 큽니다.\n- 12월 30일 오전 6시 정규장 마감 전 평가손실 종목을 팔아 순차익을 100만 원 이하로 낮추면 인적공제와 카드공제를 지킬 수 있습니다.\n- 이미 초과했다면 신용카드·보험료는 빠지지만 의료비와 대학생 등록금(연 900만 한도 15%)은 예외로 공제 가능합니다.',
+    trackBClosing: '배우자·자녀·부모님 조건별 탈락 여부와 필요한 손실 상계 금액을 바로 검산하려면 검색창에 "라운드 부양가족 100만원 판정기"를 검색해 확인해 보실 수 있습니다.',
+  },
+  {
+    idSuffix: 'deadline-dividend-20m',
+    slug: 'deadline-dividend-20m',
+    hubPath: '/tools/dividend-tax',
+    targetPath: '/tools/dividend-tax',
+    presetQuery: 'kr=800&us=1000&int=400&other=5400&ins=employee',
+    campaignSlug: 'deadline_dividend_20m',
+    topicLabel: '연말 배당과 이자 2,000만 원 금융소득종합과세와 건보료 ISA 점검',
+    asOfDate: '2026-12-26',
+    blogOfficialSource: '국민건강보험공단 2026년 요율 및 소득세법 제14·62조 (https://www.nhis.or.kr/)',
+    cafeOfficialSource: '국민건강보험공단·소득세법 제14·62조 (2026-12-26 확인)',
+    blogTitle: '연말 배당과 이자 2,000만 원 점검, 종합과세 건보료와 ISA 배당락 체크',
+    targetKeywords: ['연말 배당 2000만원 종합과세', '연말 배당락일 12월 29일', 'ISA 배당 분리과세 건보료'],
+    ctaLabel: '내 조건으로 직접 계산해 보기',
+    ctaLinkText: '배당과 이자 2,000만 원 종합과세 건보료 계산기',
+    blogIntro: '연말에는 12월 중 실제 계좌에 들어오는 **미국 월배당·분기배당**과 **예적금 만기 이자**가 합쳐져 의도치 않게 금융소득 **2,000만 원**을 넘기는 일이 잦다. 직장가입자라도 보수외소득이 2,000만 원을 넘으면 다음 해 5월 종합소득세 신고와 함께 추가 건강보험료(2026년 실효 약 **8.13%**)가 붙는다.',
+    blogTableHeading: '연말 배당과 이자 2,000만 원 경계와 ISA 비교표',
+    summaryTable: '| 항목 | 2026년 기준선 | 세금과 건보료 영향 | 연말 실전 점검 |\n|---|---|---|---|\n| 금융소득 1,000만 초과 | 지역·고재산 피부양자 | 금융소득 전액 건보료 합산 (8.13%) | 12월 만기 이자 합산 확인 |\n| 금융소득 2,000만 초과 | 직장인·일반 피부양자 | 초과분 종합과세 + 추가 건보료 | 직장인 2,200만 시 추가 건보 연 약 16.3만 |\n| 중개형 ISA 계좌 | 연 2,000만 원 납입 | 비과세(200·400만) 후 9.9% 분리과세 | 2,000만 합산과 건보료 모두 제외 |\n| 연말 배당락과 귀속 | 12월 29일 국내 배당락 | 결산배당은 내년 귀속, 12월 입금은 올해 | 미국 배당·만기 이자 입금일 대조 |',
+    blogSecondHeading: '국내 배당락일과 12월 미국 배당 귀속 구분',
+    blogSecondBody: '국내 12월 결산 기업(12월 31일 기준일)은 12월 28일(월)까지 매수해야 배당 권리가 생기고 **12월 29일** 화요일이 배당락일이지만(선배당 후투자 도입 종목은 내년 기준일 별도 확인), 실제 결의·지급은 내년이라 2027년 소득으로 잡힌다. 반면 **12월에 입금되는 미국 주식 배당과 만기 이자**는 올해 2026년 2,000만 원 한도에 바로 합산되므로, 2,000만 원에 근접했다면 예적금 만기 일정과 중개형 ISA 배당주 분산 계획을 연말 전에 점검해야 한다.',
+    blogSourceFooter: '출처 및 기준일: 국민건강보험공단 2026년 요율(7.19%, 장기요양 13.14%)·소득세법 제14·62조, 2026-12-26 기준.',
+    trackATitle: '연말 배당과 이자 2,000만 원 종합과세 건보료와 12월 29일 배당락 체크표',
+    trackAQuestions: ['12월 28일에 국내 배당주 사면 올해 2,000만 원 금융소득에 포함되나요?', '직장인이 배당과 이자 합쳐 2,200만 원 받으면 건보료가 얼마나 추가되나요?'],
+    trackAPresetSummary: '직장가입자 · 국내 배당 800만 · 미국 배당 1,000만 · 이자 400만 · 타 과세소득 5,400만 프리셋',
+    trackAIntro: '연말 배당락 시즌에 국내 결산배당 귀속 시점과 12월 미국 배당·만기 이자 합산 기준을 헷갈리는 경우가 많습니다. 직장인 **2,200만 원** 사례와 **ISA 분리과세** 핵심 수치만 묶었습니다.',
+    trackAFormulaHeading: '직장인 2,200만 원 사례와 연말 귀속 검산',
+    trackABullets: '- 직장인(타 과세소득 5,400만) 금융소득 2,200만 원 시: 2,000만 초과 200만 원에 추가 종합소득세 약 **7만 3,000원** + 보수외 건보료 연 약 **16만 3,000원** 발생\n- 국내 12월 결산 배당(12/28 매수 마감·12/29 배당락)은 내년 지급이라 2027년 귀속이지만, 12월 실제 입금되는 미국 배당과 만기 이자는 2026년 합산 대상입니다.\n- 중개형 ISA 계좌의 국내 배당과 이자는 2,000만 원 종합과세와 건보료 산정에서 모두 빠집니다.',
+    trackALinkPrefix: '본인 배당·이자 합계와 직장·피부양자 조건으로 세금과 건보료를 바로 확인해 보실 분:',
+    trackBTitle: '연말 배당과 이자 2,000만 원 종합과세 건보료와 ISA 활용 요약표',
+    trackBQuestions: ['12월에 들어오는 미국 월배당 때문에 2,000만 원 넘으면 어떻게 되나요?', 'ISA 계좌에서 받는 배당금도 2,000만 원 종합과세에 합쳐지나요?'],
+    trackBSearchKeywords: ['라운드 배당소득세 건보료 계산기', '소득세법 금융소득종합과세 2000만 원'],
+    trackBIntro: '연말 결산 배당락(12월 29일)과 12월 중 실제 입금되는 미국 배당·만기 이자는 과세 귀속 연도가 다릅니다. 2,000만 원 경계선과 중개형 ISA 제외 기준을 한 표로 정리했습니다.',
+    trackBFormulaHeading: '연말 2,000만 원 경계 자가 검산',
+    trackBBullets: '- 2026년 건보료 실효율 약 8.13%(건보 7.19% + 장기요양 13.14%): 직장인은 2,000만 원 초과분에, 지역가입자·피부양자는 1,000만 원 초과 시 전액 합산\n- 12월 입금 미국 배당과 예적금 만기 이자는 올해 2026년 합산, 국내 12월 결산 배당은 내년 결의·지급 시 2027년 귀속(선배당 후투자 종목은 기준일 공시 확인)\n- 중개형 ISA 안의 국내 배당과 이자는 비과세 후 9.9% 분리과세로 종결되어 종합과세와 건보료에 합산되지 않습니다.',
+    trackBClosing: '국내·미국 배당과 이자, 직장·피부양자·지역가입자 조건별 추가 세금과 건보료를 계산하려면 검색창에 "라운드 배당소득세 건보료 계산기"를 검색해 확인해 보실 수 있습니다.',
+  },
+];
+
 export function buildWeek2BridgeBlogDrafts(baseUrl: string, weekCode: string): readonly BridgeBlogDraft[] {
   return toBridgeBlogDrafts(WEEK2_SPECS, baseUrl, weekCode);
 }
@@ -353,4 +500,12 @@ export function buildWeek3BridgeBlogDrafts(baseUrl: string, weekCode: string): r
 
 export function buildWeek3StockCafePacks(baseUrl: string, weekCode: string): readonly StockCafeTopicPack[] {
   return toStockCafePacks(WEEK3_SPECS, baseUrl, weekCode);
+}
+
+export function buildWeek4BridgeBlogDrafts(baseUrl: string, weekCode: string): readonly BridgeBlogDraft[] {
+  return toBridgeBlogDrafts(WEEK4_SPECS, baseUrl, weekCode);
+}
+
+export function buildWeek4StockCafePacks(baseUrl: string, weekCode: string): readonly StockCafeTopicPack[] {
+  return toStockCafePacks(WEEK4_SPECS, baseUrl, weekCode);
 }

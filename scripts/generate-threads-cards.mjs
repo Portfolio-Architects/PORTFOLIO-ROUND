@@ -418,9 +418,30 @@ async function checkLayoutOverflow(page, width, height) {
   );
 }
 
+export function selectCardSpecs(specs, only) {
+  if (!only) return specs;
+  const trimmed = only.trim();
+  if (trimmed === 'deadline') {
+    return specs.filter((s) => s.slug.startsWith('deadline-'));
+  }
+  if (trimmed === 'evergreen') {
+    return specs.filter((s) => !s.slug.startsWith('deadline-'));
+  }
+  if (trimmed.includes(',')) {
+    const wanted = new Set(
+      trimmed
+        .split(',')
+        .map((item) => item.trim())
+        .filter(Boolean),
+    );
+    return specs.filter((s) => wanted.has(s.slug));
+  }
+  return specs.filter((s) => s.slug === trimmed);
+}
+
 async function main() {
   const { ratio, only } = parseCliArgs(process.argv.slice(2));
-  const specs = only ? THREADS_CARD_SPECS.filter((s) => s.slug === only) : THREADS_CARD_SPECS;
+  const specs = selectCardSpecs(THREADS_CARD_SPECS, only);
   if (specs.length === 0) {
     throw new Error(`No Threads card spec matched --only ${only}`);
   }
