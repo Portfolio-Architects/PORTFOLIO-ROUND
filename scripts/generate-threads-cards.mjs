@@ -427,8 +427,16 @@ export function selectCardSpecs(specs, only) {
   if (trimmed === 'jan') {
     return specs.filter((s) => s.slug.startsWith('jan-'));
   }
+  if (trimmed === 'q1') {
+    return specs.filter((s) => s.slug.startsWith('q1-'));
+  }
   if (trimmed === 'evergreen') {
-    return specs.filter((s) => !s.slug.startsWith('deadline-') && !s.slug.startsWith('jan-'));
+    return specs.filter(
+      (s) =>
+        !s.slug.startsWith('deadline-') &&
+        !s.slug.startsWith('jan-') &&
+        !s.slug.startsWith('q1-'),
+    );
   }
   if (trimmed.includes(',')) {
     const wanted = new Set(

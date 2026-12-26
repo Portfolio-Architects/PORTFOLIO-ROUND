@@ -15,6 +15,7 @@ import {
   resolveOutreachRotationSlot,
   type OutreachRotationSlot,
 } from './outreach-pack-rotations.js';
+import { WEEK6_THREADS_SPECS } from './outreach-pack-week06.js';
 import type { WeeklyOutreachPack } from './types.js';
 
 export type ThreadsCardSlug =
@@ -31,7 +32,11 @@ export type ThreadsCardSlug =
   | 'jan-yearend-dependent-1m'
   | 'jan-isa-pension-reset'
   | 'jan-us-stock-may-filing'
-  | 'jan-us-etf-cost-switch';
+  | 'jan-us-etf-cost-switch'
+  | 'q1-may-filing-20m'
+  | 'q1-salary-80m-combo'
+  | 'q1-parents-senior-100m'
+  | 'q1-dividend-25m-isa';
 
 export type ThreadsCalculatorHub =
   | '/tools/us-stock-tax'
@@ -79,7 +84,7 @@ export interface GeneratedWeeklyOutreachPack extends WeeklyOutreachPack {
   readonly threadsPacks: readonly ThreadsPostPack[];
 }
 
-interface ThreadsTopicSpec {
+export interface ThreadsTopicSpec {
   readonly slot: OutreachRotationSlot;
   readonly slug: ThreadsCardSlug;
   readonly hubPath: ThreadsCalculatorHub;
@@ -111,6 +116,10 @@ export const THREADS_CARD_HUB_MAP: Readonly<Record<ThreadsCardSlug, ThreadsCalcu
   'jan-isa-pension-reset': '/tools/tax-saving-accounts',
   'jan-us-stock-may-filing': '/tools/us-stock-tax',
   'jan-us-etf-cost-switch': '/tools/us-etf-real-cost',
+  'q1-may-filing-20m': '/tools/us-stock-tax',
+  'q1-salary-80m-combo': '/tools/tax-saving-accounts',
+  'q1-parents-senior-100m': '/tools/dependent-1m-check',
+  'q1-dividend-25m-isa': '/tools/dividend-tax',
 };
 
 export const EVERGREEN_THREADS_CARD_SLUGS: readonly ThreadsCardSlug[] = [
@@ -136,10 +145,18 @@ export const JAN_THREADS_CARD_SLUGS: readonly ThreadsCardSlug[] = [
   'jan-us-etf-cost-switch',
 ] as const;
 
+export const Q1_THREADS_CARD_SLUGS: readonly ThreadsCardSlug[] = [
+  'q1-may-filing-20m',
+  'q1-salary-80m-combo',
+  'q1-parents-senior-100m',
+  'q1-dividend-25m-isa',
+] as const;
+
 export const ALL_THREADS_CARD_SLUGS: readonly ThreadsCardSlug[] = [
   ...EVERGREEN_THREADS_CARD_SLUGS,
   ...DEADLINE_THREADS_CARD_SLUGS,
   ...JAN_THREADS_CARD_SLUGS,
+  ...Q1_THREADS_CARD_SLUGS,
 ] as const;
 
 export const FORBIDDEN_THREADS_POST1_URL_RE =
@@ -497,6 +514,7 @@ const THREADS_TOPIC_SPECS: readonly ThreadsTopicSpec[] = [
     ],
     ctaText: '지수와 월 적립금, 급여 구간을 넣으면 5사 누적 비용 격차와 연금·ISA·직투 세후 잔고가 바로 나옵니다.',
   },
+  ...WEEK6_THREADS_SPECS,
 ];
 
 export function buildThreadsCardPaths(slug: ThreadsCardSlug): ThreadsCardAssets {

@@ -18,6 +18,8 @@ import {
   buildWeek4StockCafePacks,
   buildWeek5BridgeBlogDrafts,
   buildWeek5StockCafePacks,
+  buildWeek6BridgeBlogDrafts,
+  buildWeek6StockCafePacks,
   resolveOutreachRotationSlot,
 } from './outreach-pack-rotations.js';
 import {
@@ -28,6 +30,7 @@ import {
   formatThreadsPacksMarkdown,
   JAN_THREADS_CARD_SLUGS,
   PERSONAL_SOCIAL_HANDLE_RE,
+  Q1_THREADS_CARD_SLUGS,
   RAW_MARKDOWN_HANGUL_PARTICLE_RE,
   THREADS_CARD_HUB_MAP,
   validateThreadsPacks,
@@ -49,6 +52,7 @@ export {
   DEADLINE_THREADS_CARD_SLUGS,
   EVERGREEN_THREADS_CARD_SLUGS,
   JAN_THREADS_CARD_SLUGS,
+  Q1_THREADS_CARD_SLUGS,
   THREADS_CARD_HUB_MAP,
 };
 export type { GeneratedWeeklyOutreachPack, ThreadsCardSlug, ThreadsPostPack, WeeklyOutreachPackWithThreads };
@@ -390,6 +394,7 @@ function buildBridgeBlogDraftsForWeek(
   if (slot === 3) return buildWeek3BridgeBlogDrafts(baseUrl, weekCode);
   if (slot === 4) return buildWeek4BridgeBlogDrafts(baseUrl, weekCode);
   if (slot === 5) return buildWeek5BridgeBlogDrafts(baseUrl, weekCode);
+  if (slot === 6) return buildWeek6BridgeBlogDrafts(baseUrl, weekCode);
   return buildBridgeBlogDrafts(baseUrl, weekCode);
 }
 
@@ -403,6 +408,7 @@ function buildStockCafePacksForWeek(
   if (slot === 3) return buildWeek3StockCafePacks(baseUrl, weekCode);
   if (slot === 4) return buildWeek4StockCafePacks(baseUrl, weekCode);
   if (slot === 5) return buildWeek5StockCafePacks(baseUrl, weekCode);
+  if (slot === 6) return buildWeek6StockCafePacks(baseUrl, weekCode);
   return buildStockCafePacks(baseUrl, weekCode);
 }
 

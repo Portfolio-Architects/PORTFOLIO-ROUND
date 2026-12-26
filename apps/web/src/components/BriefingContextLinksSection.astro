@@ -1,0 +1,267 @@
+---
+import {
+  formatCompanyTickerBadge,
+  IMPACT_DIRECTION_LABELS,
+  THESIS_STATUS_LABELS,
+} from '@second-order/shared';
+import type { fetchPublishedBriefingBySlug } from '../lib/queries/details.js';
+import {
+  classifyToolFaqBucket,
+  TOOL_FAQ_BUCKET_SHORT_LABELS,
+  type InteractiveHubCard,
+} from '../lib/seo/internal-links.js';
+import { resolveBriefingHubDeepLink } from '../lib/tools/tool-deeplink-presets.js';
+
+type PublishedBriefing = NonNullable<Awaited<ReturnType<typeof fetchPublishedBriefingBySlug>>>;
+type ParentBriefingSummary = NonNullable<PublishedBriefing['parentBriefing']>;
+
+type Props =
+  | {
+      variant: 'parent-briefing';
+      parentBriefing: ParentBriefingSummary;
+    }
+  | {
+      variant: 'contextual-hubs';
+      briefingSlug: string;
+      contextualHubs: readonly InteractiveHubCard[];
+      promoted?: boolean;
+    }
+  | {
+      variant: 'related-briefings';
+      briefing: PublishedBriefing;
+      researchTopic?: { id: string; label: string } | null;
+      researchTopicHref: string;
+    }
+  | {
+      variant: 'company-tags';
+      companies: PublishedBriefing['companies'];
+      enableCompanyPages: boolean;
+    };
+
+const props = Astro.props;
+
+const isPromotedHubs = props.variant === 'contextual-hubs' && Boolean(props.promoted);
+const hubsSectionHeading =
+  props.variant === 'contextual-hubs' &&
+  props.contextualHubs.some((hub) => hub.id === 'investor-life')
+    ? '함께 써볼 계산기와 시뮬레이션'
+    : '함께 써볼 투자 계산기';
+
+const hasCrossSectorRelated =
+  props.variant === 'related-briefings' &&
+  props.briefing.relatedBriefings.some((rel) => rel.sectorCode !== props.briefing.sectorCode);
+const relatedSectionHeading =
+  props.variant !== 'related-briefings'
+    ? ''
+    : props.briefing.sectorCode === 'other'
+      ? '함께 읽는 가이드'
+      : hasCrossSectorRelated
+        ? '함께 읽는 리포트'
+        : '같은 섹터의 다른 리포트';
+
+function directionColorVar(dir?: 'benefit' | 'pressure' | 'watch'): string {
+  if (dir === 'benefit') return 'var(--semantic-benefit)';
+  if (dir === 'pressure') return 'var(--semantic-pressure)';
+  return 'var(--semantic-watch)';
+}
+---
+
+{props.variant === 'parent-briefing' && (
+  <section
+    data-testid="parent-briefing-footer"
+    class="border-t border-[var(--border-hairline)] pt-6"
+  >
+    <div class="flex flex-wrap items-baseline justify-between gap-2 text-xs">
+      <span class="font-semibold text-[var(--ink-muted)]">이 글의 이전 분석</span>
+      <span class="font-mono-num text-[var(--ink-muted)]">
+        {props.parentBriefing.publishedAt.slice(0, 10)}
+      </span>
+    </div>
+    <a
+      href={`/briefings/${encodeURIComponent(props.parentBriefing.slug)}`}
+      class="font-editorial-serif mt-1.5 block break-keep text-[16px] font-bold leading-[1.42] text-[var(--ink-primary)] transition-colors duration-150 hover:text-[var(--accent-ink)]"
+    >
+      {props.parentBriefing.title}
+    </a>
+  </section>
+)}
+
+{props.variant === 'contextual-hubs' && props.contextualHubs.length > 0 && (
+  <section
+    id={isPromotedHubs ? 'contextual-tools' : undefined}
+    data-testid="briefing-contextual-hubs"
+    aria-label={hubsSectionHeading}
+    class={
+      isPromotedHubs
+        ? 'round-deferred-section border-t border-[var(--border-ink)] pt-8'
+        : 'round-deferred-section border-t border-[var(--border-hairline)] pt-7'
+    }
+  >
+    <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+      <h2 class="font-editorial-serif text-[17px] font-bold leading-[1.35] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[18px]">
+        {hubsSectionHeading}
+      </h2>
+      <a
+        href="/tools"
+        class="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 transition-colors duration-150 hover:decoration-current"
+      >
+        계산기 전체 보기
+      </a>
+    </div>
+    <div class="round-hairline-grid-2">
+      {props.contextualHubs.map((hub) => {
+        const resolvedHub = resolveBriefingHubDeepLink(props.briefingSlug, hub);
+        return (
+          <a
+            href={resolvedHub.href}
+            data-contextual-hub={hub.id}
+            data-contextual-preset={resolvedHub.presetSummary ? '1' : undefined}
+            class="round-hairline-cell group block px-2 py-4.5 sm:p-5"
+          >
+            <div class="flex items-baseline justify-between gap-2">
+              <h3 class="font-editorial-serif break-keep text-[15.5px] font-bold leading-[1.4] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
+                {hub.title}
+              </h3>
+              <span class="shrink-0 text-xs font-semibold text-[var(--accent-ink)]">{hub.cta}</span>
+            </div>
+            <p class="mt-1.5 break-keep text-[12.5px] leading-[1.6] text-[var(--ink-secondary)]">
+              {resolvedHub.presetSummary ?? hub.subtitle}
+            </p>
+          </a>
+        );
+      })}
+    </div>
+  </section>
+)}
+
+{props.variant === 'related-briefings' &&
+  (props.briefing.relatedBriefings.length > 0 ? (
+    <section
+      id="related-reports"
+      data-testid="related-briefings-section"
+      class="round-deferred-section border-t border-[var(--border-ink)] pt-8"
+    >
+      <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 class="font-editorial-serif text-[17px] font-bold leading-[1.35] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[18px]">
+          {relatedSectionHeading}
+        </h2>
+        <a
+          href={
+            hasCrossSectorRelated && props.briefing.editorialTrack !== 'tools_faq'
+              ? '/research'
+              : props.researchTopicHref
+          }
+          data-testid="detail-research-topic-link"
+          class="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 transition-colors duration-150 hover:decoration-current"
+        >
+          {hasCrossSectorRelated && props.briefing.editorialTrack !== 'tools_faq'
+            ? '리서치 전체 보기'
+            : props.researchTopic
+              ? `${props.researchTopic.label} 전체 보기`
+              : '리서치 전체 보기'}
+        </a>
+      </div>
+      <div class="round-hairline-grid-2">
+        {props.briefing.relatedBriefings.map((rel) => (
+          <a
+            href={`/briefings/${encodeURIComponent(rel.slug)}`}
+            class="round-hairline-cell group block px-2 py-4.5 sm:p-5"
+          >
+            <div class="flex items-center justify-between gap-2 text-xs text-[var(--ink-muted)]">
+              <span class="truncate font-medium text-[var(--ink-secondary)]">
+                {rel.sharedCompanyNames && rel.sharedCompanyNames.length > 0
+                  ? rel.sharedCompanyNames.slice(0, 2).join(', ')
+                  : rel.thesisStatus !== 'none'
+                    ? THESIS_STATUS_LABELS[rel.thesisStatus]
+                    : rel.sectorCode === 'other'
+                      ? TOOL_FAQ_BUCKET_SHORT_LABELS[classifyToolFaqBucket(rel)]
+                      : '리포트'}
+              </span>
+              <span class="font-mono-num shrink-0">{rel.publishedAt.slice(0, 10)}</span>
+            </div>
+            <div class="font-editorial-serif mt-2 break-keep text-[15px] font-bold leading-[1.42] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
+              {rel.title}
+            </div>
+          </a>
+        ))}
+      </div>
+    </section>
+  ) : (
+    <section
+      id="related-reports"
+      data-testid="related-briefings-section"
+      class="round-deferred-section border-t border-[var(--border-hairline)] pt-6"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-3 text-xs">
+        <span class="font-semibold text-[var(--ink-secondary)]">
+          {props.briefing.editorialTrack === 'tools_faq'
+            ? '다른 세금과 연금 가이드도 이어서 읽어보세요.'
+            : '다른 주제의 리서치 노트도 둘러보세요.'}
+        </span>
+        <a
+          href={props.briefing.editorialTrack === 'tools_faq' ? props.researchTopicHref : '/research'}
+          data-testid="detail-research-topic-link"
+          class="font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 transition-colors duration-150 hover:decoration-current"
+        >
+          {props.briefing.editorialTrack === 'tools_faq' ? '계산기 FAQ 전체 보기' : '리서치 전체 보기'}
+        </a>
+      </div>
+    </section>
+  ))}
+
+{props.variant === 'company-tags' && props.companies.length > 0 && (
+  <section class="round-deferred-section border-t border-[var(--border-hairline)] pt-7">
+    <h2 class="mb-3 text-xs font-bold text-[var(--ink-primary)]">관련 기업 · 밸류체인 태그</h2>
+    <div class="flex flex-wrap items-baseline gap-x-4 gap-y-2.5">
+      {props.companies.map((c) => {
+        const dirLabel = c.impactDirection ? IMPACT_DIRECTION_LABELS[c.impactDirection] : null;
+        if (c.entityType === 'listed_stock' && c.ticker) {
+          const href = props.enableCompanyPages
+            ? `/companies/${c.market.toLowerCase()}/${encodeURIComponent(c.ticker)}`
+            : `/?q=${encodeURIComponent(c.ticker)}`;
+          return (
+            <a
+              href={href}
+              data-detail-company-chip="listed_stock"
+              class="inline-flex items-baseline gap-1.5 border-b border-[var(--border-strong)] pb-0.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--accent-ink)] hover:text-[var(--accent-ink)]"
+            >
+              <span class="font-mono-num text-[11px] font-medium text-[var(--ink-muted)]">
+                {formatCompanyTickerBadge({
+                  market: c.market,
+                  ticker: c.ticker,
+                  tvSymbol: c.tvSymbol,
+                })}
+              </span>
+              <span>{c.nameKo}</span>
+              {dirLabel && (
+                <span
+                  class="text-[11px] font-semibold"
+                  style={`color: ${directionColorVar(c.impactDirection)}`}
+                >
+                  {dirLabel}
+                </span>
+              )}
+            </a>
+          );
+        }
+        return (
+          <span
+            data-detail-company-chip="contextual_entity"
+            class="inline-flex items-baseline gap-1.5 border-b border-dashed border-[var(--border-strong)] pb-0.5 text-xs text-[var(--ink-secondary)]"
+          >
+            <span>{c.nameKo}</span>
+            <span class="text-[11px] text-[var(--ink-muted)]">비상장</span>
+            {dirLabel && (
+              <span
+                class="text-[11px] font-semibold"
+                style={`color: ${directionColorVar(c.impactDirection)}`}
+              >
+                {dirLabel}
+              </span>
+            )}
+          </span>
+        );
+      })}
+    </div>
+  </section>
+)}

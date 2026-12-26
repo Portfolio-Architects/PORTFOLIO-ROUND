@@ -1,25 +1,19 @@
 ---
 import {
   CHECKPOINT_STATUS_LABELS,
-  formatCompanyTickerBadge,
   IMPACT_DIRECTION_LABELS,
-  THESIS_STATUS_LABELS,
   type CheckpointStatus,
   type ResolvedSiteTexts,
   type SectorRecord,
 } from '@second-order/shared';
 import AdSlot from './AdSlot.astro';
+import BriefingContextLinksSection from './BriefingContextLinksSection.astro';
 import BriefingShareBar from './share/BriefingShareBar.astro';
 import { ScenarioFlipCard, type ScenarioStockInput } from './ScenarioFlipCard.tsx';
 import { StockRsiChart } from './StockRsiChart.tsx';
 import type { fetchPublishedBriefingBySlug } from '../lib/queries/details.js';
 import type { AlignedScenarioChart } from '../lib/scenario-comparison.js';
-import {
-  classifyToolFaqBucket,
-  TOOL_FAQ_BUCKET_SHORT_LABELS,
-  type InteractiveHubCard,
-} from '../lib/seo/internal-links.js';
-import { resolveBriefingHubDeepLink } from '../lib/tools/tool-deeplink-presets.js';
+import type { InteractiveHubCard } from '../lib/seo/internal-links.js';
 import type { StockChartSnapshot } from '../lib/stock-chart.js';
 
 type PublishedBriefing = NonNullable<Awaited<ReturnType<typeof fetchPublishedBriefingBySlug>>>;
@@ -74,19 +68,6 @@ const {
 } = Astro.props;
 
 const isToolsFaqTrack = briefing.editorialTrack === 'tools_faq';
-const hasCrossSectorRelated = briefing.relatedBriefings.some(
-  (rel) => rel.sectorCode !== briefing.sectorCode,
-);
-const relatedSectionHeading =
-  briefing.sectorCode === 'other'
-    ? '함께 읽는 가이드'
-    : hasCrossSectorRelated
-      ? '함께 읽는 리포트'
-      : '같은 섹터의 다른 리포트';
-const hasInvestorLifeHub = contextualHubs.some((hub) => hub.id === 'investor-life');
-const hubsSectionHeading = hasInvestorLifeHub
-  ? '함께 써볼 계산기와 시뮬레이션'
-  : '함께 써볼 투자 계산기';
 
 type FollowupTimelineItem =
   | {
@@ -324,144 +305,29 @@ function checkpointColorVar(status: CheckpointStatus): string {
 )}
 
 {briefing.parentBriefing && (
-  <section
-    data-testid="parent-briefing-footer"
-    class="border-t border-[var(--border-hairline)] pt-6"
-  >
-    <div class="flex flex-wrap items-baseline justify-between gap-2 text-xs">
-      <span class="font-semibold text-[var(--ink-muted)]">이 글의 이전 분석</span>
-      <span class="font-mono-num text-[var(--ink-muted)]">
-        {briefing.parentBriefing.publishedAt.slice(0, 10)}
-      </span>
-    </div>
-    <a
-      href={`/briefings/${encodeURIComponent(briefing.parentBriefing.slug)}`}
-      class="font-editorial-serif mt-1.5 block break-keep text-[16px] font-bold leading-[1.42] text-[var(--ink-primary)] transition-colors duration-150 hover:text-[var(--accent-ink)]"
-    >
-      {briefing.parentBriefing.title}
-    </a>
-  </section>
+  <BriefingContextLinksSection
+    variant="parent-briefing"
+    parentBriefing={briefing.parentBriefing}
+  />
 )}
 
 <!-- 5.4 Contextual Tools / Simulation Promoted Above Related & Share on tools_faq -->
 {isToolsFaqTrack && contextualHubs.length > 0 && (
-  <section
-    id="contextual-tools"
-    data-testid="briefing-contextual-hubs"
-    aria-label={hubsSectionHeading}
-    class="round-deferred-section border-t border-[var(--border-ink)] pt-8"
-  >
-    <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-      <h2 class="font-editorial-serif text-[17px] font-bold leading-[1.35] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[18px]">
-        {hubsSectionHeading}
-      </h2>
-      <a
-        href="/tools"
-        class="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 transition-colors duration-150 hover:decoration-current"
-      >
-        계산기 전체 보기
-      </a>
-    </div>
-    <div class="round-hairline-grid-2">
-      {contextualHubs.map((hub) => {
-        const resolvedHub = resolveBriefingHubDeepLink(briefing.slug, hub);
-        return (
-          <a
-            href={resolvedHub.href}
-            data-contextual-hub={hub.id}
-            data-contextual-preset={resolvedHub.presetSummary ? '1' : undefined}
-            class="round-hairline-cell group block px-2 py-4.5 sm:p-5"
-          >
-            <div class="flex items-baseline justify-between gap-2">
-              <h3 class="font-editorial-serif break-keep text-[15.5px] font-bold leading-[1.4] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
-                {hub.title}
-              </h3>
-              <span class="shrink-0 text-xs font-semibold text-[var(--accent-ink)]">{hub.cta}</span>
-            </div>
-            <p class="mt-1.5 break-keep text-[12.5px] leading-[1.6] text-[var(--ink-secondary)]">
-              {resolvedHub.presetSummary ?? hub.subtitle}
-            </p>
-          </a>
-        );
-      })}
-    </div>
-  </section>
+  <BriefingContextLinksSection
+    variant="contextual-hubs"
+    briefingSlug={briefing.slug}
+    contextualHubs={contextualHubs}
+    promoted={true}
+  />
 )}
 
 <!-- 5.5 Same-Sector / Shared-Company Related Reports (Positioned immediately after prose & followup chain) -->
-{briefing.relatedBriefings.length > 0 ? (
-  <section
-    id="related-reports"
-    data-testid="related-briefings-section"
-    class="round-deferred-section border-t border-[var(--border-ink)] pt-8"
-  >
-    <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-      <h2 class="font-editorial-serif text-[17px] font-bold leading-[1.35] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[18px]">
-        {relatedSectionHeading}
-      </h2>
-      <a
-        href={
-          hasCrossSectorRelated && briefing.editorialTrack !== 'tools_faq'
-            ? '/research'
-            : researchTopicHref
-        }
-        data-testid="detail-research-topic-link"
-        class="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 transition-colors duration-150 hover:decoration-current"
-      >
-        {hasCrossSectorRelated && briefing.editorialTrack !== 'tools_faq'
-          ? '리서치 전체 보기'
-          : researchTopic
-            ? `${researchTopic.label} 전체 보기`
-            : '리서치 전체 보기'}
-      </a>
-    </div>
-    <div class="round-hairline-grid-2">
-      {briefing.relatedBriefings.map((rel) => (
-        <a
-          href={`/briefings/${encodeURIComponent(rel.slug)}`}
-          class="round-hairline-cell group block px-2 py-4.5 sm:p-5"
-        >
-          <div class="flex items-center justify-between gap-2 text-xs text-[var(--ink-muted)]">
-            <span class="truncate font-medium text-[var(--ink-secondary)]">
-              {rel.sharedCompanyNames && rel.sharedCompanyNames.length > 0
-                ? rel.sharedCompanyNames.slice(0, 2).join(', ')
-                : rel.thesisStatus !== 'none'
-                  ? THESIS_STATUS_LABELS[rel.thesisStatus]
-                  : rel.sectorCode === 'other'
-                    ? TOOL_FAQ_BUCKET_SHORT_LABELS[classifyToolFaqBucket(rel)]
-                    : '리포트'}
-            </span>
-            <span class="font-mono-num shrink-0">{rel.publishedAt.slice(0, 10)}</span>
-          </div>
-          <div class="font-editorial-serif mt-2 break-keep text-[15px] font-bold leading-[1.42] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
-            {rel.title}
-          </div>
-        </a>
-      ))}
-    </div>
-  </section>
-) : (
-  <section
-    id="related-reports"
-    data-testid="related-briefings-section"
-    class="round-deferred-section border-t border-[var(--border-hairline)] pt-6"
-  >
-    <div class="flex flex-wrap items-center justify-between gap-3 text-xs">
-      <span class="font-semibold text-[var(--ink-secondary)]">
-        {briefing.editorialTrack === 'tools_faq'
-          ? '다른 세금과 연금 가이드도 이어서 읽어보세요.'
-          : '다른 주제의 리서치 노트도 둘러보세요.'}
-      </span>
-      <a
-        href={briefing.editorialTrack === 'tools_faq' ? researchTopicHref : '/research'}
-        data-testid="detail-research-topic-link"
-        class="font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 transition-colors duration-150 hover:decoration-current"
-      >
-        {briefing.editorialTrack === 'tools_faq' ? '계산기 FAQ 전체 보기' : '리서치 전체 보기'}
-      </a>
-    </div>
-  </section>
-)}
+<BriefingContextLinksSection
+  variant="related-briefings"
+  briefing={briefing}
+  researchTopic={researchTopic}
+  researchTopicHref={researchTopicHref}
+/>
 
 <BriefingShareBar
   slug={briefing.slug}
@@ -662,104 +528,21 @@ function checkpointColorVar(status: CheckpointStatus): string {
 
 <!-- 7. Related Company Tags (Routes to /?q=... when company pages are disabled) -->
 {briefing.companies.length > 0 && (
-  <section class="round-deferred-section border-t border-[var(--border-hairline)] pt-7">
-    <h2 class="mb-3 text-xs font-bold text-[var(--ink-primary)]">관련 기업 · 밸류체인 태그</h2>
-    <div class="flex flex-wrap items-baseline gap-x-4 gap-y-2.5">
-      {briefing.companies.map((c) => {
-        const dirLabel = c.impactDirection ? IMPACT_DIRECTION_LABELS[c.impactDirection] : null;
-        if (c.entityType === 'listed_stock' && c.ticker) {
-          const href = enableCompanyPages
-            ? `/companies/${c.market.toLowerCase()}/${encodeURIComponent(c.ticker)}`
-            : `/?q=${encodeURIComponent(c.ticker)}`;
-          return (
-            <a
-              href={href}
-              data-detail-company-chip="listed_stock"
-              class="inline-flex items-baseline gap-1.5 border-b border-[var(--border-strong)] pb-0.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--accent-ink)] hover:text-[var(--accent-ink)]"
-            >
-              <span class="font-mono-num text-[11px] font-medium text-[var(--ink-muted)]">
-                {formatCompanyTickerBadge({
-                  market: c.market,
-                  ticker: c.ticker,
-                  tvSymbol: c.tvSymbol,
-                })}
-              </span>
-              <span>{c.nameKo}</span>
-              {dirLabel && (
-                <span
-                  class="text-[11px] font-semibold"
-                  style={`color: ${directionColorVar(c.impactDirection)}`}
-                >
-                  {dirLabel}
-                </span>
-              )}
-            </a>
-          );
-        }
-        return (
-          <span
-            data-detail-company-chip="contextual_entity"
-            class="inline-flex items-baseline gap-1.5 border-b border-dashed border-[var(--border-strong)] pb-0.5 text-xs text-[var(--ink-secondary)]"
-          >
-            <span>{c.nameKo}</span>
-            <span class="text-[11px] text-[var(--ink-muted)]">비상장</span>
-            {dirLabel && (
-              <span
-                class="text-[11px] font-semibold"
-                style={`color: ${directionColorVar(c.impactDirection)}`}
-              >
-                {dirLabel}
-              </span>
-            )}
-          </span>
-        );
-      })}
-    </div>
-  </section>
+  <BriefingContextLinksSection
+    variant="company-tags"
+    companies={briefing.companies}
+    enableCompanyPages={enableCompanyPages}
+  />
 )}
 
 <AdSlot texts={texts} placement="detail" />
 
 <!-- 7.5 Contextual Interactive Tools Links (Non-FAQ Research & Perspective Track) -->
 {!isToolsFaqTrack && contextualHubs.length > 0 && (
-  <section
-    data-testid="briefing-contextual-hubs"
-    aria-label={hubsSectionHeading}
-    class="round-deferred-section border-t border-[var(--border-hairline)] pt-7"
-  >
-    <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-      <h2 class="font-editorial-serif text-[17px] font-bold leading-[1.35] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[18px]">
-        {hubsSectionHeading}
-      </h2>
-      <a
-        href="/tools"
-        class="text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 transition-colors duration-150 hover:decoration-current"
-      >
-        계산기 전체 보기
-      </a>
-    </div>
-    <div class="round-hairline-grid-2">
-      {contextualHubs.map((hub) => {
-        const resolvedHub = resolveBriefingHubDeepLink(briefing.slug, hub);
-        return (
-          <a
-            href={resolvedHub.href}
-            data-contextual-hub={hub.id}
-            data-contextual-preset={resolvedHub.presetSummary ? '1' : undefined}
-            class="round-hairline-cell group block px-2 py-4.5 sm:p-5"
-          >
-            <div class="flex items-baseline justify-between gap-2">
-              <h3 class="font-editorial-serif break-keep text-[15.5px] font-bold leading-[1.4] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
-                {hub.title}
-              </h3>
-              <span class="shrink-0 text-xs font-semibold text-[var(--accent-ink)]">{hub.cta}</span>
-            </div>
-            <p class="mt-1.5 break-keep text-[12.5px] leading-[1.6] text-[var(--ink-secondary)]">
-              {resolvedHub.presetSummary ?? hub.subtitle}
-            </p>
-          </a>
-        );
-      })}
-    </div>
-  </section>
+  <BriefingContextLinksSection
+    variant="contextual-hubs"
+    briefingSlug={briefing.slug}
+    contextualHubs={contextualHubs}
+    promoted={false}
+  />
 )}

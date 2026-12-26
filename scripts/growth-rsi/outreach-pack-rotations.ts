@@ -1,8 +1,9 @@
+import { WEEK6_SPECS } from './outreach-pack-week06.js';
 import type { BridgeBlogDraft, RoadmapPrimaryHub, StockCafeTopicPack } from './types.js';
 
-export type OutreachRotationSlot = 1 | 2 | 3 | 4 | 5;
+export type OutreachRotationSlot = 1 | 2 | 3 | 4 | 5 | 6;
 
-interface RotationTopicSpec {
+export interface RotationTopicSpec {
   readonly idSuffix: string;
   readonly slug: string;
   readonly hubPath: RoadmapPrimaryHub;
@@ -56,7 +57,7 @@ export function buildOutreachUtmUrl(
 
 export function resolveOutreachRotationSlot(weekNumber: number): OutreachRotationSlot {
   const normalized = Number.isFinite(weekNumber) ? Math.max(1, Math.round(weekNumber)) : 1;
-  return (((normalized - 1) % 5) + 1) as OutreachRotationSlot;
+  return (((normalized - 1) % 6) + 1) as OutreachRotationSlot;
 }
 
 function toBridgeBlogDrafts(specs: readonly RotationTopicSpec[], baseUrl: string, weekCode: string): readonly BridgeBlogDraft[] {
@@ -663,4 +664,12 @@ export function buildWeek5BridgeBlogDrafts(baseUrl: string, weekCode: string): r
 
 export function buildWeek5StockCafePacks(baseUrl: string, weekCode: string): readonly StockCafeTopicPack[] {
   return toStockCafePacks(WEEK5_SPECS, baseUrl, weekCode);
+}
+
+export function buildWeek6BridgeBlogDrafts(baseUrl: string, weekCode: string): readonly BridgeBlogDraft[] {
+  return toBridgeBlogDrafts(WEEK6_SPECS, baseUrl, weekCode);
+}
+
+export function buildWeek6StockCafePacks(baseUrl: string, weekCode: string): readonly StockCafeTopicPack[] {
+  return toStockCafePacks(WEEK6_SPECS, baseUrl, weekCode);
 }
