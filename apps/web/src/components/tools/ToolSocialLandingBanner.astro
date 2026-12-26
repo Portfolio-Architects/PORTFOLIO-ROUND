@@ -11,9 +11,28 @@ interface Props {
   toolId?: SocialLandingToolId;
 }
 
+const TOOL_SHARE_NAMES: Readonly<Record<SocialLandingToolId, string>> = {
+  'us-stock-tax': '해외주식 양도세 계산기',
+  'tax-saving-accounts': '절세 3종 계좌 비교',
+  'dividend-tax': '배당소득세 건보료 계산기',
+  'us-etf-real-cost': '미국 ETF 실부담비용 비교',
+  'productive-isa': '생산적금융 ISA 비교',
+  'dependent-1m-check': '부양가족 100만 원 판정기',
+};
+
 const { placement = 'top', context = null, toolId } = Astro.props;
 const showTop = placement === 'top' && Boolean(context);
 const nextLinks = placement === 'next' && toolId ? getToolNextCheckLinks(toolId) : null;
+const landingSource = context
+  ? context.isThreads
+    ? 'threads'
+    : context.isSharedCondition
+      ? 'shared'
+      : 'preset'
+  : null;
+const verdictShareText = context?.instantVerdict
+  ? `${context.instantVerdict} | 라운드 ${TOOL_SHARE_NAMES[context.toolId]}`
+  : null;
 const verdictToneClass =
   context?.instantVerdictTone === 'benefit'
     ? 'text-[var(--semantic-benefit)]'
@@ -26,7 +45,7 @@ const verdictToneClass =
   <div
     role="status"
     data-testid="tool-social-landing-banner"
-    data-landing-source={context.isThreads ? 'threads' : context.isSharedCondition ? 'shared' : 'preset'}
+    data-landing-source={landingSource}
     class="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-y border-[var(--border-hairline)] py-2 text-xs text-[var(--ink-secondary)]"
   >
     <div class="min-w-0 flex-1 break-keep">
@@ -45,14 +64,35 @@ const verdictToneClass =
         <span>{context.message}</span>
       </p>
     </div>
-    {context.resetHref && (
-      <a
-        href={context.resetHref}
-        data-testid="tool-social-landing-reset"
-        class="inline-flex min-h-[32px] shrink-0 items-center font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current sm:min-h-0"
-      >
-        기본값 초기화
-      </a>
+    {(verdictShareText || context.resetHref) && (
+      <div class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1">
+        {verdictShareText && landingSource && (
+          <>
+            <button
+              type="button"
+              data-testid="tool-social-landing-copy"
+              data-scenario-share-text={verdictShareText}
+              data-scenario-share-slug={context.toolId}
+              data-share-content-type="tool_verdict"
+              data-share-status-msg="계산 요약이 복사되었습니다."
+              data-landing-source={landingSource}
+              class="inline-flex min-h-[32px] shrink-0 cursor-pointer items-center border border-[var(--border-strong)] px-2.5 py-0.5 font-semibold text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--accent-border)] hover:text-[var(--accent-ink)] data-[copied=true]:border-[var(--accent-border)] data-[copied=true]:text-[var(--accent-ink)] sm:min-h-[26px]"
+            >
+              요약 복사
+            </button>
+            <span class="sr-only" aria-live="polite" data-scenario-share-status></span>
+          </>
+        )}
+        {context.resetHref && (
+          <a
+            href={context.resetHref}
+            data-testid="tool-social-landing-reset"
+            class="inline-flex min-h-[32px] shrink-0 items-center font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current sm:min-h-0"
+          >
+            기본값 초기화
+          </a>
+        )}
+      </div>
     )}
   </div>
 )}
