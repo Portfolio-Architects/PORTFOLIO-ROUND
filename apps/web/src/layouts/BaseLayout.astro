@@ -248,14 +248,14 @@ const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
 
     <!-- Zone 1: Navigation Bar
          Mobile & tablet (< lg): 1px hairline top-bordered 4-tab bottom bar with 1.75px hairline icons + coral top active bar
-         Desktop (>= lg): sticky 52px top header unified at max-w-[1400px] (No public CMS link) -->
+         Desktop (>= lg): sticky 52px top header unified at max-w-[1920px] (No public CMS link) -->
     <header
       data-site-nav
       class="fixed inset-x-0 bottom-0 z-40 flex flex-col-reverse border-t border-[var(--border-hairline)] bg-[var(--surface-canvas)] pb-[env(safe-area-inset-bottom,0px)] lg:sticky lg:inset-x-auto lg:top-0 lg:bottom-auto lg:flex-col lg:border-t-0 lg:border-b lg:border-[var(--border-hairline)] lg:pb-0"
     >
       <div
         data-site-nav-dock
-        class="mx-auto w-full max-w-[560px] px-1.5 lg:max-w-[1400px] lg:px-8 xl:px-10"
+        class="mx-auto w-full max-w-[560px] px-1.5 lg:max-w-[1920px] lg:px-8 xl:px-12 2xl:px-[4vw]"
       >
         <div class="flex h-[52px] items-stretch lg:justify-between lg:gap-6">
           <!-- Primary Editable Tabs -->
@@ -460,7 +460,7 @@ const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
         aria-live="polite"
         class="hidden border-t border-[var(--border-hairline)] bg-[var(--surface-recessed)] lg:border-t lg:border-b-0"
       >
-        <div class="mx-auto flex w-full max-w-[1400px] items-center justify-between gap-3 px-4 py-2.5 text-xs text-[var(--ink-secondary)] sm:px-8 xl:px-10">
+        <div class="mx-auto flex w-full max-w-[1920px] items-center justify-between gap-3 px-4 py-2.5 text-xs text-[var(--ink-secondary)] sm:px-8 xl:px-12 2xl:px-[4vw]">
           <p class="leading-[1.5]">
             Safari 하단 공유 버튼을 누른 뒤 <strong class="font-semibold text-[var(--ink-primary)]">홈 화면에 추가</strong>를 선택하면 앱처럼 바로 열 수 있습니다.
           </p>
@@ -482,7 +482,7 @@ const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
     >
       <div
         data-masthead-inner
-        class="mx-auto w-full max-w-[1400px] px-4 py-2 sm:px-8 sm:py-3.5 lg:py-5 xl:px-10 xl:py-6"
+        class="mx-auto w-full max-w-[1920px] px-4 py-2 sm:px-8 sm:py-3.5 lg:py-5 xl:px-12 xl:py-6 2xl:px-[4vw]"
       >
         <div
           class:list={[
@@ -633,7 +633,7 @@ const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
         hidden
         class="hidden border-t border-[var(--border-hairline)] bg-[var(--surface-content)] lg:hidden"
       >
-        <div class="mx-auto w-full max-w-[1400px] px-4 py-2.5 sm:px-8">
+        <div class="mx-auto w-full max-w-[1920px] px-4 py-2.5 sm:px-8">
           <form data-mobile-search-form action={searchFormAction} method="get" class="flex items-center gap-2">
             <label class="sr-only" for="mobile-header-search">모바일 종목 및 키워드 검색</label>
             <input
@@ -667,14 +667,14 @@ const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
     <main
       id="main-content"
       tabindex="-1"
-      class="mx-auto w-full max-w-[1400px] flex-1 px-4 py-5 focus:outline-none sm:px-8 sm:py-8 xl:px-10"
+      class="mx-auto w-full max-w-[1920px] flex-1 px-4 py-6 focus:outline-none sm:px-8 sm:py-9 xl:px-12 2xl:px-[4vw]"
     >
       <slot />
     </main>
 
     <!-- Zone 4: Quiet Editorial Footer (About · Privacy, zero public CMS link) -->
     <footer class="mt-8 border-t border-[var(--border-hairline)] pt-5 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] sm:mt-10 sm:pt-6 lg:pb-8">
-      <div class="mx-auto w-full max-w-[1400px] px-4 sm:px-8 xl:px-10">
+      <div class="mx-auto w-full max-w-[1920px] px-4 sm:px-8 xl:px-12 2xl:px-[4vw]">
         <div class="flex flex-col items-start justify-between gap-3 text-xs text-[var(--ink-secondary)] lg:flex-row lg:items-center lg:gap-6">
           <p
             data-editor-unlock-trigger
