@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import vm from 'node:vm';
 import { createElement, type FC, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -777,4 +778,142 @@ describe('Q1 Progressive Client: URL cache isolation, benchmark preservation, Ab
       landing_source: 'threads',
     });
   });
+
+  it('stubs browser-only editor modules strictly in production SSR builds while preserving client editor-suite, dev mode, and export parity', () => {
+    const astroCfg = fs.readFileSync(path.join(WEB_ROOT, 'astro.config.mjs'), 'utf-8');
+    expect(astroCfg).toContain('function roundSsrProdEditorStub()');
+    expect(astroCfg).toContain('roundSsrProdEditorStub(),');
+    expect(astroCfg).toContain("return 'editor-suite'");
+    expect(astroCfg).not.toContain("return 'editor-ssr-shared'");
+
+    const briefingEditorSrc = fs.readFileSync(
+      path.join(WEB_ROOT, 'src/components/BriefingInlineEditor.tsx'),
+      'utf-8',
+    );
+    expect(briefingEditorSrc).toContain('const IS_PROD_SSR = import.meta.env.SSR && import.meta.env.PROD;');
+    expect(briefingEditorSrc).not.toContain('Boolean(import.meta.env.SSR && import.meta.env.PROD)');
+    expect(briefingEditorSrc).toContain("import('./InlineCommentEditor.js')");
+    expect(briefingEditorSrc).toContain("import('./BriefingEditorModal.tsx')");
+
+    type StubPlugin = {
+      name: string;
+      apply?: string;
+      enforce?: string;
+      configResolved: (config: { command: string; isProduction?: boolean; build?: { ssr?: boolean } }) => void;
+      resolveId: (
+        this: { environment?: { name: string } },
+        source: string,
+        importer?: string,
+        options?: { ssr?: boolean },
+      ) => string | null;
+      load: (
+        this: { environment?: { name: string } },
+        id: string,
+        options?: { ssr?: boolean },
+      ) => string | null;
+    };
+
+    const stubStart = astroCfg.indexOf('const SSR_PROD_EDITOR_STUB_PREFIX =');
+    const stubEnd = astroCfg.indexOf('function roundClientChunkCoalescing()');
+    expect(stubStart).toBeGreaterThan(-1);
+    expect(stubEnd).toBeGreaterThan(stubStart);
+    const roundSsrProdEditorStub = vm.runInNewContext(
+      `${astroCfg.slice(stubStart, stubEnd)}\nroundSsrProdEditorStub;`,
+      { path },
+    ) as () => StubPlugin;
+    const plugin = roundSsrProdEditorStub();
+    expect(plugin.name).toBe('round-ssr-prod-editor-stub');
+    expect(plugin.apply).toBe('build');
+    expect(plugin.enforce).toBe('pre');
+
+    const briefingImporter = path.join(WEB_ROOT, 'src/components/BriefingInlineEditor.tsx');
+    const modalImporter = path.join(WEB_ROOT, 'src/components/BriefingEditorModal.tsx');
+    const companyImporter = path.join(WEB_ROOT, 'src/components/CompanyWorkspace.tsx');
+    const ssrCtx = { environment: { name: 'ssr' } };
+    const clientCtx = { environment: { name: 'client' } };
+
+    // 1. Production SSR build: intercepts all 4 editor targets with 100% runtime export parity & zero imports
+    plugin.configResolved({ command: 'build', isProduction: true, build: { ssr: true } });
+    const targetSpecs: Array<{ name: string; specifier: string; importer: string; file: string }> = [
+      {
+        name: 'InlineCommentEditor',
+        specifier: './InlineCommentEditor.js',
+        importer: briefingImporter,
+        file: 'src/components/InlineCommentEditor.tsx',
+      },
+      {
+        name: 'InlineCommentEditorUi',
+        specifier: './InlineCommentEditorUi.js',
+        importer: modalImporter,
+        file: 'src/components/InlineCommentEditorUi.tsx',
+      },
+      {
+        name: 'BriefingEditorModal',
+        specifier: './BriefingEditorModal.tsx',
+        importer: briefingImporter,
+        file: 'src/components/BriefingEditorModal.tsx',
+      },
+      {
+        name: 'CompanyProfileEditorModal',
+        specifier: './CompanyProfileEditorModal.tsx',
+        importer: companyImporter,
+        file: 'src/components/CompanyProfileEditorModal.tsx',
+      },
+    ];
+
+    const collectRuntimeExports = (src: string): string[] => {
+      const names: string[] = [];
+      for (const m of src.matchAll(/^export\s+(?:default\s+)?(?:async\s+)?(?:function|const|let|var|class)\s+([A-Za-z0-9_$]+)/gm)) {
+        names.push(m[0].includes('export default ') ? 'default' : m[1]!);
+      }
+      return names.sort();
+    };
+
+    for (const spec of targetSpecs) {
+      const resolved = plugin.resolveId.call(ssrCtx, spec.specifier, spec.importer, { ssr: true });
+      expect(resolved).toBe(`\0round-ssr-editor-stub:${spec.name}`);
+      // Also matches query-decorated relative & direct absolute paths
+      expect(plugin.resolveId.call(ssrCtx, `${spec.specifier}?used`, spec.importer, { ssr: true })).toBe(resolved);
+      const absPath = path.join(WEB_ROOT, spec.file);
+      expect(plugin.resolveId.call(ssrCtx, absPath, undefined, { ssr: true })).toBe(resolved);
+
+      const stubCode = plugin.load.call(ssrCtx, resolved!, { ssr: true });
+      expect(stubCode).not.toBeNull();
+      expect(stubCode).not.toMatch(/\bimport\b/);
+      // Direct path fallback in load() returns identical stub
+      expect(plugin.load.call(ssrCtx, absPath, { ssr: true })).toBe(stubCode);
+
+      const realSrc = fs.readFileSync(absPath, 'utf-8');
+      expect(collectRuntimeExports(stubCode!)).toEqual(collectRuntimeExports(realSrc));
+    }
+
+    // Non-target components & bare specifiers are never intercepted
+    expect(plugin.resolveId.call(ssrCtx, './BriefingInlineEditor.tsx', briefingImporter, { ssr: true })).toBeNull();
+    expect(plugin.resolveId.call(ssrCtx, './InlineCommentPopoverView.js', briefingImporter, { ssr: true })).toBeNull();
+    expect(plugin.resolveId.call(ssrCtx, 'react', briefingImporter, { ssr: true })).toBeNull();
+
+    // Defense-in-depth: client environment or explicit options.ssr=false NEVER stubs even while isSsrBuild=true
+    expect(plugin.resolveId.call(clientCtx, './InlineCommentEditor.js', briefingImporter, { ssr: true })).toBeNull();
+    expect(plugin.resolveId.call(ssrCtx, './InlineCommentEditor.js', briefingImporter, { ssr: false })).toBeNull();
+    expect(plugin.load.call(clientCtx, '\0round-ssr-editor-stub:InlineCommentEditor', { ssr: true })).toBeNull();
+    expect(plugin.load.call(ssrCtx, '\0round-ssr-editor-stub:InlineCommentEditor', { ssr: false })).toBeNull();
+
+    // 2. Subsequent client build on the SAME plugin instance (Astro ssrBuild -> clientBuild): strictly inactive
+    plugin.configResolved({ command: 'build', isProduction: true, build: { ssr: false } });
+    for (const spec of targetSpecs) {
+      expect(plugin.resolveId.call(clientCtx, spec.specifier, spec.importer, { ssr: false })).toBeNull();
+      expect(plugin.load.call(clientCtx, `\0round-ssr-editor-stub:${spec.name}`, { ssr: false })).toBeNull();
+    }
+
+    // 3. Dev server (astro dev, command='serve') & non-production builds: strictly inactive even on SSR requests
+    plugin.configResolved({ command: 'serve', isProduction: false, build: { ssr: true } });
+    for (const spec of targetSpecs) {
+      expect(plugin.resolveId.call(ssrCtx, spec.specifier, spec.importer, { ssr: true })).toBeNull();
+      expect(plugin.load.call(ssrCtx, `\0round-ssr-editor-stub:${spec.name}`, { ssr: true })).toBeNull();
+    }
+
+    plugin.configResolved({ command: 'build', isProduction: false, build: { ssr: true } });
+    expect(plugin.resolveId.call(ssrCtx, './BriefingEditorModal.tsx', briefingImporter, { ssr: true })).toBeNull();
+  });
 });
+
