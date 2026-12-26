@@ -9,6 +9,7 @@ import {
 import { computeChallengeOutcome } from '../src/components/investor-life/InvestorLifeChallengeComparison.tsx';
 import { createBirthPreview } from '../src/lib/investor-life/birth-preview.js';
 import { SECTOR_FLOW_SPECS, type SectorFlowSnapshot } from '../src/lib/sector-flow.js';
+import { selectContextualHubsForBriefing } from '../src/lib/seo/internal-links.js';
 import { stripEditorialMarkdown } from '../src/lib/share/briefing-card-canvas.js';
 import {
   ALL_STATIC_OG_ASSET_PATHS,
@@ -20,6 +21,7 @@ import {
   resolveToolGradeOgImage,
   resolveToolOgImage,
 } from '../src/lib/share/og-meta.js';
+import { resolveBriefingHubDeepLink } from '../src/lib/tools/tool-deeplink-presets.js';
 import {
   buildBriefingShareUrl,
   buildHomeSectorFlowShareUrl,
@@ -91,6 +93,81 @@ describe('Static OG PNG asset integrity (48 pre-rendered 1200x630 PNGs)', () => 
       expect(resolved, tool).toBe(expected);
       expect(ALL_STATIC_OG_ASSET_PATHS, tool).toContain(resolved);
     }
+  });
+
+  it('resolves dedicated calculator OG cards for tools_faq briefings across all 6 calculators while leaving custom covers and Engine B sector OGs untouched', async () => {
+    const toolsFaqCases = [
+      {
+        slug: 'pension-isa-us-dividend-foreign-tax-credit-2026',
+        title: '연금저축 ISA 미국 배당 ETF 외국납부세액공제 비교',
+        expectedOg: '/og/tools-tax-saving-accounts.png',
+      },
+      {
+        slug: 'us-stock-tax-year-end-2026-sell-deadline-t1',
+        title: '2026 미국주식 양도세 매도 마감 T+1 결제',
+        expectedOg: '/og/tools-us-stock-tax.png',
+      },
+      {
+        slug: 'korea-listed-us-etf-real-expense-ratio-comparison',
+        title: '국내상장 미국 S&P500 ETF 실부담비용률 비교',
+        expectedOg: '/og/tools-us-etf-real-cost.png',
+      },
+      {
+        slug: 'us-stock-dividend-vs-capital-gain-health-insurance',
+        title: '미국주식 배당 vs 양도차익 건보료 피부양자 비교',
+        expectedOg: '/og/tools-dividend-tax.png',
+      },
+      {
+        slug: 'us-stock-dependent-1m-deduction-minor-gift',
+        title: '자녀 해외주식 수익 150만 원 부양가족 100만 원 탈락',
+        expectedOg: '/og/tools-dependent-1m-check.png',
+      },
+      {
+        slug: 'productive-finance-isa-vs-brokerage-isa-2027',
+        title: '2027 생산적금융 ISA와 중개형 ISA 중복 배분',
+        expectedOg: '/og/tools-productive-isa.png',
+      },
+      {
+        // Curated investor-life retirement guide falls through cleanly to its paired /tools/ calculator OG
+        slug: 'korea-household-net-worth-2026-mean-vs-median',
+        title: '2026년 가계금융복지조사 순자산 평균과 중위값',
+        expectedOg: '/og/tools-tax-saving-accounts.png',
+      },
+    ] as const;
+
+    for (const tc of toolsFaqCases) {
+      const hubs = selectContextualHubsForBriefing(
+        {
+          slug: tc.slug,
+          title: tc.title,
+          summary: tc.title,
+          sectorCode: 'other',
+          marketScope: 'US_KR',
+          publishedAt: '2026-12-20T09:00:00Z',
+        },
+        2,
+      );
+      const matchedToolPath =
+        hubs
+          .map((hub) => resolveBriefingHubDeepLink(tc.slug, hub).href.split(/[?#]/, 1)[0] ?? '')
+          .find((p) => p.startsWith('/tools/')) ?? '';
+      const resolvedOg = resolveToolOgImage(matchedToolPath);
+      expect(resolvedOg, tc.slug).toBe(tc.expectedOg);
+      expect(resolvedOg, tc.slug).not.toBe('/og/research-other.png');
+      expect(ALL_STATIC_OG_ASSET_PATHS, tc.slug).toContain(resolvedOg);
+    }
+
+    // Engine B sector tracks & custom hero/cover images remain 100% preserved
+    expect(resolveResearchSectorOgImage('semiconductor_ai', null)).toBe('/og/research-semiconductor_ai.png');
+    expect(resolveResearchSectorOgImage('other', '/images/custom-tax-hero.png')).toBe('/images/custom-tax-hero.png');
+
+    const slugPageSrc = await fs.readFile(
+      path.resolve(__dirname, '../src/pages/briefings/[slug].astro'),
+      'utf8',
+    );
+    expect(slugPageSrc).toContain('isToolsFaqTrack && !safeCoverImageUrl');
+    expect(slugPageSrc).toContain('resolveToolOgImage(matchedToolsFaqHub?.path)');
+    expect(slugPageSrc).toContain('resolveResearchSectorOgImage(briefing.sectorCode, briefing.coverImageUrl)');
   });
 });
 

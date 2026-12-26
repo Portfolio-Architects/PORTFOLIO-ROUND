@@ -1,9 +1,5 @@
 ---
-import {
-  formatCompanyTickerBadge,
-  getResearchTopicForSector,
-  isFeatureEnabled,
-} from '@second-order/shared';
+import { formatCompanyTickerBadge, getResearchTopicForSector, isFeatureEnabled } from '@second-order/shared';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import BriefingHeaderDeck from '../../components/BriefingHeaderDeck.astro';
 import { BriefingInlineEditor } from '../../components/BriefingInlineEditor.tsx';
@@ -11,42 +7,28 @@ import BriefingNotFoundView from '../../components/BriefingNotFoundView.astro';
 import BriefingSupplementalSections from '../../components/BriefingSupplementalSections.astro';
 import BriefingTocSidebar from '../../components/BriefingTocSidebar.astro';
 import type { ScenarioStockInput } from '../../components/ScenarioFlipCard.tsx';
-import { resolveResearchSectorOgImage } from '../../lib/share/og-meta.js';
+import { resolveResearchSectorOgImage, resolveToolOgImage } from '../../lib/share/og-meta.js';
 import { buildBriefingShareUrl } from '../../lib/share/share-codec-core.js';
 import { parseBriefingShareRef } from '../../lib/share/share-og.js';
 import {
-  getDbFromLocals,
-  loadSiteContext,
-  resolveSiteOrigin,
-  sanitizeExternalHttpUrl,
-  sanitizeSafeImageUrl,
-  setNoStoreHeaders,
-  setPublicCacheHeaders,
+  getDbFromLocals, loadSiteContext, resolveSiteOrigin, sanitizeExternalHttpUrl,
+  sanitizeSafeImageUrl, setNoStoreHeaders, setPublicCacheHeaders,
 } from '../../lib/db.js';
 import { isRequestEditorAuthenticated } from '../../lib/editor-auth.js';
 import { renderSafeMarkdown } from '../../lib/markdown.js';
 import { readCachedMarketPulse } from '../../lib/market-pulse.js';
 import { fetchBriefingBySlug, fetchLinkableCompanies } from '../../lib/queries/details.js';
-import {
-  alignPostPublishSeries,
-  selectComparisonStocks,
-  type AlignedScenarioChart,
-} from '../../lib/scenario-comparison.js';
+import { alignPostPublishSeries, selectComparisonStocks, type AlignedScenarioChart } from '../../lib/scenario-comparison.js';
+import { getScenarioBySlug, getScenarioCategoryMeta } from '../../lib/scenarios/catalog.js';
 import { resolveArchivedBriefingRedirect } from '../../lib/seo/briefing-redirects.js';
+import { selectRecommendedScenariosForBriefing } from '../../lib/seo/internal-link-hubs.js';
+import { buildSerpMetaDescription, selectContextualHubsForBriefing } from '../../lib/seo/internal-links.js';
 import {
-  buildSerpMetaDescription,
-  selectContextualHubsForBriefing,
-} from '../../lib/seo/internal-links.js';
-import { buildArticleJsonLd } from '../../lib/seo/json-ld.js';
-import {
-  fetchRecoveryBriefingsForMissingPath,
-  type NotFoundRecoveryResult,
-} from '../../lib/seo/not-found-recovery.js';
-import {
-  loadStockChart,
-  readCachedStockCharts,
-  type StockChartSnapshot,
-} from '../../lib/stock-chart.js';
+  buildArticleJsonLd, buildFaqPageJsonLd, buildToolsFaqArticleKeywords,
+  extractEditorialFaqItemsFromMarkdown, serializeSafeJsonLd,
+} from '../../lib/seo/json-ld.js';
+import { fetchRecoveryBriefingsForMissingPath, type NotFoundRecoveryResult } from '../../lib/seo/not-found-recovery.js';
+import { loadStockChart, readCachedStockCharts, type StockChartSnapshot } from '../../lib/stock-chart.js';
 import { resolveBriefingHubDeepLink } from '../../lib/tools/tool-deeplink-presets.js';
 
 const slug = Astro.params.slug ?? '';
@@ -253,21 +235,47 @@ const canonicalPath = briefing ? `/briefings/${encodeURIComponent(briefing.slug)
 const articleUrl = `${siteOrigin}${canonicalPath}`;
 const briefingShareUrl = briefing ? buildBriefingShareUrl(siteOrigin, briefing.slug) : `${siteOrigin}/research`;
 const isSharedLanding = parseBriefingShareRef(Astro.url.searchParams) !== null;
+const briefingLinkCandidate = briefing
+  ? {
+      id: briefing.id, slug: briefing.slug, title: briefing.title, summary: briefing.summary,
+      bodyMarkdown: briefing.bodyMarkdown, sectorCode: briefing.sectorCode,
+      marketScope: briefing.marketScope, publishedAt: briefing.publishedAt,
+    }
+  : null;
+const contextualHubs = briefingLinkCandidate ? selectContextualHubsForBriefing(briefingLinkCandidate, 2) : [];
+const primaryPresetHub = (() => {
+  if (!briefing || !isToolsFaqTrack) return null;
+  for (const hub of contextualHubs) {
+    const resolved = resolveBriefingHubDeepLink(briefing.slug, hub);
+    if (resolved.presetSummary) {
+      return { id: hub.id, title: hub.title, href: resolved.href, presetSummary: resolved.presetSummary };
+    }
+  }
+  return null;
+})();
+const matchedToolsFaqHub = (() => {
+  if (!briefing || !isToolsFaqTrack) return null;
+  const presetPath = primaryPresetHub?.href.split(/[?#]/, 1)[0] ?? '';
+  if (primaryPresetHub && presetPath.startsWith('/tools/')) {
+    return { title: primaryPresetHub.title, path: presetPath };
+  }
+  for (const hub of contextualHubs) {
+    const toolPath = resolveBriefingHubDeepLink(briefing.slug, hub).href.split(/[?#]/, 1)[0] ?? '';
+    if (toolPath.startsWith('/tools/')) return { title: hub.title, path: toolPath };
+  }
+  return null;
+})();
 const briefingOgImage = briefing
-  ? resolveResearchSectorOgImage(briefing.sectorCode, briefing.coverImageUrl)
+  ? isToolsFaqTrack && !safeCoverImageUrl
+    ? resolveToolOgImage(matchedToolsFaqHub?.path)
+    : resolveResearchSectorOgImage(briefing.sectorCode, briefing.coverImageUrl)
   : '/og/research.png';
 const briefingOgDescription = briefing
   ? briefing.excerpt || briefing.summary || briefing.secondOrderImpact
   : '';
-const briefingSerpDescription = briefing
-  ? buildSerpMetaDescription(briefingOgDescription, 105)
-  : '';
+const briefingSerpDescription = briefing ? buildSerpMetaDescription(briefingOgDescription, 105) : '';
 const cardCompanies = listedCompanies.slice(0, 3).map((c) => ({
-  badge: formatCompanyTickerBadge({
-    market: c.market,
-    ticker: c.ticker!,
-    tvSymbol: c.tvSymbol,
-  }),
+  badge: formatCompanyTickerBadge({ market: c.market, ticker: c.ticker!, tvSymbol: c.tvSymbol }),
   nameKo: c.nameKo,
 }));
 const cardCheckpoints = briefing
@@ -310,10 +318,30 @@ const effectiveDateModified =
 const articleAboutNames = briefing
   ? Array.from(new Set(briefing.companies.map((c) => c.nameKo.trim()).filter(Boolean))).slice(0, 10)
   : [];
+const recommendedScenarios =
+  briefingLinkCandidate && isToolsFaqTrack ? selectRecommendedScenariosForBriefing(briefingLinkCandidate, 2) : [];
+const primaryToolTitle = matchedToolsFaqHub?.title ?? contextualHubs[0]?.title;
 const articleKeywords = briefing
-  ? Array.from(
-      new Set([articleSectionLabel, researchTopic?.label ?? '', ...articleAboutNames].filter(Boolean)),
-    ).slice(0, 12)
+  ? isToolsFaqTrack
+    ? buildToolsFaqArticleKeywords({
+        articleSection: articleSectionLabel,
+        briefingTitle: briefing.title,
+        briefingSummary: briefing.summary || briefing.excerpt,
+        primaryToolTitle,
+        secondaryToolTitle: contextualHubs.find((hub) => hub.title !== primaryToolTitle)?.title,
+        hubKeywords: [
+          ...contextualHubs.flatMap((hub) => hub.keywords),
+          ...recommendedScenarios.flatMap((rec) => rec.keywords),
+        ],
+        scenarioLabels: recommendedScenarios.flatMap((rec) => {
+          const full = getScenarioBySlug(rec.slug);
+          return [full ? getScenarioCategoryMeta(full.category).shortLabel : '', rec.title];
+        }),
+        aboutNames: articleAboutNames,
+      })
+    : Array.from(
+        new Set([articleSectionLabel, researchTopic?.label ?? '', ...articleAboutNames].filter(Boolean)),
+      ).slice(0, 12)
   : [];
 const articleJsonLd = briefing
   ? buildArticleJsonLd({
@@ -334,36 +362,10 @@ const articleJsonLd = briefing
       breadcrumbs: articleBreadcrumbs,
     })
   : null;
-const contextualHubs = briefing
-  ? selectContextualHubsForBriefing(
-      {
-        id: briefing.id,
-        slug: briefing.slug,
-        title: briefing.title,
-        summary: briefing.summary,
-        bodyMarkdown: briefing.bodyMarkdown,
-        sectorCode: briefing.sectorCode,
-        marketScope: briefing.marketScope,
-        publishedAt: briefing.publishedAt,
-      },
-      2,
-    )
-  : [];
-const primaryPresetHub = (() => {
-  if (!briefing || !isToolsFaqTrack) return null;
-  for (const hub of contextualHubs) {
-    const resolved = resolveBriefingHubDeepLink(briefing.slug, hub);
-    if (resolved.presetSummary) {
-      return {
-        id: hub.id,
-        title: hub.title,
-        href: resolved.href,
-        presetSummary: resolved.presetSummary,
-      };
-    }
-  }
-  return null;
-})();
+const editorialFaqItems =
+  briefing && isToolsFaqTrack ? extractEditorialFaqItemsFromMarkdown(briefing.bodyMarkdown) : [];
+const faqJsonLd = !isDraft && editorialFaqItems.length >= 2 ? buildFaqPageJsonLd(editorialFaqItems) : null;
+const safeJsonLd = faqJsonLd ? serializeSafeJsonLd(faqJsonLd) : null;
 
 const editableBriefing = editorAuth.authenticated && briefing
   ? { ...briefing, parentBriefingSlug: briefing.parentBriefing?.slug ?? '' }
@@ -414,6 +416,7 @@ if (briefing) {
   showReadingProgress={true}
   jsonLd={isDraft ? null : articleJsonLd}
 >
+  {safeJsonLd && <script type="application/ld+json" set:html={safeJsonLd} />}
   <div
     data-reading-sheet
     class={hasTocNavigation ? 'mx-auto w-full max-w-[1080px]' : 'mx-auto w-full max-w-[752px]'}

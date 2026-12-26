@@ -7,13 +7,20 @@ import { US_STOCK_TAX_GUIDE } from '../src/data/tools/us-stock-tax-guide.js';
 import { createSeededTestD1 } from '../src/lib/local-sqlite-d1.js';
 import {
   buildScenarioPageJsonLd,
+  getScenarioBySlug,
+  getScenarioCategoryMeta,
   listPublishedScenarios,
 } from '../src/lib/scenarios/catalog.js';
+import { selectRecommendedScenariosForBriefing } from '../src/lib/seo/internal-link-hubs.js';
+import { selectContextualHubsForBriefing } from '../src/lib/seo/internal-links.js';
 import {
   buildArticleJsonLd,
   buildCollectionPageJsonLd,
+  buildFaqPageJsonLd,
   buildInvestorLifeJsonLd,
   buildToolPageJsonLd,
+  buildToolsFaqArticleKeywords,
+  extractEditorialFaqItemsFromMarkdown,
 } from '../src/lib/seo/json-ld.js';
 import { resolveToolOgImage } from '../src/lib/share/og-meta.js';
 import { GET as llmsTxtGet } from '../src/pages/llms.txt.js';
@@ -674,5 +681,187 @@ describe('Phase 2 technical SEO, JSON-LD enrichment, RSS completeness & 404/craw
     );
     expect(matchedCutoffEntity?.acceptedAnswer.text).toBe(cutoffFaq.answer);
   });
+
+  it('extracts strictly verified question-form H2/H3 FAQs from markdown, strips formatting/links/tables, and enforces >= 2 FAQPage threshold', () => {
+    const sampleMarkdown = [
+      '# 최상위 제목인데 질문인가요?',
+      '',
+      'H1 본문은 FAQ 대상이 아니며 절대 포함되지 않는다.',
+      '',
+      '## 60일 기한과 300만 원 추가 세액공제 계산',
+      '',
+      '일반 서술형 소제목은 질문이 아니므로 FAQ로 추출하면 안 된다. 최소 40자가 넘더라도 무조건 제외한다.',
+      '',
+      '## **연금저축**과 [중개형 ISA](/tools/tax-saving-accounts) 외국납부세액공제는 어떻게 달라지나요?',
+      '',
+      '==**2025년 선환급 폐지 이후 미국 배당 ETF 분배금에 현지 15% 세금이 먼저 빠진다.**== 다만 **연금저축펀드**에서는 `2026년 7월` 크레딧 상계와 2~3년 이상 장기 복리 과세이연이 남고 [절세계좌 비교기](/tools/tax-saving-accounts)에서 세후 격차를 대조할 수 있다.',
+      '',
+      '| 구분 | 연금저축 | 중개형 ISA |',
+      '|---|---|---|',
+      '| 현지 원천세 | 15% | 15% |',
+      '| 과세이연 | 만 55세까지 | 만기 정산 |',
+      '',
+      '```chart',
+      '## 차트 코드블록 내부의 가짜 질문인가요?',
+      'type: bar',
+      '연금저축: 100 | tone=teal',
+      '```',
+      '',
+      '### 미국 배당 15% 원천징수는 지방소득세가 안 붙는 건가요',
+      '',
+      '한미 조세조약상 미국 현지 원천징수 **15%**가 한국 국내 배당 국세 14%보다 높아 연 2,000만 원 이하에서는 국내 추가 원천징수와 지방소득세 1.4%가 붙지 않는다.',
+      '',
+      '### 당일 재매수해도 양도세 손익통산이 인정될까',
+      '',
+      '한국 세법에는 미국식 워시세일 규정이 없어 손실 종목을 매도 체결한 뒤 당일 재매수해도 연간 해외주식 양도차익과 손익통산이 인정된다.',
+      '',
+      '### 부양가족 100만 원 기준은 250만 원 공제 전인지 후인지',
+      '',
+      '해외주식 양도소득 기본공제 250만 원을 빼기 전 연간 순매매차익이 100만 원을 넘으면 부모 연말정산 기본공제 대상에서 탈락한다.',
+      '',
+      '### 5월 정정하면 가산세 0원일까',
+      '',
+      '연말정산 실수를 다음 해 5월 종합소득세 확정신고 기간 안에 수정 신고하면 무신고나 과소신고 가산세 0원으로 정리할 수 있다.',
+      '',
+      '### 6번째 추가 질문도 추출되나요?',
+      '',
+      '최대 5개 상한이 적용되므로 여섯 번째 질문 섹션은 응답 본문이 40자를 넘더라도 JSON-LD 비대화를 막기 위해 잘려야 한다.',
+      '',
+      '### 답변이 너무 짧은 질문인가요?',
+      '',
+      '네, 40자 미만입니다.',
+      '',
+      '#### H4 소제목도 제외되나요?',
+      '',
+      'H4 이하 깊은 소제목은 본문 FAQ 항목으로 취급하지 않으며 40자가 넘더라도 무조건 건너뛴다.',
+    ].join('\n');
+
+    const extracted = extractEditorialFaqItemsFromMarkdown(sampleMarkdown);
+    expect(extracted).toHaveLength(5);
+    expect(extracted[0]!.question).toBe(
+      '연금저축과 중개형 ISA 외국납부세액공제는 어떻게 달라지나요?',
+    );
+    expect(extracted[0]!.answer).toContain('2025년 선환급 폐지 이후');
+    expect(extracted[0]!.answer).toContain('2~3년');
+    expect(extracted[0]!.answer).toContain('절세계좌 비교기');
+    expect(extracted[0]!.answer).not.toMatch(/\*\*|==|`|\[|\]|\/tools\/|\||type: bar|현지 원천세/);
+    expect(extracted.map((item) => item.question)).toEqual([
+      '연금저축과 중개형 ISA 외국납부세액공제는 어떻게 달라지나요?',
+      '미국 배당 15% 원천징수는 지방소득세가 안 붙는 건가요',
+      '당일 재매수해도 양도세 손익통산이 인정될까',
+      '부양가족 100만 원 기준은 250만 원 공제 전인지 후인지',
+      '5월 정정하면 가산세 0원일까',
+    ]);
+
+    const faqPageLd = buildFaqPageJsonLd(extracted);
+    expect(faqPageLd).toBeTruthy();
+    expect(faqPageLd!['@type']).toBe('FAQPage');
+    expect((faqPageLd!.mainEntity as unknown[]).length).toBe(5);
+
+    // Enforces >= 2 threshold: single valid Q&A section must NOT emit FAQPage JSON-LD
+    const singleQaMd = [
+      '## 연금저축 600만 원 한도는 어떻게 계산하나요?',
+      '',
+      '총급여 5,500만 원 이하는 16.5% 세율로 최대 99만 원을, 초과는 13.2% 세율로 최대 79만 2,000원을 연말정산에서 환급받는다.',
+      '',
+      '## 일반 설명 소제목',
+      '',
+      '이 문단은 질문형 제목이 아니므로 추출 대상에서 완전히 제외되어야 한다.',
+    ].join('\n');
+    const singleExtracted = extractEditorialFaqItemsFromMarkdown(singleQaMd);
+    expect(singleExtracted).toHaveLength(1);
+    expect(buildFaqPageJsonLd(singleExtracted)).toBeNull();
+    expect(extractEditorialFaqItemsFromMarkdown('')).toEqual([]);
+    expect(extractEditorialFaqItemsFromMarkdown(null as unknown as string)).toEqual([]);
+  });
+
+  it('enriches tools_faq Article keywords and wires briefings/[slug].astro for tool OG fallback and verified FAQPage JSON-LD without altering Engine B tracks', () => {
+    const sampleToolsFaq = {
+      id: 'b-tools-1',
+      slug: 'pension-isa-us-dividend-foreign-tax-credit-2026',
+      title: '연금저축·ISA 미국 배당 ETF 외국납부세액공제 폐지 이후 세후 비교',
+      summary:
+        '미국 배당성장 ETF를 연금저축펀드와 중개형 ISA, 미국 직투로 적립할 때 외국납부세액공제 변경과 배당소득세 차이를 계산했다.',
+      bodyMarkdown:
+        '## 연금저축 미국 배당 ETF 외국납부세액공제는 어떻게 바뀌었나요?\n\n선환급 폐지 이후 미국 현지 15% 원천징수가 먼저 차감되지만 연금계좌 과세이연과 세액공제 효과가 남는다.',
+      sectorCode: 'other' as const,
+      marketScope: 'US_KR' as const,
+      publishedAt: '2026-12-20T09:00:00Z',
+    };
+
+    const hubs = selectContextualHubsForBriefing(sampleToolsFaq, 2);
+    const scenarios = selectRecommendedScenariosForBriefing(sampleToolsFaq, 2);
+    const keywords = buildToolsFaqArticleKeywords({
+      articleSection: '계산기 FAQ',
+      briefingTitle: sampleToolsFaq.title,
+      briefingSummary: sampleToolsFaq.summary,
+      primaryToolTitle: hubs[0]?.title,
+      secondaryToolTitle: hubs[1]?.title,
+      hubKeywords: [
+        ...hubs.flatMap((h) => h.keywords),
+        ...scenarios.flatMap((s) => s.keywords),
+      ],
+      scenarioLabels: scenarios.flatMap((s) => {
+        const full = getScenarioBySlug(s.slug);
+        return [full ? getScenarioCategoryMeta(full.category).shortLabel : '', s.title];
+      }),
+      aboutNames: [],
+    });
+
+    expect(keywords.length).toBeGreaterThanOrEqual(5);
+    expect(keywords.length).toBeLessThanOrEqual(12);
+    expect(keywords.every((kw) => kw.trim().length > 0)).toBe(true);
+    expect(new Set(keywords.map((kw) => kw.toLowerCase())).size).toBe(keywords.length);
+    expect(keywords).toContain('연금저축 ISA 비교 계산기');
+    expect(keywords).toContain('연금저축');
+    expect(keywords).toContain('ISA');
+    expect(keywords).toContain('외국납부세액공제');
+    expect(keywords.some((kw) => /^\d+만$/.test(kw))).toBe(false);
+
+    const articleLd = buildArticleJsonLd({
+      siteOrigin: 'https://roundfolio.net',
+      articleUrl: 'https://roundfolio.net/briefings/pension-isa-us-dividend-foreign-tax-credit-2026',
+      headline: sampleToolsFaq.title,
+      description: sampleToolsFaq.summary,
+      brandName: '라운드',
+      imageUrl: resolveToolOgImage('/tools/tax-saving-accounts'),
+      articleSection: '계산기 FAQ',
+      keywords,
+      aboutNames: [],
+      breadcrumbs: [
+        { name: '홈', path: '/' },
+        { name: '투자 계산기', path: '/tools' },
+        { name: '계산기 FAQ', path: '/tools#tools-faq' },
+        { name: sampleToolsFaq.title, path: '/briefings/pension-isa-us-dividend-foreign-tax-credit-2026' },
+      ],
+    });
+    expect(articleLd.image).toEqual({
+      '@type': 'ImageObject',
+      url: 'https://roundfolio.net/og/tools-tax-saving-accounts.png',
+      width: 1200,
+      height: 630,
+    });
+    expect(String(articleLd.keywords)).toContain('연금저축 ISA 비교 계산기');
+    expect(String(articleLd.keywords)).toContain('외국납부세액공제');
+
+    // Static wiring & line-budget contracts on briefings/[slug].astro and json-ld.ts
+    const slugPageSrc = fs.readFileSync(
+      path.join(WEB_SRC_DIR, 'pages', 'briefings', '[slug].astro'),
+      'utf8',
+    );
+    expect(slugPageSrc.split(/\r?\n/).length).toBeLessThanOrEqual(800);
+    expect(slugPageSrc).toContain('resolveToolOgImage');
+    expect(slugPageSrc).toContain('isToolsFaqTrack && !safeCoverImageUrl');
+    expect(slugPageSrc).toContain('resolveResearchSectorOgImage(briefing.sectorCode, briefing.coverImageUrl)');
+    expect(slugPageSrc).toContain('buildToolsFaqArticleKeywords');
+    expect(slugPageSrc).toContain('extractEditorialFaqItemsFromMarkdown(briefing.bodyMarkdown)');
+    expect(slugPageSrc).toContain('!isDraft && editorialFaqItems.length >= 2 ? buildFaqPageJsonLd(editorialFaqItems) : null');
+    expect(slugPageSrc).toContain('jsonLd={isDraft ? null : articleJsonLd}');
+    expect(slugPageSrc).toContain('{safeJsonLd && <script type="application/ld+json" set:html={safeJsonLd} />}');
+
+    const jsonLdSrc = fs.readFileSync(path.join(WEB_SRC_DIR, 'lib', 'seo', 'json-ld.ts'), 'utf8');
+    expect(jsonLdSrc.split(/\r?\n/).length).toBeLessThanOrEqual(780);
+  });
 });
+
 
