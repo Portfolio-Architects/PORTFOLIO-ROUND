@@ -233,7 +233,7 @@
 
 ## 4. 채널 3. 쓰레드 2부작 실행팩
 
-쓰레드 도달 저하를 피하기 위해 본글(1/2)에는 링크와 도메인을 0건으로 두고 정보 카드만 첨부하며, 게시 직후 첫 답글(2/2)에 1~2줄 안내와 UTM 프리셋 링크를 분리해 올린다.
+쓰레드 도달 저하를 피하기 위해 본글(1/2)에는 링크와 도메인을 0건으로 두고 정보 카드만 첨부하며, 게시 직후 첫 답글(2/2)에 1~2줄 안내와 utm_medium=social 프리셋 링크(GA4 Organic Social 자동 분류, Unassigned 방지)를 분리해 올린다.
 
 ### 세트 1. 배당소득 2,000만 원 종합과세와 2026 건보료 피부양자 탈락선
 
@@ -242,7 +242,7 @@
 - **첨부 카드 4:5 (모바일 권장):** `editorial/growth-reports/threads/cards/03-dividend-tax-nhis-cliff-4x5.png`
 - **첨부 카드 4:3 (가로형):** `editorial/growth-reports/threads/cards/03-dividend-tax-nhis-cliff-4x3.png`
 - **조건 프리셋:** 국내 배당 600만 원, 미국 배당 1,600만 원, 타 소득 0원, 피부양자 조건
-- **추적 링크:** https://roundfolio.net/tools/dividend-tax?kr=600&us=1600&int=0&other=0&ins=dependent&utm_source=threads&utm_medium=post&utm_campaign=w03_03-dividend-tax-nhis-cliff
+- **추적 링크:** https://roundfolio.net/tools/dividend-tax?kr=600&us=1600&int=0&other=0&ins=dependent&utm_source=threads&utm_medium=social&utm_campaign=w03_03-dividend-tax-nhis-cliff
 
 #### 본글 (1/2) 링크 0건
 
@@ -263,7 +263,7 @@
 
 ```text
 국내와 미국 배당 금액, 건보 자격을 넣으면 추가 종합소득세와 피부양자 유지 여부를 바로 확인할 수 있습니다.
-https://roundfolio.net/tools/dividend-tax?kr=600&us=1600&int=0&other=0&ins=dependent&utm_source=threads&utm_medium=post&utm_campaign=w03_03-dividend-tax-nhis-cliff
+https://roundfolio.net/tools/dividend-tax?kr=600&us=1600&int=0&other=0&ins=dependent&utm_source=threads&utm_medium=social&utm_campaign=w03_03-dividend-tax-nhis-cliff
 ```
 
 ### 세트 2. 2027 생산적금융 ISA와 기존 중개형 ISA 중복 보유와 배분
@@ -273,7 +273,7 @@ https://roundfolio.net/tools/dividend-tax?kr=600&us=1600&int=0&other=0&ins=depen
 - **첨부 카드 4:5 (모바일 권장):** `editorial/growth-reports/threads/cards/05-productive-isa-2027-4x5.png`
 - **첨부 카드 4:3 (가로형):** `editorial/growth-reports/threads/cards/05-productive-isa-2027-4x3.png`
 - **조건 프리셋:** 만 29세, 총급여 5,500만 원, 연 2,000만 원 납입, 미국 ETF 비중 60%
-- **추적 링크:** https://roundfolio.net/tools/productive-isa?age=29&salary=5500&annual=2000&us_pct=60&utm_source=threads&utm_medium=post&utm_campaign=w03_05-productive-isa-2027
+- **추적 링크:** https://roundfolio.net/tools/productive-isa?age=29&salary=5500&annual=2000&us_pct=60&utm_source=threads&utm_medium=social&utm_campaign=w03_05-productive-isa-2027
 
 #### 본글 (1/2) 링크 0건
 
@@ -294,7 +294,7 @@ https://roundfolio.net/tools/dividend-tax?kr=600&us=1600&int=0&other=0&ins=depen
 
 ```text
 나이와 연봉, 미국 ETF 목표 비중을 넣으면 두 ISA 계좌 최적 배분과 청년형 소득공제 환급액이 바로 나옵니다.
-https://roundfolio.net/tools/productive-isa?age=29&salary=5500&annual=2000&us_pct=60&utm_source=threads&utm_medium=post&utm_campaign=w03_05-productive-isa-2027
+https://roundfolio.net/tools/productive-isa?age=29&salary=5500&annual=2000&us_pct=60&utm_source=threads&utm_medium=social&utm_campaign=w03_05-productive-isa-2027
 ```
 
 ## 5. 다음 주 환류 체크포인트
