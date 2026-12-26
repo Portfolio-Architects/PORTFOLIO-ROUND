@@ -355,6 +355,185 @@ describe('Cycle 2 SSR payload trim, server-only holdings parity, and CWV head co
     }
   });
 
+  it('coalesces all non-investor-life tool and editorial SSR components into tools-ssr-shared while keeping investor-life, stubs, layouts, and client builds isolated', () => {
+    const astroCfg = fs.readFileSync(path.join(WEB_ROOT, 'astro.config.mjs'), 'utf8');
+    expect(astroCfg).not.toContain('BriefingSupplementalSections.astro');
+
+    type CoalesceOutputOptions = {
+      manualChunks?: (id: string, meta?: unknown) => string | undefined;
+    };
+    type CoalescePlugin = {
+      name: string;
+      configResolved: (config: { build?: { ssr?: boolean } }) => void;
+      outputOptions: (
+        this: { environment?: { name: string } },
+        options: CoalesceOutputOptions,
+      ) => CoalesceOutputOptions;
+    };
+
+    const startIdx = astroCfg.indexOf('const SSR_PROD_EDITOR_STUB_PREFIX =');
+    const endIdx = astroCfg.indexOf('const investorLifeDir =');
+    expect(startIdx).toBeGreaterThan(-1);
+    expect(endIdx).toBeGreaterThan(startIdx);
+
+    const { roundClientChunkCoalescing, roundWorkerChunkCoalescing } = vm.runInNewContext(
+      `${astroCfg.slice(startIdx, endIdx)}\n({ roundClientChunkCoalescing, roundWorkerChunkCoalescing });`,
+      { path, esbuildTransform: async (code: string) => ({ code }) },
+    ) as {
+      roundClientChunkCoalescing: () => CoalescePlugin;
+      roundWorkerChunkCoalescing: () => CoalescePlugin;
+    };
+
+    const workerPlugin = roundWorkerChunkCoalescing();
+    const clientPlugin = roundClientChunkCoalescing();
+    const ssrCtx = { environment: { name: 'ssr' } };
+    const clientCtx = { environment: { name: 'client' } };
+    const baseOpts: CoalesceOutputOptions = {};
+
+    // 1. Client builds MUST stay 100% untouched by roundWorkerChunkCoalescing
+    workerPlugin.configResolved({ build: { ssr: false } });
+    expect(workerPlugin.outputOptions.call({}, baseOpts)).toBe(baseOpts);
+    expect(workerPlugin.outputOptions.call(clientCtx, baseOpts)).toBe(baseOpts);
+    workerPlugin.configResolved({ build: { ssr: true } });
+    expect(workerPlugin.outputOptions.call(clientCtx, baseOpts)).toBe(baseOpts);
+
+    // Client chunk coalescing MUST stay untouched on SSR builds and never emit Worker chunk names
+    clientPlugin.configResolved({ build: { ssr: true } });
+    expect(clientPlugin.outputOptions.call(ssrCtx, baseOpts)).toBe(baseOpts);
+    clientPlugin.configResolved({ build: { ssr: false } });
+    const clientManualChunks = clientPlugin.outputOptions.call(clientCtx, baseOpts).manualChunks;
+    expect(typeof clientManualChunks).toBe('function');
+    expect(clientManualChunks!('/repo/apps/web/src/components/HomeDashboard.tsx')).toBe('home-dashboard');
+    expect(clientManualChunks!('/repo/apps/web/src/components/tools/UsStockTaxCalculator.tsx')).toBe('tools-suite');
+    const clientSection = astroCfg.slice(
+      astroCfg.indexOf('function roundClientChunkCoalescing()'),
+      astroCfg.indexOf('function roundWorkerChunkCoalescing()'),
+    );
+    expect(clientSection).not.toContain("return 'tools-ssr-shared'");
+    expect(clientSection).not.toContain("return 'market-sector-server'");
+
+    // 2. SSR Worker build coalescing rules
+    workerPlugin.configResolved({ build: { ssr: true } });
+    const prevManualChunks = (id: string) => (id.includes('astro/dist/runtime/server/') ? 'astro/server' : undefined);
+    const ssrOpts = workerPlugin.outputOptions.call(ssrCtx, { manualChunks: prevManualChunks });
+    const manualChunks = ssrOpts.manualChunks;
+    expect(typeof manualChunks).toBe('function');
+
+    // Preserves upstream Astro/Rollup manualChunks decisions
+    expect(manualChunks!('/repo/node_modules/astro/dist/runtime/server/index.js')).toBe('astro/server');
+
+    // All 6 calculator shells, tool sub-components, and non-investor-life editorial components -> tools-ssr-shared
+    const coalescedToToolsSsrShared = [
+      '/repo/apps/web/src/components/tools/UsStockTaxCalculator.tsx',
+      '/repo/apps/web/src/components/tools/TaxSavingAccountsCalculator.tsx',
+      '/repo/apps/web/src/components/tools/DividendTaxCalculator.tsx',
+      '/repo/apps/web/src/components/tools/Dependent1mCheckCalculator.tsx',
+      '/repo/apps/web/src/components/tools/ProductiveIsaCalculator.tsx',
+      '/repo/apps/web/src/components/tools/UsEtfRealCostCalculator.tsx',
+      '/repo/apps/web/src/components/tools/UsStockPrecisionFlow.tsx',
+      '/repo/apps/web/src/components/tools/TaxSavingStrategyGapChart.tsx',
+      '/repo/apps/web/src/components/tools/ToolYearEndDeadlineStrip.astro?used',
+      'C:\\repo\\apps\\web\\src\\components\\tools\\DividendTaxResultAside.tsx',
+      '/repo/apps/web/src/components/HomeDashboard.tsx',
+      '/repo/apps/web/src/components/SignatureDonut.tsx',
+      '/repo/apps/web/src/components/SectorFlowBubbles.tsx',
+      '/repo/apps/web/src/components/SectorHoldingsBubbles.tsx',
+      '/repo/apps/web/src/components/SectorTrendChart.tsx',
+      '/repo/apps/web/src/components/UnifiedFeed.tsx',
+      '/repo/apps/web/src/components/ResearchArchive.tsx',
+      '/repo/apps/web/src/components/BriefingHeaderDeck.astro',
+      '/repo/apps/web/src/components/BriefingSupplementalSections.astro',
+      '/repo/apps/web/src/components/BriefingContextLinksSection.astro',
+      '/repo/apps/web/src/components/CompanyWorkspace.tsx',
+      '/repo/apps/web/src/components/ConnectionFlowMap.tsx',
+      '/repo/apps/web/src/components/StockRsiChart.tsx',
+      '/repo/apps/web/src/components/AdSlot.astro',
+      '/repo/apps/web/src/components/AdSlotInline.tsx',
+      '/repo/apps/web/src/components/share/BriefingShareBar.astro',
+      '/repo/apps/web/src/components/MarketPulseStrip.astro',
+    ];
+    for (const id of coalescedToToolsSsrShared) {
+      expect(manualChunks!(id), `Expected tools-ssr-shared for ${id}`).toBe('tools-ssr-shared');
+    }
+
+    // Non-investor-life server libs & tool/scenario data -> market-sector-server
+    for (const id of [
+      '/repo/apps/web/src/lib/db.ts',
+      '/repo/apps/web/src/lib/tools/us-stock-tax.ts',
+      '/repo/apps/web/src/data/tools/us-stock-tax-guide.ts',
+      '/repo/apps/web/src/data/scenarios/us-stock-tax-scenarios.ts',
+    ]) {
+      expect(manualChunks!(id), `Expected market-sector-server for ${id}`).toBe('market-sector-server');
+    }
+
+    // Strict exclusions: investor-life, virtual stubs, raw stub targets, Astro style/script sub-modules, layouts, pages, node_modules
+    const excludedIds = [
+      '/repo/apps/web/src/lib/investor-life/birth.ts',
+      '/repo/apps/web/src/data/investor-life/archive-guide.ts',
+      '/repo/apps/web/src/components/investor-life/InvestorLifeSim.tsx',
+      '/repo/apps/web/src/components/investor-life/InvestorLifeBirthStage.tsx',
+      '\0round-ssr-editor-stub:InlineCommentEditor',
+      '\0round-ssr-editor-stub:BriefingEditorModal',
+      '\0round-ssr-editor-stub:CompanyProfileEditorModal',
+      '\0round-ssr-editor-stub:web-share',
+      '\0round-ssr-editor-stub:quick-share-runner',
+      '\0round-ssr-editor-stub:sector-flow-card-canvas',
+      '\0vite/preload-helper.js',
+      '/repo/apps/web/src/components/InlineCommentEditor.tsx',
+      '/repo/apps/web/src/components/BriefingEditorModal.tsx',
+      '/repo/apps/web/src/components/CompanyProfileEditorModal.tsx',
+      '/repo/apps/web/src/lib/share/web-share.ts',
+      '/repo/apps/web/src/lib/tools/quick-share-runner.ts',
+      '/repo/apps/web/src/lib/share/sector-flow-card-canvas.ts',
+      '/repo/apps/web/src/components/MarketPulseStrip.astro?astro&type=style&index=0&lang.css',
+      '/repo/apps/web/src/components/MarketPulseStrip.astro?astro&type=script&index=0&lang.ts',
+      '/repo/apps/web/src/components/tools/Q1ProgressiveScript.astro?astro&type=script&index=0&lang.ts',
+      '/repo/apps/web/src/layouts/BaseLayout.astro',
+      '/repo/apps/web/src/pages/index.astro',
+      '/repo/apps/web/src/pages/tools/us-stock-tax.astro',
+      '/repo/apps/web/src/pages/investor-life.astro',
+      '/repo/node_modules/react/jsx-runtime.js',
+      '/repo/node_modules/fake-pkg/src/components/Widget.js',
+    ];
+    for (const id of excludedIds) {
+      expect(manualChunks!(id), `Expected undefined (excluded) for ${id}`).toBeUndefined();
+    }
+
+    // 3. Static acyclic dependency check (guarantees zero circular Worker chunk warnings)
+    const walkSourceFiles = (dir: string, skipInvestorLife: boolean): string[] => {
+      const files: string[] = [];
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (skipInvestorLife && entry.name === 'investor-life') continue;
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          files.push(...walkSourceFiles(full, skipInvestorLife));
+        } else if (/\.(?:ts|tsx|astro|js|mjs)$/.test(entry.name)) {
+          files.push(full);
+        }
+      }
+      return files;
+    };
+
+    const libAndDataFiles = [
+      ...walkSourceFiles(path.join(WEB_SRC_DIR, 'lib'), true),
+      ...walkSourceFiles(path.join(WEB_SRC_DIR, 'data'), true),
+    ];
+    for (const file of libAndDataFiles) {
+      const src = fs.readFileSync(file, 'utf8');
+      expect(src, `${path.relative(WEB_ROOT, file)} must not import components/layouts`).not.toMatch(
+        /(?:from|import\()\s*['"][^'"]*(?:components|layouts)\//,
+      );
+    }
+
+    const nonInvestorLifeComponents = walkSourceFiles(path.join(WEB_SRC_DIR, 'components'), true);
+    for (const file of nonInvestorLifeComponents) {
+      const src = fs.readFileSync(file, 'utf8');
+      expect(src, `${path.relative(WEB_ROOT, file)} must not import layouts/pages/investor-life`).not.toMatch(
+        /(?:from|import\()\s*['"][^'"]*(?:layouts|pages|investor-life)\//,
+      );
+    }
+  });
+
   it('verifies Cycle 8 production probe parity (20 scenarios, new scenario route, deadline strips, Threads 1-tap copy)', async () => {
     expect(CYCLE8_SCENARIO_ROUTE).toBe('/tools/scenarios/us-stock-tax-may-filing-20m');
     expect(EXPECTED_PUBLISHED_SCENARIO_COUNT).toBe(20);

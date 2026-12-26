@@ -425,8 +425,9 @@ function roundClientChunkCoalescing() {
 }
 
 /**
- * Coalesces non-React SSR server library & data modules into a single acyclic Worker
- * chunk and applies esbuild minification with keepNames: true (preserving function and
+ * Coalesces non-React SSR server library & data modules (`market-sector-server`) and
+ * non-investor-life SSR tool/editorial components (`tools-ssr-shared`) into acyclic Worker
+ * chunks and applies esbuild minification with keepNames: true (preserving function and
  * class names for Cloudflare Worker stack traces) to keep Worker bundle size within budget.
  */
 function roundWorkerChunkCoalescing() {
@@ -438,7 +439,7 @@ function roundWorkerChunkCoalescing() {
       isSsrBuild = Boolean(config.build?.ssr);
     },
     outputOptions(options) {
-      if (!isSsrBuild && (!this.environment || this.environment.name === 'client')) {
+      if (this.environment?.name === 'client' || (!isSsrBuild && !this.environment)) {
         return options;
       }
       const prevManualChunks = options.manualChunks;
@@ -451,8 +452,13 @@ function roundWorkerChunkCoalescing() {
           }
           const clean = id.split('?')[0].replace(/\\/g, '/');
           if (
+            clean.startsWith('\0') ||
+            id.includes('?astro&type=') ||
+            clean.includes('/node_modules/') ||
+            SSR_PROD_EDITOR_TARGET_RE.test(clean) ||
             clean.includes('/src/lib/investor-life/') ||
-            clean.includes('/src/data/investor-life/')
+            clean.includes('/src/data/investor-life/') ||
+            clean.includes('/src/components/investor-life/')
           ) {
             return undefined;
           }
@@ -463,6 +469,8 @@ function roundWorkerChunkCoalescing() {
           ) {
             return 'market-sector-server';
           }
+          // Coalesce all non-investor-life tool & editorial SSR components into one acyclic
+          // Worker chunk (explicit shared-tool paths kept for static contract assertions).
           if (
             clean.endsWith('/src/components/tools/ToolCompanionDiscovery.astro') ||
             clean.endsWith('/src/components/tools/ToolCompletionStrip.astro') ||
@@ -474,7 +482,9 @@ function roundWorkerChunkCoalescing() {
             clean.endsWith('/src/components/tools/ToolResultPanel.tsx') ||
             clean.endsWith('/src/components/tools/ToolSharedUi.tsx') ||
             clean.endsWith('/src/components/tools/Q1ToolFields.tsx') ||
-            clean.endsWith('/src/components/tools/Q1ProgressiveScript.astro')
+            clean.endsWith('/src/components/tools/Q1ProgressiveScript.astro') ||
+            clean.includes('/src/components/tools/') ||
+            clean.includes('/src/components/')
           ) {
             return 'tools-ssr-shared';
           }
@@ -483,7 +493,7 @@ function roundWorkerChunkCoalescing() {
       };
     },
     async generateBundle(_options, bundle) {
-      if (!isSsrBuild && (!this.environment || this.environment.name === 'client')) {
+      if (this.environment?.name === 'client' || (!isSsrBuild && !this.environment)) {
         return;
       }
       await Promise.all(
