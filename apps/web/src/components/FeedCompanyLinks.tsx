@@ -1,4 +1,4 @@
-import { Fragment, useEffect } from 'react';
+import { useEffect } from 'react';
 import { formatCompanyTickerBadge, IMPACT_DIRECTION_LABELS } from '@second-order/shared/client';
 import type { FeedCompanyChip } from '../lib/feed-filter.js';
 
@@ -48,13 +48,13 @@ export function FeedDateReadingMeta({
   readingMinutes?: number;
 }) {
   return (
-    <div className="flex shrink-0 items-baseline gap-1.5 text-xs text-[var(--ink-muted)]">
+    <div className="flex shrink-0 items-baseline gap-1.5 whitespace-nowrap text-[11.5px] text-[var(--ink-muted)]">
       <span className="font-mono-num">{formatKoreanDate(publishedAt)}</span>
       {readingMinutes !== undefined && (
         <>
           <span aria-hidden="true">·</span>
-          <span>
-            읽는 시간 <span className="font-mono-num">{readingMinutes}</span>분
+          <span aria-label={`읽는 시간 ${readingMinutes}분`}>
+            <span className="font-mono-num">{readingMinutes}</span>분
           </span>
         </>
       )}
@@ -74,12 +74,16 @@ export function FeedParentBriefingRow({
       {...(dataAttr === 'feed'
         ? { 'data-feed-parent-link': parent.slug }
         : { 'data-research-parent-link': parent.slug })}
-      className="mb-1.5 flex items-baseline gap-1.5 text-xs leading-[1.45] text-[var(--ink-muted)]"
+      className="flex min-w-0 items-center gap-1.5 text-[11.5px] leading-[1.4] text-[var(--ink-muted)]"
     >
-      <span className="shrink-0 font-medium">이전 글</span>
+      <span aria-hidden="true" className="shrink-0 text-[var(--border-ink)]">
+        ↳
+      </span>
+      <span className="shrink-0 font-medium">후속</span>
       <a
         href={`/briefings/${encodeURIComponent(parent.slug)}`}
-        className="truncate text-[var(--ink-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 transition-colors duration-150 hover:text-[var(--accent-ink)] hover:decoration-[var(--accent-ink)]"
+        title={parent.title}
+        className="min-w-0 truncate text-[var(--ink-muted)] transition-colors duration-150 hover:text-[var(--accent-ink)] hover:underline hover:underline-offset-4 focus-visible:text-[var(--accent-ink)] focus-visible:underline focus-visible:underline-offset-4"
       >
         {parent.title}
       </a>
@@ -146,11 +150,13 @@ export function CompanyInlineLink({
   chip,
   enableCompanyPages,
   fallbackPath = '/',
+  compact = false,
   onSelectQuery,
 }: {
   chip: FeedCompanyChip;
   enableCompanyPages: boolean;
   fallbackPath?: string;
+  compact?: boolean;
   onSelectQuery?: (term: string) => void;
 }) {
   if (chip.entityType === 'listed_stock' && chip.ticker) {
@@ -175,7 +181,7 @@ export function CompanyInlineLink({
             onSelectQuery(searchTerm);
           }
         }}
-        className="font-medium text-[var(--ink-primary)] underline decoration-[var(--border-strong)] decoration-1 underline-offset-[3px] transition-colors duration-150 hover:text-[var(--accent-ink)] hover:decoration-[var(--accent-ink)]"
+        className="font-medium text-[var(--ink-primary)] underline decoration-[var(--border-hairline)] decoration-1 underline-offset-[3px] transition-colors duration-150 hover:text-[var(--accent-ink)] hover:decoration-[var(--accent-ink)] focus-visible:text-[var(--accent-ink)] focus-visible:decoration-[var(--accent-ink)]"
       >
         {chip.nameKo}
       </a>
@@ -189,7 +195,7 @@ export function CompanyInlineLink({
       className="text-[var(--ink-secondary)]"
     >
       {chip.nameKo}
-      <span className="ml-0.5 text-[11px] text-[var(--ink-muted)]">(비상장)</span>
+      {!compact && <span className="ml-0.5 text-[11px] text-[var(--ink-muted)]">(비상장)</span>}
     </span>
   );
 }
@@ -242,45 +248,61 @@ export function GroupedCompanyList({
 
   return (
     <div
+      data-company-list="1"
       className={
         compact
           ? 'flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[12px] leading-[1.6]'
           : 'mt-3.5 flex flex-wrap items-baseline gap-x-5 gap-y-1.5 text-[12.5px] leading-[1.6]'
       }
     >
-      {grouped.map((group) => (
-        <div key={group.key} className="inline-flex flex-wrap items-baseline gap-y-0.5">
-          <span
-            className={
-              compact
-                ? 'mr-1.5 shrink-0 text-[11px] font-bold'
-                : 'mr-2 shrink-0 text-[11px] font-bold'
-            }
-            style={{ color: group.colorVar }}
-          >
-            {group.label}
-          </span>
-          <span className="inline-flex flex-wrap items-baseline">
-            {group.items.map((chip, idx) => (
-              <Fragment key={chip.id}>
-                {idx > 0 && (
-                  <span aria-hidden="true" className="mr-1.5 text-[var(--ink-muted)]">
-                    ,
-                  </span>
-                )}
+      {grouped.map((group) => {
+        const [firstChip, ...restChips] = group.items;
+        if (!firstChip) return null;
+        return (
+          <div key={group.key} className="inline-flex flex-wrap items-baseline gap-x-1 gap-y-0.5">
+            <span className="inline-flex shrink-0 items-baseline whitespace-nowrap">
+              <span
+                className={
+                  compact
+                    ? 'mr-1.5 shrink-0 text-[11px] font-bold'
+                    : 'mr-2 shrink-0 text-[11px] font-bold'
+                }
+                style={{ color: group.colorVar }}
+              >
+                {group.label}
+              </span>
+              <CompanyInlineLink
+                chip={firstChip}
+                enableCompanyPages={enableCompanyPages}
+                fallbackPath={fallbackPath}
+                compact={compact}
+                onSelectQuery={onSelectQuery}
+              />
+              {restChips.length > 0 && (
+                <span aria-hidden="true" className="text-[var(--ink-muted)]">,</span>
+              )}
+            </span>
+            {restChips.map((chip, idx) => (
+              <span key={chip.id} className="inline-flex items-baseline whitespace-nowrap">
                 <CompanyInlineLink
                   chip={chip}
                   enableCompanyPages={enableCompanyPages}
                   fallbackPath={fallbackPath}
+                  compact={compact}
                   onSelectQuery={onSelectQuery}
                 />
-              </Fragment>
+                {idx < restChips.length - 1 && (
+                  <span aria-hidden="true" className="text-[var(--ink-muted)]">,</span>
+                )}
+              </span>
             ))}
-          </span>
-        </div>
-      ))}
+          </div>
+        );
+      })}
       {hiddenCount > 0 && (
-        <span className="text-[11px] font-medium text-[var(--ink-muted)]">+{hiddenCount}</span>
+        <span className="shrink-0 whitespace-nowrap text-[11px] font-medium text-[var(--ink-muted)]">
+          +{hiddenCount}
+        </span>
       )}
     </div>
   );
