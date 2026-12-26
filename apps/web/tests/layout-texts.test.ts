@@ -23,6 +23,12 @@ import {
 } from '../src/lib/db.js';
 import { resolveInvestorLifeHospitality } from '../src/lib/investor-life/red-day-hospitality.js';
 import type { MarketPulseItem } from '../src/lib/market-pulse.js';
+import {
+  buildItemTooltip,
+  directionKoLabel,
+  directionTextClass,
+  splitMarketPulseItems,
+} from '../src/lib/market-pulse-client.js';
 
 const WEB_SRC_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'src');
 
@@ -266,6 +272,15 @@ describe('Layout site_texts loader, sector overrides & cache headers (Task 9)', 
     expect(baseLayout).toContain('id="mobile-theme-toggle-btn"');
     expect(baseLayout).toContain('data-theme-toggle');
 
+    const mastheadStart = baseLayout.indexOf('data-site-masthead');
+    const mainStart = baseLayout.indexOf('<main');
+    const mastheadSection = baseLayout.slice(mastheadStart, mainStart);
+    expect(mastheadStart).toBeGreaterThan(-1);
+    expect(mastheadSection).toContain('<MarketPulseStrip');
+    expect(baseLayout).toContain("import MarketPulseStrip from '../components/MarketPulseStrip.astro';");
+    expect(baseLayout).not.toContain('MarketPulseStrip.tsx');
+    expect(baseLayout.split('\n').length).toBeLessThanOrEqual(785);
+
     const footerBlock = baseLayout.slice(baseLayout.indexOf('<footer'));
     const homeFooterIdx = footerBlock.indexOf('href="/"');
     const toolsFooterIdx = footerBlock.indexOf('href="/tools"');
@@ -279,15 +294,19 @@ describe('Layout site_texts loader, sector overrides & cache headers (Task 9)', 
     const homePage = fs.readFileSync(path.join(WEB_SRC_DIR, 'pages', 'index.astro'), 'utf8');
     expect(homePage).toContain("const homeSeoTitle = '주식 절세 계산기와 미국 섹터 리서치';");
     expect(homePage).not.toContain('slot="masthead-metrics"');
+    const baseLayoutIdx = homePage.indexOf('<BaseLayout');
     const dashboardIdx = homePage.indexOf('<HomeDashboard');
     const toolsSectionIdx = homePage.indexOf('data-testid="home-tools-section"');
     const quickScenariosIdx = homePage.indexOf('data-testid="home-quick-scenarios"');
     const lifeSectionIdx = homePage.indexOf('data-testid="home-investor-life-section"');
-    expect(dashboardIdx).toBeGreaterThan(-1);
+    expect(baseLayoutIdx).toBeGreaterThan(-1);
+    expect(dashboardIdx).toBeGreaterThan(baseLayoutIdx);
     expect(toolsSectionIdx).toBeGreaterThan(dashboardIdx);
     expect(quickScenariosIdx).toBeGreaterThan(toolsSectionIdx);
     expect(lifeSectionIdx).toBeGreaterThan(quickScenariosIdx);
-    expect(homePage).toContain('initialMarketPulse={initialMarketPulse}');
+    expect(homePage.slice(baseLayoutIdx, dashboardIdx)).toContain('initialMarketPulse={initialMarketPulse}');
+    expect(homePage.slice(dashboardIdx)).not.toContain('initialMarketPulse=');
+    expect(homePage.slice(dashboardIdx)).toContain('initialUsdKrwRate=');
     expect(homePage).toContain('homeCalculators.slice(0, 3)');
     expect(homePage).toContain('homeCalculators.slice(3, 6)');
     expect(homePage).toContain('/tools/us-etf-real-cost');
@@ -296,11 +315,57 @@ describe('Layout site_texts loader, sector overrides & cache headers (Task 9)', 
     expect(homePage).toContain('/tools/scenarios');
 
     const homeDashboard = fs.readFileSync(path.join(WEB_SRC_DIR, 'components', 'HomeDashboard.tsx'), 'utf8');
-    const pulseIdx = homeDashboard.indexOf('<MarketPulseStrip');
-    const marketBoardIdx = homeDashboard.indexOf('data-testid="home-market-board"');
-    expect(pulseIdx).toBeGreaterThan(-1);
-    expect(marketBoardIdx).toBeGreaterThan(pulseIdx);
+    expect(homeDashboard).not.toContain('<MarketPulseStrip');
+    expect(homeDashboard).toContain('data-testid="home-market-board"');
+    expect(homeDashboard).toContain("window.addEventListener('round:market-pulse'");
     expect(homeDashboard).toContain('2xl:grid-cols-[minmax(620px,41fr)_minmax(0,59fr)]');
+
+    const pulseAstro = fs.readFileSync(path.join(WEB_SRC_DIR, 'components', 'MarketPulseStrip.astro'), 'utf8');
+    expect(pulseAstro).toContain('data-testid="market-pulse-strip"');
+    expect(pulseAstro).toContain('initMarketPulseStrip()');
+    expect(pulseAstro).not.toContain('set:html');
+    expect(pulseAstro).not.toContain('rounded-2xl');
+
+    const pulseClient = fs.readFileSync(path.join(WEB_SRC_DIR, 'lib', 'market-pulse-client.ts'), 'utf8');
+    expect(pulseClient).not.toContain('innerHTML');
+    expect(pulseClient).not.toContain('backdrop-blur');
+    expect(directionTextClass('up')).toBe('text-[var(--semantic-pressure)]');
+    expect(directionTextClass('down')).toBe('text-[var(--sector-cobalt)]');
+    expect(directionTextClass('flat')).toBe('text-[var(--ink-muted)]');
+    expect(directionKoLabel('up')).toBe('상승');
+    expect(directionKoLabel('down')).toBe('하락');
+    expect(directionKoLabel('flat')).toBe('보합');
+    const sampleItems: MarketPulseItem[] = [
+      {
+        id: 'sp500',
+        label: 'S&P 500',
+        value: 6000,
+        change: 30,
+        changePct: 0.5,
+        valueDisplay: '6,000.00',
+        changeDisplay: '+0.50%',
+        direction: 'up',
+        asOf: '2026-12-25T21:00:00.000Z',
+        source: 'yahoo',
+      },
+      {
+        id: 'usdkrw',
+        label: '원/달러',
+        value: 1445.5,
+        change: -2.1,
+        changePct: -0.15,
+        valueDisplay: '1,445.5',
+        changeDisplay: '-0.15%',
+        direction: 'down',
+        asOf: '2026-12-25T21:00:00.000Z',
+        source: 'yahoo',
+      },
+    ];
+    const split = splitMarketPulseItems(sampleItems);
+    expect(split.fxItem?.id).toBe('usdkrw');
+    expect(split.tickerItems.map((i) => i.id)).toEqual(['sp500']);
+    expect(buildItemTooltip(sampleItems[1]!, sampleItems[1]!.asOf, false)).toContain('12.26 06:00 KST 기준 (지연 시세)');
+    expect(buildItemTooltip(sampleItems[1]!, sampleItems[1]!.asOf, true)).toContain('최근 저장 시세');
   });
 
   it('enforces warm-stone 3-tier hairline tokens, continuous 1px grids, and zero rounded-2xl regressions on public reading/navigation surfaces', () => {

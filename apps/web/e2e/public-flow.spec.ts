@@ -742,8 +742,9 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     }
   });
 
-  test('Renders 4 market pulse indicators in home masthead (never in sticky nav bar, absent on non-home pages)', async ({
+  test('Renders 4 market pulse indicators consistently inside site masthead across all pages (never in sticky nav bar)', async ({
     page,
+    context,
   }) => {
     const mockSnapshot = {
       items: [
@@ -800,21 +801,25 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
       stale: false,
     };
 
-    // Force SSR HomeDashboard initialMarketPulse prop to hydrate as null so mocked 4-item /api/market-pulse is deterministic regardless of local D1 cache
-    await page.route('**/', async (route) => {
-      const url = new URL(route.request().url());
-      if (url.pathname !== '/' || route.request().resourceType() !== 'document') {
-        await route.continue();
-        return;
-      }
-      const response = await route.fetch();
-      let html = await response.text();
-      html = html.replace(
-        /&quot;initialMarketPulse&quot;:\[0,(?:null|\{[\s\S]*?\})\],&quot;initialSectorFlow&quot;:/,
-        '&quot;initialMarketPulse&quot;:[0,null],&quot;initialSectorFlow&quot;:',
-      );
-      await route.fulfill({ response, body: html });
-    });
+    // Force SSR market-pulse-strip to refresh from mocked 4-item /api/market-pulse deterministically regardless of local D1 cache or PWA SW
+    const targetPaths = new Set(['/', '/about', '/tools']);
+    await context.route(
+      (url) => targetPaths.has(url.pathname),
+      async (route) => {
+        const req = route.request();
+        const accept = req.headers()['accept'] ?? '';
+        if (req.resourceType() !== 'document' && !accept.includes('text/html')) {
+          await route.fallback();
+          return;
+        }
+        const response = await route.fetch();
+        const html = (await response.text()).replace(
+          'data-pulse-stale="false"',
+          'data-pulse-stale="true"',
+        );
+        await route.fulfill({ response, body: html });
+      },
+    );
 
     await page.route('**/api/sector-flow', (route) => route.abort());
     await page.route('**/api/sector-trend', (route) => route.abort());
@@ -828,7 +833,7 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
 
     await page.goto('/');
 
-    const strip = page.getByTestId('market-pulse-strip');
+    const strip = page.locator('section[data-site-masthead] [data-testid="market-pulse-strip"]');
     await expect(strip).toBeVisible();
     await expect(strip.locator('[data-market-item]')).toHaveCount(4);
     await expect(strip.locator('[data-market-item="sp500"] [data-market-direction="up"]')).toBeVisible();
@@ -847,6 +852,7 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
       const mastheadEl = document.querySelector('section[data-site-masthead]')!;
       const mastheadStyle = getComputedStyle(mastheadEl);
       const mastheadRect = mastheadEl.getBoundingClientRect();
+      const brandRect = document.querySelector('[data-masthead-brand]')!.getBoundingClientRect();
       const navRect = document.querySelector('header[data-site-nav]')!.getBoundingClientRect();
       const stripRect = stripEl.getBoundingClientRect();
       const spRect = document.querySelector('[data-market-item="sp500"]')!.getBoundingClientRect();
@@ -858,6 +864,8 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
         mastheadPosition: mastheadStyle.position,
         mastheadTop: mastheadRect.top,
         mastheadHeight: mastheadRect.height,
+        mastheadRect,
+        brandRect,
         navRect,
         stripRect,
         spRect,
@@ -871,11 +879,12 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
 
     const viewport = page.viewportSize()!;
     if (viewport.width < 640) {
-      // Mobile: lightweight 1-row sticky top masthead (<= 54px) with brand + search + theme toggle, and inline MarketPulseStrip above sector board
+      // Mobile: compact sticky masthead (brand row + 1-row market pulse strip <= 96px)
       expect(checks.mastheadPosition).toBe('sticky');
       expect(checks.mastheadTop).toBe(0);
-      expect(checks.mastheadHeight).toBeLessThanOrEqual(54);
-      expect(checks.stripRect.top).toBeGreaterThanOrEqual(checks.mastheadHeight);
+      expect(checks.mastheadHeight).toBeLessThanOrEqual(96);
+      expect(checks.stripRect.top).toBeGreaterThanOrEqual(checks.mastheadRect.top);
+      expect(checks.stripRect.bottom).toBeLessThanOrEqual(checks.mastheadRect.bottom + 2);
       expect(Math.abs(checks.fxRect.top - checks.spRect.top)).toBeLessThanOrEqual(4);
 
       // 360px narrow mobile audit: brand, search & theme toggle never overlap and nav fits 4 tabs cleanly
@@ -916,10 +925,13 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
       await page.evaluate(() => window.localStorage.removeItem('sor-theme'));
       await page.setViewportSize(viewport);
     } else if (viewport.width >= 1024) {
-      // Desktop: non-sticky masthead below sticky top nav bar, inline MarketPulseStrip above sector board
+      // Desktop: non-sticky masthead below sticky top nav bar, right-aligned MarketPulseStrip inside masthead
       expect(checks.mastheadPosition).toBe('static');
       expect(Math.abs(checks.fxRect.top - checks.spRect.top)).toBeLessThanOrEqual(4);
       expect(checks.stripRect.top).toBeGreaterThanOrEqual(checks.navRect.bottom);
+      expect(checks.stripRect.top).toBeGreaterThanOrEqual(checks.mastheadRect.top);
+      expect(checks.stripRect.bottom).toBeLessThanOrEqual(checks.mastheadRect.bottom + 2);
+      expect(checks.stripRect.left).toBeGreaterThanOrEqual(checks.brandRect.right - 2);
     }
 
     // Marquee keyboard pause/resume via Enter & Space genuinely toggles animation-play-state and paused indicator
@@ -946,9 +958,14 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
     await expect(track).toHaveCSS('animation-play-state', 'running');
     await expect(page.getByTestId('market-pulse-paused-indicator')).toHaveCount(0);
 
-    // Non-home pages (e.g. /about) MUST NOT render market pulse strip
-    await page.goto('/about');
-    await expect(page.getByTestId('market-pulse-strip')).toHaveCount(0);
+    // Non-home pages (/about, /tools) consistently render market pulse strip inside site masthead
+    for (const pagePath of ['/about', '/tools']) {
+      await page.goto(pagePath);
+      const pageStrip = page.locator('section[data-site-masthead] [data-testid="market-pulse-strip"]');
+      await expect(pageStrip).toBeVisible();
+      await expect(pageStrip.locator('[data-market-item]')).toHaveCount(4);
+      await expect(page.locator('header[data-site-nav] [data-testid="market-pulse-strip"]')).toHaveCount(0);
+    }
   });
 
   test('Renders live 9-sector SPDR dollar-volume donut ranked descending with 1d/1w/1m tabs, total dollar volume center, and zero 2x2 mini-rings', async ({
@@ -1497,22 +1514,6 @@ test.describe('Public user flow — Editorial AdSense Pivot (Desktop & Mobile)',
       fetchedAt: new Date().toISOString(),
       stale: false,
     };
-
-    // Force SSR initialSectorFlow to null so SignatureDonut always fetches the mocked /api/sector-flow deterministically even when local D1 has a warm cache
-    await page.route('**/', async (route) => {
-      const url = new URL(route.request().url());
-      if (url.pathname !== '/' || route.request().resourceType() !== 'document') {
-        await route.continue();
-        return;
-      }
-      const response = await route.fetch();
-      let html = await response.text();
-      html = html.replace(
-        /&quot;initialSectorFlow&quot;:\[0,(?:null|\{[\s\S]*?\})\],&quot;initialSectorTrend&quot;:/,
-        '&quot;initialSectorFlow&quot;:[0,null],&quot;initialSectorTrend&quot;:',
-      );
-      await route.fulfill({ response, body: html });
-    });
 
     await page.route('**/api/sector-flow', async (route) => {
       await route.fulfill({

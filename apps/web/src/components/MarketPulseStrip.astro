@@ -1,0 +1,124 @@
+---
+import type { MarketPulseItem, MarketPulseSnapshot } from '../lib/market-pulse.js';
+import {
+  buildItemTooltip,
+  directionKoLabel,
+  directionTextClass,
+  splitMarketPulseItems,
+} from '../lib/market-pulse-format.js';
+
+interface Props {
+  initialSnapshot?: MarketPulseSnapshot | null;
+}
+
+const { initialSnapshot = null } = Astro.props;
+const items = initialSnapshot?.items ?? [];
+const hasItems = items.length > 0;
+const fetchedAt = initialSnapshot?.fetchedAt ?? '';
+const stale = initialSnapshot ? initialSnapshot.stale : true;
+const { fxItem, tickerItems } = splitMarketPulseItems(items);
+const fxRate = items.find((item) => item.id === 'usdkrw')?.value;
+const usdKrwAttr =
+  typeof fxRate === 'number' && Number.isFinite(fxRate) && fxRate > 0 ? String(fxRate) : undefined;
+
+function formatItemAria(item: MarketPulseItem): string {
+  return `${item.label} ${item.valueDisplay}, ${directionKoLabel(item.direction)} ${item.changeDisplay}`;
+}
+---
+
+<div
+  data-testid="market-pulse-strip"
+  role="region"
+  aria-label="주요 시장 지표"
+  hidden={!hasItems}
+  data-fetched-at={fetchedAt}
+  data-item-count={String(items.length)}
+  data-pulse-stale={stale ? 'true' : 'false'}
+  data-usd-krw-rate={usdKrwAttr}
+  class:list={[
+    'mt-2 min-w-0 items-center gap-2 border-t border-[var(--border-hairline)] pt-1.5 sm:gap-3 lg:mt-0 lg:min-w-[300px] lg:max-w-[740px] lg:flex-1 lg:border-t-0 lg:pt-0 lg:py-0.5 xl:min-w-[380px] xl:max-w-[880px] 2xl:max-w-[980px]',
+    hasItems ? 'flex' : 'hidden',
+  ]}
+>
+  <div
+    data-market-fx
+    hidden={!fxItem}
+    class:list={[fxItem ? 'mp-fx' : 'hidden', tickerItems.length > 0 && 'mp-fx-sep']}
+  >
+    {fxItem && (
+      <div
+        data-market-item={fxItem.id}
+        title={buildItemTooltip(fxItem, fetchedAt, stale)}
+        aria-label={formatItemAria(fxItem)}
+        class="mp-item"
+      >
+        <span data-market-label="" class="mp-lbl">{fxItem.label}</span>
+        <span class="font-mono-num mp-val">{fxItem.valueDisplay}</span>
+        <span
+          data-market-direction={fxItem.direction}
+          class={`font-mono-num mp-chg ${directionTextClass(fxItem.direction)}`}
+        >
+          {fxItem.changeDisplay}
+        </span>
+      </div>
+    )}
+  </div>
+
+  <div
+    data-testid="market-pulse-marquee"
+    role="button"
+    tabindex="0"
+    aria-pressed="false"
+    aria-label="시장 지표 흐름 일시정지"
+    title="멈추려면 클릭하거나 마우스를 올리세요"
+    hidden={tickerItems.length === 0}
+    class={tickerItems.length > 0 ? 'mp-mq' : 'hidden'}
+  >
+    <div class="market-marquee-viewport min-w-0 flex-1">
+      <div class="market-marquee-track items-center" data-paused="false">
+        {tickerItems.length > 0 &&
+          [false, true].map((isClone) => (
+            <div
+              aria-hidden={isClone ? 'true' : undefined}
+              class={isClone ? 'market-marquee-clone mp-grp' : 'mp-grp'}
+            >
+              {tickerItems.map((item, idx) => (
+                <div class="mp-row">
+                  {idx > 0 && <span aria-hidden={isClone ? undefined : 'true'} class="mp-sep" />}
+                  <div
+                    data-market-item={isClone ? undefined : item.id}
+                    title={buildItemTooltip(item, fetchedAt, stale)}
+                    aria-label={isClone ? undefined : formatItemAria(item)}
+                    class="mp-item"
+                  >
+                    <span data-market-label={isClone ? undefined : ''} class="mp-lbl">{item.label}</span>
+                    <span class="font-mono-num mp-val">{item.valueDisplay}</span>
+                    <span
+                      data-market-direction={isClone ? undefined : item.direction}
+                      class={`font-mono-num mp-chg ${directionTextClass(item.direction)}`}
+                    >
+                      {item.changeDisplay}
+                    </span>
+                  </div>
+                </div>
+              ))}
+              <span aria-hidden={isClone ? undefined : 'true'} class="mp-sep" />
+            </div>
+          ))}
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+  @media (max-width: 1023.98px) {
+    :global(html:is([data-il-phase='birth'], [data-il-phase='playing'])) [data-testid='market-pulse-strip'] {
+      display: none;
+    }
+  }
+</style>
+
+<script>
+  import { initMarketPulseStrip } from '../lib/market-pulse-client.js';
+  initMarketPulseStrip();
+</script>

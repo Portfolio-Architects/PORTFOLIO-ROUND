@@ -527,12 +527,12 @@ export function SignatureDonut({
         </div>
       </div>
 
-      {/* Row 2: Circular Frame Bubble Lens + Compact Side Legend (>=480px) or 2-Col Chip List (<480px) */}
-      <div className="grid grid-cols-1 items-center gap-5 @[480px]:grid-cols-[minmax(244px,268px)_minmax(204px,1fr)] @[480px]:gap-5 @[520px]:grid-cols-[minmax(268px,288px)_minmax(216px,1fr)] @[520px]:gap-6 @[640px]:grid-cols-[316px_minmax(268px,308px)] @[640px]:justify-between @[640px]:gap-10">
-        <div className="relative mx-auto aspect-square w-full max-w-[308px] @[480px]:mx-0 @[480px]:max-w-none">
+      {/* Row 2: Circular Frame Bubble Lens (60%) + Compact Side Legend (40%) at >=480px, or 2-Col Chip List (<480px) */}
+      <div className="grid grid-cols-1 items-center gap-5 @[480px]:grid-cols-[minmax(0,58fr)_minmax(0,42fr)] @[480px]:gap-4 @[520px]:grid-cols-[minmax(0,60fr)_minmax(0,40fr)] @[520px]:gap-5 @[640px]:grid-cols-[minmax(0,6fr)_minmax(0,4fr)] @[640px]:gap-6">
+        <div className="relative mx-auto aspect-square w-full max-w-[308px] min-w-0 @[480px]:mx-0 @[480px]:max-w-none">
           <svg
             viewBox={`12 12 ${BUBBLE_LENS_SIZE - 24} ${BUBBLE_LENS_SIZE - 24}`}
-            className="h-full w-full overflow-visible"
+            className="block h-full w-full overflow-visible"
             role="group"
             aria-label={
               drilledRow

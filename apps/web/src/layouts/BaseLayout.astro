@@ -9,11 +9,14 @@ import {
 import { buildGa4InlineBootstrapScript } from '../lib/analytics.js';
 import {
   clipSearchQuery,
+  getDbFromLocals,
   resolveSiteOrigin,
   sanitizeVerificationToken,
 } from '../lib/db.js';
+import { readCachedMarketPulse, type MarketPulseSnapshot } from '../lib/market-pulse.js';
 import { serializeSafeJsonLd } from '../lib/seo/json-ld.js';
 import { resolveOpenGraphMeta } from '../lib/share/og-meta.js';
+import MarketPulseStrip from '../components/MarketPulseStrip.astro';
 import OpenGraphHead from '../components/OpenGraphHead.astro';
 import BaseLayoutClientScripts from '../components/BaseLayoutClientScripts.astro';
 import PwaInstallScript from '../components/PwaInstallScript.astro';
@@ -38,6 +41,7 @@ interface Props {
   articleModifiedTime?: string;
   articleSection?: string;
   initialQuery?: string;
+  initialMarketPulse?: MarketPulseSnapshot | null;
   noindex?: boolean;
   robotsContent?: string;
   showReadingProgress?: boolean;
@@ -65,6 +69,7 @@ const {
   articleModifiedTime,
   articleSection,
   initialQuery: rawInitialQuery = Astro.url.searchParams.get('q') ?? '',
+  initialMarketPulse,
   noindex = false,
   robotsContent,
   showReadingProgress = false,
@@ -143,6 +148,14 @@ const searchFormAction = normalizedPath === '/' ? '/' : '/research';
 
 const searchPlaceholder = texts['nav.search_placeholder'] || '키워드, 종목명, 티커 검색…';
 const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
+let resolvedMarketPulse: MarketPulseSnapshot | null = initialMarketPulse ?? null;
+if (initialMarketPulse === undefined) {
+  try {
+    resolvedMarketPulse = await readCachedMarketPulse(getDbFromLocals(Astro.locals));
+  } catch {
+    resolvedMarketPulse = null;
+  }
+}
 ---
 
 <!doctype html>
@@ -475,7 +488,7 @@ const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
       </div>
     </header>
 
-    <!-- Zone 2: Flat Editorial Masthead Strip (clean 1-row sticky top bar on < lg, static on >= lg) -->
+    <!-- Zone 2: Flat Editorial Masthead Strip (sticky brand + market pulse on < lg, static masthead with right-aligned market pulse on >= lg) -->
     <section
       data-site-masthead
       class="sticky top-0 z-30 border-b border-[var(--border-ink)] bg-[var(--surface-canvas)] pt-[env(safe-area-inset-top,0px)] lg:static lg:z-auto lg:pt-0"
@@ -486,21 +499,62 @@ const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
       >
         <div
           class:list={[
-            'flex items-center justify-between gap-3 lg:min-h-[58px] lg:gap-6',
+            'flex flex-col lg:min-h-[58px] lg:flex-row lg:justify-between lg:gap-6',
             mastheadDescription ? 'lg:items-end' : 'lg:items-center',
           ]}
         >
-          <!-- Left: Brand Mark + Name + Subtitle + Optional Desktop 1-line Description -->
-          <div class="min-w-0 flex-1">
-            {mastheadTitleAsH1 ? (
-              <div
-                data-masthead-brand
-                class="flex w-fit max-w-full items-center gap-2 sm:gap-2.5"
-              >
+          <div class="flex min-w-0 items-center justify-between gap-3 lg:flex-initial lg:justify-start">
+            <!-- Left: Brand Mark + Name + Subtitle + Optional Desktop 1-line Description -->
+            <div class="min-w-0 flex-1">
+              {mastheadTitleAsH1 ? (
+                <div
+                  data-masthead-brand
+                  class="flex w-fit max-w-full items-center gap-2 sm:gap-2.5"
+                >
+                  <a
+                    href="/"
+                    aria-label={`${brandName} 홈으로 이동`}
+                    class="shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)]"
+                  >
+                    <svg
+                      data-masthead-logo
+                      viewBox="0 0 36 36"
+                      class="h-[32px] w-[32px] shrink-0 sm:h-[26px] sm:w-[26px]"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M 27.17 24.42 A 11.2 11.2 0 1 1 25.20 9.42"
+                        fill="none"
+                        stroke="var(--brand-coral)"
+                        stroke-width="5.2"
+                        stroke-linecap="round"
+                      />
+                      <circle cx="27.6" cy="16.4" r="3.4" class="fill-[var(--ink-primary)]" />
+                    </svg>
+                  </a>
+                  <span
+                    data-masthead-brand-text
+                    class="flex min-w-0 flex-col items-start gap-[1px] text-left sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-x-3 sm:gap-y-1"
+                  >
+                    <h1
+                      data-masthead-title
+                      class="font-editorial-serif break-keep text-[17px] font-bold leading-[1.15] tracking-[-0.03em] text-[var(--ink-primary)] sm:text-[24px] lg:text-[26px] sm:leading-[1.15]"
+                    >
+                      {resolvedMastheadTitle}
+                    </h1>
+                    <span
+                      data-masthead-subtitle
+                      class="max-w-full truncate text-[10.5px] font-medium leading-[1.25] tracking-[-0.01em] text-[var(--ink-secondary)] sm:relative sm:max-w-none sm:overflow-visible sm:pl-[13px] sm:text-[13.5px] sm:leading-[1.35] sm:tracking-normal sm:whitespace-normal sm:before:absolute sm:before:top-1/2 sm:before:left-0 sm:before:h-3.5 sm:before:w-px sm:before:-translate-y-1/2 sm:before:bg-[var(--border-strong)] sm:before:content-['']"
+                    >
+                      {resolvedMastheadSubtitle}
+                    </span>
+                  </span>
+                </div>
+              ) : (
                 <a
                   href="/"
-                  aria-label={`${brandName} 홈으로 이동`}
-                  class="shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)]"
+                  data-masthead-brand
+                  class="flex w-fit max-w-full items-center gap-2 sm:gap-2.5"
                 >
                   <svg
                     data-masthead-logo
@@ -517,113 +571,76 @@ const safeJsonLd = jsonLd ? serializeSafeJsonLd(jsonLd) : null;
                     />
                     <circle cx="27.6" cy="16.4" r="3.4" class="fill-[var(--ink-primary)]" />
                   </svg>
+                  <span
+                    data-masthead-brand-text
+                    class="flex min-w-0 flex-col items-start gap-[1px] text-left sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-x-3 sm:gap-y-1"
+                  >
+                    <span
+                      data-masthead-title
+                      class="font-editorial-serif text-[17px] font-bold leading-[1.15] tracking-[-0.03em] text-[var(--ink-primary)] sm:text-[24px] lg:text-[26px] sm:leading-[1.15]"
+                    >
+                      {resolvedMastheadTitle}
+                    </span>
+                    <span
+                      data-masthead-subtitle
+                      class:list={[
+                        "max-w-full truncate leading-[1.25] tracking-[-0.01em] sm:relative sm:max-w-none sm:overflow-visible sm:whitespace-normal sm:before:absolute sm:before:top-1/2 sm:before:left-0 sm:before:w-px sm:before:-translate-y-1/2 sm:before:bg-[var(--border-strong)] sm:before:content-['']",
+                        isSectionBadgeOnly
+                          ? 'text-[11px] font-semibold text-[var(--ink-primary)] sm:pl-[14px] sm:text-[15.5px] sm:font-semibold sm:leading-[1.25] sm:tracking-[-0.02em] sm:before:h-4 lg:text-[16px]'
+                          : 'text-[10.5px] font-medium text-[var(--ink-secondary)] sm:pl-[13px] sm:text-[13px] sm:leading-[1.35] sm:tracking-normal sm:before:h-3.5',
+                      ]}
+                    >
+                      {resolvedMastheadSubtitle}
+                    </span>
+                  </span>
                 </a>
-                <span
-                  data-masthead-brand-text
-                  class="flex min-w-0 flex-col items-start gap-[1px] text-left sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-x-3 sm:gap-y-1"
+              )}
+              {mastheadDescription && (
+                <p
+                  data-masthead-description
+                  class="hidden text-[13.5px] leading-[1.6] text-[var(--ink-secondary)] lg:mt-1.5 lg:block"
                 >
-                  <h1
-                    data-masthead-title
-                    class="font-editorial-serif break-keep text-[17px] font-bold leading-[1.15] tracking-[-0.03em] text-[var(--ink-primary)] sm:text-[24px] lg:text-[26px] sm:leading-[1.15]"
-                  >
-                    {resolvedMastheadTitle}
-                  </h1>
-                  <span
-                    data-masthead-subtitle
-                    class="max-w-full truncate text-[10.5px] font-medium leading-[1.25] tracking-[-0.01em] text-[var(--ink-secondary)] sm:relative sm:max-w-none sm:overflow-visible sm:pl-[13px] sm:text-[13.5px] sm:leading-[1.35] sm:tracking-normal sm:whitespace-normal sm:before:absolute sm:before:top-1/2 sm:before:left-0 sm:before:h-3.5 sm:before:w-px sm:before:-translate-y-1/2 sm:before:bg-[var(--border-strong)] sm:before:content-['']"
-                  >
-                    {resolvedMastheadSubtitle}
-                  </span>
-                </span>
-              </div>
-            ) : (
-              <a
-                href="/"
-                data-masthead-brand
-                class="flex w-fit max-w-full items-center gap-2 sm:gap-2.5"
+                  {mastheadDescription}
+                </p>
+              )}
+            </div>
+
+            <!-- Mobile/Tablet (< lg) Right Utilities: Search Toggle + Light/Dark Theme Toggle (>= 40x40px touch targets) -->
+            <div class="flex shrink-0 items-center gap-1.5 lg:hidden">
+              <button
+                id="mobile-search-toggle"
+                type="button"
+                aria-label="빠른 검색 열기"
+                aria-expanded="false"
+                aria-controls="mobile-search-drawer"
+                class="-my-1 inline-flex h-10 w-10 touch-manipulation items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-content)] text-[var(--ink-secondary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)] aria-expanded:border-[var(--accent-border)] aria-expanded:bg-[var(--surface-accent-soft)] aria-expanded:text-[var(--accent-ink)]"
               >
-                <svg
-                  data-masthead-logo
-                  viewBox="0 0 36 36"
-                  class="h-[32px] w-[32px] shrink-0 sm:h-[26px] sm:w-[26px]"
-                  aria-hidden="true"
-                >
-                  <path
-                    d="M 27.17 24.42 A 11.2 11.2 0 1 1 25.20 9.42"
-                    fill="none"
-                    stroke="var(--brand-coral)"
-                    stroke-width="5.2"
-                    stroke-linecap="round"
-                  />
-                  <circle cx="27.6" cy="16.4" r="3.4" class="fill-[var(--ink-primary)]" />
+                <svg aria-hidden="true" class="h-4 w-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.85">
+                  <circle cx="9" cy="9" r="6" />
+                  <path d="M13.5 13.5L18 18" stroke-linecap="round" />
                 </svg>
-                <span
-                  data-masthead-brand-text
-                  class="flex min-w-0 flex-col items-start gap-[1px] text-left sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-x-3 sm:gap-y-1"
-                >
-                  <span
-                    data-masthead-title
-                    class="font-editorial-serif text-[17px] font-bold leading-[1.15] tracking-[-0.03em] text-[var(--ink-primary)] sm:text-[24px] lg:text-[26px] sm:leading-[1.15]"
-                  >
-                    {resolvedMastheadTitle}
-                  </span>
-                  <span
-                    data-masthead-subtitle
-                    class:list={[
-                      "max-w-full truncate leading-[1.25] tracking-[-0.01em] sm:relative sm:max-w-none sm:overflow-visible sm:whitespace-normal sm:before:absolute sm:before:top-1/2 sm:before:left-0 sm:before:w-px sm:before:-translate-y-1/2 sm:before:bg-[var(--border-strong)] sm:before:content-['']",
-                      isSectionBadgeOnly
-                        ? 'text-[11px] font-semibold text-[var(--ink-primary)] sm:pl-[14px] sm:text-[15.5px] sm:font-semibold sm:leading-[1.25] sm:tracking-[-0.02em] sm:before:h-4 lg:text-[16px]'
-                        : 'text-[10.5px] font-medium text-[var(--ink-secondary)] sm:pl-[13px] sm:text-[13px] sm:leading-[1.35] sm:tracking-normal sm:before:h-3.5',
-                    ]}
-                  >
-                    {resolvedMastheadSubtitle}
-                  </span>
-                </span>
-              </a>
-            )}
-            {mastheadDescription && (
-              <p
-                data-masthead-description
-                class="hidden text-[13.5px] leading-[1.6] text-[var(--ink-secondary)] lg:mt-1.5 lg:block"
+              </button>
+
+              <button
+                id="mobile-theme-toggle-btn"
+                type="button"
+                data-theme-toggle
+                aria-pressed="false"
+                aria-label="라이트/다크 모드 전환"
+                class="-my-1 inline-flex h-10 w-10 touch-manipulation items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-content)] text-[var(--ink-secondary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)]"
               >
-                {mastheadDescription}
-              </p>
-            )}
+                <svg aria-hidden="true" class="hidden h-4 w-4 dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85">
+                  <circle cx="12" cy="12" r="4" />
+                  <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41" stroke-linecap="round" />
+                </svg>
+                <svg aria-hidden="true" class="block h-4 w-4 dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85">
+                  <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </button>
+            </div>
           </div>
 
-          <!-- Mobile/Tablet (< lg) Right Utilities: Search Toggle + Light/Dark Theme Toggle (>= 40x40px touch targets) -->
-          <div class="flex shrink-0 items-center gap-1.5 lg:hidden">
-            <button
-              id="mobile-search-toggle"
-              type="button"
-              aria-label="빠른 검색 열기"
-              aria-expanded="false"
-              aria-controls="mobile-search-drawer"
-              class="-my-1 inline-flex h-10 w-10 touch-manipulation items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-content)] text-[var(--ink-secondary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)] aria-expanded:border-[var(--accent-border)] aria-expanded:bg-[var(--surface-accent-soft)] aria-expanded:text-[var(--accent-ink)]"
-            >
-              <svg aria-hidden="true" class="h-4 w-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.85">
-                <circle cx="9" cy="9" r="6" />
-                <path d="M13.5 13.5L18 18" stroke-linecap="round" />
-              </svg>
-            </button>
-
-            <button
-              id="mobile-theme-toggle-btn"
-              type="button"
-              data-theme-toggle
-              aria-pressed="false"
-              aria-label="라이트/다크 모드 전환"
-              class="-my-1 inline-flex h-10 w-10 touch-manipulation items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-content)] text-[var(--ink-secondary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ink)]"
-            >
-              <svg aria-hidden="true" class="hidden h-4 w-4 dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85">
-                <circle cx="12" cy="12" r="4" />
-                <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41" stroke-linecap="round" />
-              </svg>
-              <svg aria-hidden="true" class="block h-4 w-4 dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85">
-                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" stroke-linecap="round" stroke-linejoin="round" />
-              </svg>
-            </button>
-          </div>
+          <MarketPulseStrip initialSnapshot={resolvedMarketPulse} />
         </div>
       </div>
 
