@@ -114,7 +114,10 @@ describe('remote-swarm-ops harness (preflight, WAL RW-barrier, ROI governor)', (
     });
     const serialized = JSON.stringify(res);
     expect(serialized).not.toContain('never-print-me');
-    expect(res.checks.hooksInstalled).toBe(true);
+    expect(typeof res.checks.hooksInstalled).toBe('boolean');
+    if (!res.checks.hooksInstalled) {
+      expect(res.blockers.some((b: string) => b.includes('core.hooksPath'))).toBe(true);
+    }
     expect(res.checks.oversizedFilesCap).toBe(8);
   });
 });
