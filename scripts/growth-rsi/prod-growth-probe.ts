@@ -14,6 +14,8 @@ export const Q1_WAVE1_PUBLIC_ROUTES = [
 ] as const;
 
 export const REPRESENTATIVE_SCENARIO_ROUTE = '/tools/scenarios/us-stock-tax-gain-5m' as const;
+export const CYCLE8_SCENARIO_ROUTE = '/tools/scenarios/us-stock-tax-may-filing-20m' as const;
+export const EXPECTED_PUBLISHED_SCENARIO_COUNT = 20 as const;
 
 export const CORE_PUBLIC_ROUTES = [
   '/',
@@ -23,6 +25,7 @@ export const CORE_PUBLIC_ROUTES = [
   '/tools/dividend-tax',
   ...Q1_WAVE1_PUBLIC_ROUTES,
   REPRESENTATIVE_SCENARIO_ROUTE,
+  CYCLE8_SCENARIO_ROUTE,
   '/investor-life',
   '/research',
   '/about',
@@ -155,24 +158,39 @@ export function hasAboutCoreToolsCoverage(aboutHtml: string): boolean {
   return coversCalculator && coversInvestorLife;
 }
 
-export function extractPublishedSlugsFromSitemap(sitemapXml: string): string[] {
+function extractSitemapSlugsByPrefix(sitemapXml: string, prefix: 'briefings' | 'tools/scenarios'): string[] {
   const seen = new Set<string>();
   const slugs: string[] = [];
-  for (const m of sitemapXml.matchAll(/<loc>([^<]*\/briefings\/([^<]+))<\/loc>/gi)) {
-    const rawSlug = (m[2] ?? '').replace(/&amp;/g, '&').trim();
+  const re = new RegExp(`<loc>[^<]*\\/${prefix}\\/([^<]+)<\\/loc>`, 'gi');
+  for (const m of sitemapXml.matchAll(re)) {
+    const rawSlug = (m[1] ?? '').replace(/&amp;/g, '&').trim();
     if (!rawSlug) continue;
     let decoded = rawSlug;
-    try {
-      decoded = decodeURIComponent(rawSlug);
-    } catch {
-      // Keep raw slug if malformed percent-encoding
-    }
+    try { decoded = decodeURIComponent(rawSlug); } catch { /* Keep raw slug if malformed */ }
     if (!seen.has(decoded)) {
       seen.add(decoded);
       slugs.push(decoded);
     }
   }
   return slugs;
+}
+
+export function extractPublishedSlugsFromSitemap(sitemapXml: string): string[] {
+  return extractSitemapSlugsByPrefix(sitemapXml, 'briefings');
+}
+
+export function extractScenarioSlugsFromSitemap(sitemapXml: string): string[] {
+  return extractSitemapSlugsByPrefix(sitemapXml, 'tools/scenarios');
+}
+
+export function countScenarioCardsInHtml(html: string): number {
+  if (!html) return 0;
+  const seen = new Set<string>();
+  for (const m of html.matchAll(/\bdata-scenario-card=["']([^"']+)["']/gi)) {
+    const slug = (m[1] ?? '').trim();
+    if (slug) seen.add(slug);
+  }
+  return seen.size;
 }
 
 export function hasStaticLastmodInSitemap(sitemapXml: string): boolean {

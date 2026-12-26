@@ -1,9 +1,20 @@
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import vm from 'node:vm';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import {
+  CORE_PUBLIC_ROUTES,
+  countScenarioCardsInHtml,
+  CYCLE8_SCENARIO_ROUTE,
+  EXPECTED_PUBLISHED_SCENARIO_COUNT,
+  extractScenarioSlugsFromSitemap,
+} from '../../../scripts/growth-rsi/prod-growth-probe.js';
 import { ScenarioFlipCard } from '../src/components/ScenarioFlipCard.tsx';
 import { StockRsiChart } from '../src/components/StockRsiChart.tsx';
 import { alignPostPublishSeries } from '../src/lib/scenario-comparison.js';
@@ -19,6 +30,8 @@ import {
 } from '../src/lib/sector-trend-shared.js';
 
 const WEB_SRC_DIR = fileURLToPath(new URL('../src', import.meta.url));
+const WEB_ROOT = path.resolve(WEB_SRC_DIR, '..');
+const REPO_ROOT = path.resolve(WEB_ROOT, '../..');
 
 function buildMockFullTrendSnapshot(days = 260): SectorTrendSnapshot {
   const dates = Array.from({ length: days }, (_, idx) => {
@@ -213,11 +226,302 @@ describe('Cycle 2 SSR payload trim, server-only holdings parity, and CWV head co
   });
 
   it('keeps charset: utf8 and post-stitch esbuild minification across client and worker bundles in astro.config.mjs', () => {
-    const astroCfg = fs.readFileSync(path.join(WEB_SRC_DIR, '..', 'astro.config.mjs'), 'utf8');
+    const astroCfg = fs.readFileSync(path.join(WEB_ROOT, 'astro.config.mjs'), 'utf8');
     const utf8Matches = astroCfg.match(/charset:\s*'utf8'/g) ?? [];
     expect(utf8Matches.length).toBeGreaterThanOrEqual(3);
     expect(astroCfg).toContain("name: 'round-client-chunk-coalescing'");
     expect(astroCfg).toContain('compact: true');
     expect(astroCfg).toContain("name: 'round-worker-chunk-coalescing'");
+    expect(astroCfg.split(/\r?\n/).length).toBeLessThanOrEqual(600);
+  });
+
+  it('stubs browser-only share/canvas modules strictly in production SSR and coalesces ToolYearEndDeadlineStrip into tools-ssr-shared', () => {
+    const astroCfg = fs.readFileSync(path.join(WEB_ROOT, 'astro.config.mjs'), 'utf8');
+
+    // 1. ToolYearEndDeadlineStrip.astro coalesces into tools-ssr-shared inside roundWorkerChunkCoalescing
+    const workerCoalescingIdx = astroCfg.indexOf('function roundWorkerChunkCoalescing()');
+    expect(workerCoalescingIdx).toBeGreaterThan(-1);
+    const workerBlock = astroCfg.slice(workerCoalescingIdx);
+    const toolsSsrSharedMatch = /if\s*\(([^{}]+)\)\s*\{\s*return 'tools-ssr-shared';\s*\}/.exec(workerBlock);
+    expect(toolsSsrSharedMatch).not.toBeNull();
+    expect(toolsSsrSharedMatch![1]).toContain("clean.endsWith('/src/components/tools/ToolYearEndDeadlineStrip.astro')");
+
+    // 2. Evaluate roundSsrProdEditorStub in isolation and verify 100% export parity for browser-only share/canvas stubs
+    type StubPlugin = {
+      name: string;
+      apply?: string;
+      enforce?: string;
+      configResolved: (config: { command: string; isProduction?: boolean; build?: { ssr?: boolean } }) => void;
+      resolveId: (
+        this: { environment?: { name: string } },
+        source: string,
+        importer?: string,
+        options?: { ssr?: boolean },
+      ) => string | null;
+      load: (
+        this: { environment?: { name: string } },
+        id: string,
+        options?: { ssr?: boolean },
+      ) => string | null;
+    };
+
+    const stubStart = astroCfg.indexOf('const SSR_PROD_EDITOR_STUB_PREFIX =');
+    const stubEnd = astroCfg.indexOf('function roundClientChunkCoalescing()');
+    expect(stubStart).toBeGreaterThan(-1);
+    expect(stubEnd).toBeGreaterThan(stubStart);
+    const roundSsrProdEditorStub = vm.runInNewContext(
+      `${astroCfg.slice(stubStart, stubEnd)}\nroundSsrProdEditorStub;`,
+      { path },
+    ) as () => StubPlugin;
+
+    const plugin = roundSsrProdEditorStub();
+    expect(plugin.name).toBe('round-ssr-prod-editor-stub');
+    const ssrCtx = { environment: { name: 'ssr' } };
+    const clientCtx = { environment: { name: 'client' } };
+
+    plugin.configResolved({ command: 'build', isProduction: true, build: { ssr: true } });
+
+    const browserOnlySpecs = [
+      {
+        name: 'sector-flow-card-canvas',
+        specifier: '../../lib/share/sector-flow-card-canvas.js',
+        importer: path.join(WEB_ROOT, 'src/components/share/SectorFlowShareBar.tsx'),
+        file: 'src/lib/share/sector-flow-card-canvas.ts',
+      },
+      {
+        name: 'web-share',
+        specifier: '../../lib/share/web-share.js',
+        importer: path.join(WEB_ROOT, 'src/components/tools/ToolSharedUi.tsx'),
+        file: 'src/lib/share/web-share.ts',
+      },
+      {
+        name: 'quick-share-runner',
+        specifier: '../../lib/tools/quick-share-runner.js',
+        importer: path.join(WEB_ROOT, 'src/components/tools/ToolQuickShareBar.tsx'),
+        file: 'src/lib/tools/quick-share-runner.ts',
+      },
+    ] as const;
+
+    const collectRuntimeExports = (src: string): string[] => {
+      const names: string[] = [];
+      for (const m of src.matchAll(
+        /^export\s+(?:default\s+)?(?:async\s+)?(?:function|const|let|var|class)\s+([A-Za-z0-9_$]+)/gm,
+      )) {
+        names.push(m[0].includes('export default ') ? 'default' : m[1]!);
+      }
+      return names.sort();
+    };
+
+    for (const spec of browserOnlySpecs) {
+      const resolved = plugin.resolveId.call(ssrCtx, spec.specifier, spec.importer, { ssr: true });
+      expect(resolved).toBe(`\0round-ssr-editor-stub:${spec.name}`);
+      expect(plugin.resolveId.call(ssrCtx, `${spec.specifier}?used`, spec.importer, { ssr: true })).toBe(resolved);
+
+      const absPath = path.join(WEB_ROOT, spec.file);
+      expect(plugin.resolveId.call(ssrCtx, absPath, undefined, { ssr: true })).toBe(resolved);
+
+      const stubCode = plugin.load.call(ssrCtx, resolved!, { ssr: true });
+      expect(stubCode).not.toBeNull();
+      expect(stubCode).not.toMatch(/\bimport\b/);
+      expect(plugin.load.call(ssrCtx, absPath, { ssr: true })).toBe(stubCode);
+
+      const realSrc = fs.readFileSync(absPath, 'utf8');
+      expect(collectRuntimeExports(stubCode!)).toEqual(collectRuntimeExports(realSrc));
+
+      // Defense-in-depth: client env or options.ssr=false never stubs
+      expect(plugin.resolveId.call(clientCtx, spec.specifier, spec.importer, { ssr: true })).toBeNull();
+      expect(plugin.resolveId.call(ssrCtx, spec.specifier, spec.importer, { ssr: false })).toBeNull();
+      expect(plugin.load.call(clientCtx, resolved!, { ssr: true })).toBeNull();
+      expect(plugin.load.call(ssrCtx, resolved!, { ssr: false })).toBeNull();
+    }
+
+    // Server-used or text-helper share modules MUST NOT be stubbed
+    const naverImporter = path.join(WEB_ROOT, 'src/lib/editorial/naver-entry-kit.ts');
+    const resultPanelImporter = path.join(WEB_ROOT, 'src/components/tools/ToolResultPanel.tsx');
+    expect(plugin.resolveId.call(ssrCtx, '../share/briefing-card-canvas.js', naverImporter, { ssr: true })).toBeNull();
+    expect(plugin.resolveId.call(ssrCtx, '../../lib/tools/share-card-canvas.js', resultPanelImporter, { ssr: true })).toBeNull();
+
+    // Inactive on client build, astro dev (serve), and non-production builds
+    for (const cfg of [
+      { command: 'build', isProduction: true, build: { ssr: false } },
+      { command: 'serve', isProduction: false, build: { ssr: true } },
+      { command: 'build', isProduction: false, build: { ssr: true } },
+    ]) {
+      plugin.configResolved(cfg);
+      for (const spec of browserOnlySpecs) {
+        expect(plugin.resolveId.call(ssrCtx, spec.specifier, spec.importer, { ssr: true })).toBeNull();
+        expect(plugin.load.call(ssrCtx, `\0round-ssr-editor-stub:${spec.name}`, { ssr: true })).toBeNull();
+      }
+    }
+  });
+
+  it('verifies Cycle 8 production probe parity (20 scenarios, new scenario route, deadline strips, Threads 1-tap copy)', async () => {
+    expect(CYCLE8_SCENARIO_ROUTE).toBe('/tools/scenarios/us-stock-tax-may-filing-20m');
+    expect(EXPECTED_PUBLISHED_SCENARIO_COUNT).toBe(20);
+    expect(CORE_PUBLIC_ROUTES).toContain(CYCLE8_SCENARIO_ROUTE);
+
+    const sampleCardsHtml = Array.from(
+      { length: 20 },
+      (_, idx) => `<article data-scenario-card="scenario-${idx + 1}"></article>`,
+    ).join('');
+    expect(countScenarioCardsInHtml(`${sampleCardsHtml}<article data-scenario-card="scenario-1"></article>`)).toBe(20);
+
+    const sampleSitemap = `<urlset><url><loc>https://roundfolio.net/tools/scenarios</loc></url>${Array.from(
+      { length: 20 },
+      (_, idx) => `<url><loc>https://roundfolio.net/tools/scenarios/scenario-${idx + 1}</loc></url>`,
+    ).join('')}</urlset>`;
+    expect(extractScenarioSlugsFromSitemap(sampleSitemap)).toHaveLength(20);
+
+    const execFileAsync = promisify(execFile);
+    const smokeScriptPath = path.join(REPO_ROOT, 'scripts', 'smoke-prod.mjs');
+    let simulateRegression = false;
+    const requestedUrls = new Set<string>();
+
+    const server = http.createServer((req, res) => {
+      const reqUrl = new URL(req.url ?? '/', 'http://127.0.0.1');
+      const pathname = reqUrl.pathname;
+      requestedUrls.add(`${pathname}${reqUrl.search}`);
+      const addr = server.address();
+      const port = typeof addr === 'object' && addr ? addr.port : 0;
+      const origin = `http://127.0.0.1:${port}`;
+
+      if (pathname === '/robots.txt') {
+        res.writeHead(200, { 'Content-Type': 'text/plain' });
+        res.end('User-agent: *\nAllow: /\n');
+        return;
+      }
+      if (pathname === '/sitemap.xml') {
+        const locs = [
+          '/',
+          '/investor-life',
+          '/tools',
+          '/tools/us-stock-tax',
+          '/tools/tax-saving-accounts',
+          '/tools/dividend-tax',
+          '/tools/us-etf-real-cost',
+          '/tools/productive-isa',
+          '/tools/dependent-1m-check',
+          '/tools/scenarios',
+          '/tools/scenarios/us-stock-tax-gain-5m',
+          CYCLE8_SCENARIO_ROUTE,
+          '/research',
+        ];
+        res.writeHead(200, { 'Content-Type': 'application/xml' });
+        res.end(
+          `<?xml version="1.0" encoding="UTF-8"?><urlset>${locs
+            .map((p) => `<url><loc>${origin}${p}</loc><lastmod>2026-12-26T00:00:00.000Z</lastmod></url>`)
+            .join('')}</urlset>`,
+        );
+        return;
+      }
+      if (pathname === '/rss.xml') {
+        res.writeHead(200, { 'Content-Type': 'application/rss+xml' });
+        res.end('<rss><channel><lastBuildDate>Sat, 26 Dec 2026 00:00:00 GMT</lastBuildDate></channel></rss>');
+        return;
+      }
+      if (pathname === '/api/sector-flow') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            fetchedAt: new Date().toISOString(),
+            stale: false,
+            items: Array.from({ length: 9 }, (_, i) => ({ code: `s${i}`, valuation: { forwardPe: 20, trailingPe: 24 } })),
+          }),
+        );
+        return;
+      }
+      if (pathname === '/api/market-pulse') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            fetchedAt: new Date().toISOString(),
+            stale: false,
+            items: Array.from({ length: 10 }, (_, i) => ({ id: `m${i}` })),
+          }),
+        );
+        return;
+      }
+      if (pathname.startsWith('/api/ingest/')) {
+        res.writeHead(401, { 'Cache-Control': 'no-store' });
+        res.end('Unauthorized');
+        return;
+      }
+      if (
+        pathname === '/companies/global/openai' ||
+        pathname.startsWith('/admin') ||
+        pathname.startsWith('/api/admin') ||
+        pathname === '/ads.txt' ||
+        (simulateRegression && pathname === CYCLE8_SCENARIO_ROUTE)
+      ) {
+        res.writeHead(404);
+        res.end('Not Found');
+        return;
+      }
+
+      const canonical = pathname === '/' ? `${origin}/` : `${origin}${pathname}`;
+      let body: string;
+      if (pathname === '/') {
+        body = '<div class="signature-donut"></div>';
+      } else if (pathname === '/tools/scenarios') {
+        const count = simulateRegression ? 16 : 20;
+        body = `<main><div data-testid="tools-scenarios-index">${Array.from(
+          { length: count },
+          (_, i) => `<article data-scenario-card="s-${i + 1}"></article>`,
+        ).join('')}</div></main>`;
+      } else if (pathname === '/tools/dependent-1m-check' || pathname === '/tools/dividend-tax') {
+        const strip = simulateRegression ? '' : '<aside data-testid="tool-yearend-deadline-strip"></aside>';
+        body = `<main><div data-tool-page-id="${pathname.slice('/tools/'.length)}">${strip}</div></main>`;
+      } else if (pathname === '/tools/us-stock-tax' && reqUrl.searchParams.get('utm_source') === 'threads') {
+        const copyBtn = simulateRegression ? '' : '<button data-testid="tool-social-landing-copy">요약 복사</button>';
+        body = `<main><div data-tool-page-id="us-stock-tax"><div data-testid="tool-social-landing-banner">${copyBtn}</div></div></main>`;
+      } else {
+        body = '<main></main>';
+      }
+
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(
+        `<!doctype html><html><head><link rel="canonical" href="${canonical}" /><script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","url":"${canonical}"}</script></head><body>${body}</body></html>`,
+      );
+    });
+
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const addr = server.address();
+      const port = typeof addr === 'object' && addr ? addr.port : 0;
+      const baseUrl = `http://127.0.0.1:${port}`;
+
+      const passRun = await execFileAsync(process.execPath, [smokeScriptPath, '--url', baseUrl], {
+        cwd: REPO_ROOT,
+      });
+      expect(passRun.stdout).toContain('11 core SEO routes verified (200 + canonical + JSON-LD)');
+      expect(passRun.stdout).toContain('scenarios=20/20');
+      expect(passRun.stdout).toContain('threads-copy=ok');
+      expect(passRun.stdout).toContain('Smoke summary: 10/10 passed.');
+      expect(requestedUrls.has(CYCLE8_SCENARIO_ROUTE)).toBe(true);
+      expect(requestedUrls.has('/tools/us-stock-tax?utm_source=threads&gain=1000&loss=500&tlh=1&split=1')).toBe(true);
+
+      simulateRegression = true;
+      let failedCode: number | string | null = null;
+      let failedStderr = '';
+      try {
+        await execFileAsync(process.execPath, [smokeScriptPath, '--url', baseUrl], { cwd: REPO_ROOT });
+      } catch (err: unknown) {
+        const execErr = err as { code?: number | string; stderr?: string };
+        failedCode = execErr.code ?? null;
+        failedStderr = execErr.stderr ?? '';
+      }
+      expect(failedCode).toBe(1);
+      expect(failedStderr).toContain('/tools/scenarios listed 16/20 scenarios');
+      expect(failedStderr).toContain(`${CYCLE8_SCENARIO_ROUTE} expected 200, got 404`);
+      expect(failedStderr).toContain('Threads preset deep link missing tool-social-landing-copy');
+      if (Date.now() < Date.parse('2027-02-01T00:00:00+09:00')) {
+        expect(failedStderr).toContain('/tools/dependent-1m-check missing active tool-yearend-deadline-strip');
+      }
+      if (Date.now() < Date.parse('2027-01-01T00:00:00+09:00')) {
+        expect(failedStderr).toContain('/tools/dividend-tax missing active tool-yearend-deadline-strip');
+      }
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 });
