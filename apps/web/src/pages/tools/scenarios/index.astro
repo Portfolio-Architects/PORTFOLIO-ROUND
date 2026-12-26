@@ -24,9 +24,15 @@ try {
   // Keep static defaults when D1 binding is unavailable
 }
 
+function extractToolIdFromHref(href: string): string {
+  const cleanPath = (href.split(/[?#]/, 1)[0] ?? '').replace(/\/+$/, '');
+  return cleanPath.startsWith('/tools/') ? cleanPath.slice('/tools/'.length) : 'tools';
+}
+
 const scenarios = listPublishedScenarios();
 const groupedCategories = SCENARIO_CATEGORIES.map((category) => ({
   category,
+  categoryToolId: extractToolIdFromHref(category.primaryToolHref),
   items: listScenariosByCategory(category.id),
 }));
 const calculatorLinks = INTERACTIVE_HUB_CARDS.filter((card) => card.id !== 'investor-life');
@@ -96,7 +102,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
     </nav>
 
     <!-- Grouped Scenario Directory -->
-    {groupedCategories.map(({ category, items }) => (
+    {groupedCategories.map(({ category, categoryToolId, items }) => (
       <section
         id={`cat-${category.id}`}
         aria-labelledby={`heading-${category.id}`}
@@ -116,6 +122,8 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
           </div>
           <a
             href={category.primaryToolHref}
+            data-tool-next-from="scenarios-hub"
+            data-tool-next-to={categoryToolId}
             class="shrink-0 text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
           >
             {category.primaryToolLabel}
@@ -126,6 +134,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
           {items.map((scenario, idx) => {
             const leadMetric = scenario.keyMetrics[0];
             const isLastOdd = items.length % 2 === 1 && idx === items.length - 1;
+            const scenarioToolId = extractToolIdFromHref(scenario.calculatorHref);
             return (
               <article
                 data-scenario-card={scenario.slug}
@@ -136,6 +145,9 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
                   <h3 class="font-editorial-serif break-keep text-[16.5px] font-bold leading-[1.42] tracking-[-0.02em] text-[var(--ink-primary)]">
                     <a
                       href={scenario.canonicalPath}
+                      data-tool-next-from="scenarios-hub"
+                      data-tool-next-to={`scenario:${scenario.slug}`}
+                      data-tool-scenario-slug={scenario.slug}
                       class="transition-colors duration-150 hover:text-[var(--accent-ink)]"
                     >
                       {scenario.title}
@@ -157,12 +169,18 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
                 <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
                   <a
                     href={scenario.canonicalPath}
+                    data-tool-next-from="scenarios-hub"
+                    data-tool-next-to={`scenario:${scenario.slug}`}
+                    data-tool-scenario-slug={scenario.slug}
                     class="inline-flex items-center justify-center rounded-[4px] bg-[var(--ink-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90"
                   >
                     계산표 보기
                   </a>
                   <a
                     href={scenario.calculatorHref}
+                    data-tool-next-from="scenarios-hub"
+                    data-tool-next-to={scenarioToolId}
+                    data-tool-scenario-slug={scenario.slug}
                     class="text-xs font-semibold text-[var(--accent-ink)] hover:underline"
                   >
                     조건 입력해 직접 계산
@@ -184,6 +202,8 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
       {calculatorLinks.map((tool) => (
         <a
           href={tool.href}
+          data-tool-next-from="scenarios-hub"
+          data-tool-next-to={tool.id}
           class="inline-flex min-h-[32px] items-center font-semibold text-[var(--ink-primary)] underline decoration-[var(--border-strong)] underline-offset-4 transition-colors duration-150 hover:text-[var(--accent-ink)] hover:decoration-current sm:min-h-0"
         >
           {tool.title}

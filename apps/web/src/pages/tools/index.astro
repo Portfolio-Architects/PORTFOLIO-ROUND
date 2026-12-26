@@ -36,8 +36,14 @@ const [{ texts }, usTaxRanking, accountsRanking, faqGroups] = await Promise.all(
 ]);
 const totalFaqCount = faqGroups.reduce((sum, group) => sum + group.items.length, 0);
 const publishedScenarios = listPublishedScenarios();
+function extractToolIdFromHref(href: string): string {
+  const cleanPath = (href.split(/[?#]/, 1)[0] ?? '').replace(/\/+$/, '');
+  return cleanPath.startsWith('/tools/') ? cleanPath.slice('/tools/'.length) : 'tools';
+}
+
 const scenarioGroups = SCENARIO_CATEGORIES.map((category) => ({
   category,
+  categoryToolId: extractToolIdFromHref(category.primaryToolHref),
   items: listScenariosByCategory(category.id),
 }));
 
@@ -146,6 +152,8 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
             <a
               href="/tools/us-etf-real-cost"
               data-testid="hub-open-us-etf-real-cost"
+              data-tool-next-from="tools-hub"
+              data-tool-next-to="us-etf-real-cost"
               class="inline-flex items-center justify-center rounded-[4px] bg-[var(--ink-primary)] px-4 py-2.5 text-xs font-semibold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90"
             >
               ETF 비용 비교하기
@@ -171,6 +179,8 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
             <a
               href="/tools/productive-isa"
               data-testid="hub-open-productive-isa"
+              data-tool-next-from="tools-hub"
+              data-tool-next-to="productive-isa"
               class="inline-flex items-center justify-center rounded-[4px] bg-[var(--ink-primary)] px-4 py-2.5 text-xs font-semibold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90"
             >
               생산적금융 ISA 비교하기
@@ -196,6 +206,8 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
             <a
               href="/tools/dependent-1m-check"
               data-testid="hub-open-dependent-1m-check"
+              data-tool-next-from="tools-hub"
+              data-tool-next-to="dependent-1m-check"
               class="inline-flex items-center justify-center rounded-[4px] bg-[var(--ink-primary)] px-4 py-2.5 text-xs font-semibold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90"
             >
               부양가족 100만 판정하기
@@ -229,6 +241,8 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
             <a
               href="/tools/us-stock-tax"
               data-testid="hub-open-us-stock-tax"
+              data-tool-next-from="tools-hub"
+              data-tool-next-to="us-stock-tax"
               class="inline-flex min-h-[40px] items-center justify-center rounded-[4px] bg-[var(--ink-primary)] px-4 py-2.5 text-xs font-semibold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90 sm:min-h-0"
             >
               양도세 계산 시작하기
@@ -261,6 +275,8 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
             <a
               href="/tools/tax-saving-accounts"
               data-testid="hub-open-tax-saving-accounts"
+              data-tool-next-from="tools-hub"
+              data-tool-next-to="tax-saving-accounts"
               class="inline-flex min-h-[40px] items-center justify-center rounded-[4px] bg-[var(--ink-primary)] px-4 py-2.5 text-xs font-semibold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90 sm:min-h-0"
             >
               절세계좌 비교 시작하기
@@ -288,6 +304,8 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
             <a
               href="/tools/dividend-tax"
               data-testid="hub-open-dividend-tax"
+              data-tool-next-from="tools-hub"
+              data-tool-next-to="dividend-tax"
               class="inline-flex min-h-[40px] items-center justify-center rounded-[4px] bg-[var(--ink-primary)] px-4 py-2.5 text-xs font-semibold text-[var(--surface-content)] transition-opacity duration-150 hover:opacity-90 sm:min-h-0"
             >
               배당세 · 건보료 계산하기
@@ -337,6 +355,8 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
         <a
           href="/tools/scenarios"
           data-testid="tools-open-scenarios"
+          data-tool-next-from="tools-hub"
+          data-tool-next-to="tool-scenarios"
           class="shrink-0 text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
         >
           전체 <span class="font-mono-num">{publishedScenarios.length}</span>개 시나리오 보기
@@ -344,7 +364,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
       </div>
 
       <div class="mt-5 round-hairline-grid-2">
-        {scenarioGroups.map(({ category, items }, idx) => {
+        {scenarioGroups.map(({ category, categoryToolId, items }, idx) => {
           const isLastOdd = scenarioGroups.length % 2 === 1 && idx === scenarioGroups.length - 1;
           return (
             <div
@@ -363,6 +383,8 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
                 </h3>
                 <a
                   href={category.primaryToolHref}
+                  data-tool-next-from="tools-hub"
+                  data-tool-next-to={categoryToolId}
                   class="shrink-0 text-[11.5px] font-semibold text-[var(--accent-ink)] hover:underline"
                 >
                   계산기 열기
@@ -374,6 +396,9 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
                     <a
                       href={scenario.canonicalPath}
                       data-tools-hub-scenario={scenario.slug}
+                      data-tool-next-from="tools-hub"
+                      data-tool-next-to={`scenario:${scenario.slug}`}
+                      data-tool-scenario-slug={scenario.slug}
                       class="group flex items-baseline justify-between gap-3"
                     >
                       <span class="font-editorial-serif break-keep text-[14px] font-bold leading-[1.45] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
@@ -428,6 +453,8 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
                 </h3>
                 <a
                   href={bucket.calculatorHref}
+                  data-tool-next-from="tools-hub"
+                  data-tool-next-to={extractToolIdFromHref(bucket.calculatorHref)}
                   class="shrink-0 text-[11.5px] font-semibold text-[var(--accent-ink)] hover:underline"
                 >
                   {bucket.calculatorCta}
@@ -443,6 +470,8 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
                     <li class="py-3">
                       <a
                         href={`/briefings/${encodeURIComponent(item.slug)}`}
+                        data-tool-briefing-from="tools-hub"
+                        data-tool-briefing-slug={item.slug}
                         class="group block"
                       >
                         <div class="font-editorial-serif break-keep text-[14px] font-bold leading-[1.45] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
