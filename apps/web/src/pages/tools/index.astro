@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import ToolYearEndDeadlineStrip from '../../components/tools/ToolYearEndDeadlineStrip.astro';
 import {
   DEPENDENT_1M_CHECK_CARD_META,
   DIVIDEND_TAX_CARD_META,
@@ -123,6 +124,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
   jsonLd={collectionJsonLd}
 >
   <div class="mx-auto w-full max-w-[1200px] space-y-8">
+    <ToolYearEndDeadlineStrip target="hub" />
     <!-- All 6 Calculators (Two Clean 3-Column Hairline Rows) -->
     <section aria-label="투자 세금 계산기 목록">
       <!-- Row 1: Q1 Priority Calculators -->

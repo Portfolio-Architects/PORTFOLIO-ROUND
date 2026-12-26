@@ -4,6 +4,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { RemoteAnalyticsResult } from '../../../scripts/analytics/cli.js';
+import {
+  buildOutreachBreakdown,
+  classifyOutreachChannelFromSource,
+} from '../../../scripts/analytics/ga4-traffic-quality.js';
 import { hasDecorativePunctuation } from '../../../packages/pipeline/src/ai/editorial-style.js';
 import {
   findLocalWranglerSqliteFile,
@@ -1757,5 +1761,103 @@ describe('Growth Objective RSI two-tier scoring, bottlenecks & 5-layer draft val
     expect(dauObj.channels.externalOutreach.otherExternalSessions).toBe(2);
     expect(dauObj.channels.externalOutreach.totalSessions).toBe(6);
     expect(dauObj.channels.externalOutreach.totalEngagedSessions).toBe(1);
+  });
+
+  it('attributes ig_text_post* Threads permalink clicks in buildOutreachBreakdown and evaluateDauObjective without over-attributing generic Facebook or Instagram', () => {
+    expect(classifyOutreachChannelFromSource('ig_text_post_permalink')).toBe('threads');
+    expect(classifyOutreachChannelFromSource('ig_text_post_feed')).toBe('threads');
+    expect(classifyOutreachChannelFromSource('instagram')).toBeNull();
+    expect(classifyOutreachChannelFromSource('m.facebook.com')).toBeNull();
+
+    const sources = [
+      {
+        channel: 'Unassigned',
+        source: 'threads',
+        medium: 'comment',
+        sessions: 5,
+        activeUsers: 5,
+        engagedSessions: 0,
+        userEngagementDurationSec: 0,
+      },
+      {
+        channel: 'Unassigned',
+        source: 'ig_text_post_permalink',
+        medium: 'comment',
+        sessions: 2,
+        activeUsers: 2,
+        engagedSessions: 2,
+        userEngagementDurationSec: 45,
+      },
+      {
+        channel: 'Organic Social',
+        source: 'm.facebook.com',
+        medium: 'referral',
+        sessions: 2,
+        activeUsers: 2,
+        engagedSessions: 0,
+        userEngagementDurationSec: 0,
+      },
+    ];
+    const koreaReferrers = [
+      {
+        pageReferrer: 'https://l.threads.com/',
+        landingPage: '/tools/us-stock-tax?gain=500&loss=250&tlh=1&split=0&gift=0',
+        referrerType: 'external' as const,
+        sessions: 4,
+        activeUsers: 4,
+        engagedSessions: 1,
+        userEngagementDurationSec: 43,
+      },
+    ];
+
+    const breakdown = buildOutreachBreakdown(koreaReferrers, sources);
+    expect(breakdown.threads).toEqual({
+      sessions: 7,
+      activeUsers: 7,
+      engagedSessions: 2,
+      userEngagementDurationSec: 45,
+    });
+    expect(breakdown.other_external).toEqual({
+      sessions: 2,
+      activeUsers: 2,
+      engagedSessions: 0,
+      userEngagementDurationSec: 0,
+    });
+    expect(breakdown.total).toEqual({
+      sessions: 9,
+      activeUsers: 9,
+      engagedSessions: 2,
+      userEngagementDurationSec: 45,
+    });
+
+    const analytics = makeAnalytics({
+      impressions: 80,
+      clicks: 2,
+      activePages: [
+        {
+          key: 'https://roundfolio.net/tools/us-stock-tax',
+          impressions: 80,
+          clicks: 2,
+          ctr: 0.025,
+          position: 9.1,
+        },
+      ],
+      krUsers: 9,
+      organicEngaged: 2,
+      customEvents: 5,
+    });
+    analytics.ga4.summary!.sources = sources;
+    analytics.ga4.summary!.koreaReferrers = koreaReferrers;
+
+    const dauObj = evaluateDauObjective({
+      analytics,
+      prodProbe: makeProdProbe(),
+      maturationState: createDefaultMaturationState(),
+      nowMs: Date.parse('2026-12-26T11:30:00Z'),
+    });
+    expect(dauObj.channels.externalOutreach.threadsSessions).toBe(7);
+    expect(dauObj.channels.externalOutreach.otherExternalSessions).toBe(2);
+    expect(dauObj.channels.externalOutreach.totalSessions).toBe(9);
+    expect(dauObj.channels.externalOutreach.totalEngagedSessions).toBe(2);
   });
 });

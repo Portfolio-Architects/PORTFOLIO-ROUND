@@ -123,6 +123,7 @@ function roundClientChunkCoalescing() {
   let isSsrBuild = false;
   return {
     name: 'round-client-chunk-coalescing',
+    enforce: 'post',
     configResolved(config) {
       isSsrBuild = Boolean(config.build?.ssr);
     },
@@ -360,7 +361,31 @@ function roundClientChunkCoalescing() {
           }
           return undefined;
         },
+        compact: true,
       };
+    },
+    async generateBundle(_options, bundle) {
+      if (isSsrBuild || (this.environment && this.environment.name !== 'client')) {
+        return;
+      }
+      await Promise.all(
+        Object.values(bundle).map(async (item) => {
+          if (item.type !== 'chunk' || !/\.(?:m?js|cjs)$/.test(item.fileName)) {
+            return;
+          }
+          const res = await esbuildTransform(item.code, {
+            loader: 'js',
+            minifyWhitespace: true,
+            minifySyntax: true,
+            minifyIdentifiers: true,
+            charset: 'utf8',
+            legalComments: 'none',
+            target: 'es2022',
+            format: 'esm',
+          });
+          item.code = res.code;
+        }),
+      );
     },
   };
 }
@@ -437,6 +462,7 @@ function roundWorkerChunkCoalescing() {
             minifySyntax: true,
             minifyIdentifiers: true,
             keepNames: true,
+            charset: 'utf8',
             legalComments: 'none',
             target: 'es2022',
             format: 'esm',
@@ -465,6 +491,7 @@ export default defineConfig({
   vite: {
     ...(process.env.VITE_CACHE_DIR ? { cacheDir: process.env.VITE_CACHE_DIR } : {}),
     esbuild: {
+      charset: 'utf8',
       legalComments: 'none',
     },
     build: {

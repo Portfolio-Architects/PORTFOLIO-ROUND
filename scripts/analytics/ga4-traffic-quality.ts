@@ -505,6 +505,7 @@ const SEARCH_ENGINE_EXACT_HOSTS = new Set<string>([
 
 const GOOGLE_SEARCH_HOST_RE = /^(?:[a-z0-9-]+\.)*google\.[a-z.]{2,}$/;
 const THREADS_HOST_RE = /^(?:[a-z0-9-]+\.)*threads\.(?:net|com)$/;
+const THREADS_IG_TEXT_POST_RE = /^ig_text_post[a-z0-9_-]*$/;
 const META_LINK_SHIM_HOSTS = new Set<string>([
   'l.facebook.com', 'lm.facebook.com', 'm.facebook.com', 'l.instagram.com',
 ]);
@@ -564,7 +565,7 @@ export function classifyOutreachChannelFromSource(
   ) {
     return 'stock_cafe';
   }
-  if (s === 'threads' || s === 'barcelona' || THREADS_HOST_RE.test(s)) {
+  if (s === 'threads' || s === 'barcelona' || THREADS_IG_TEXT_POST_RE.test(s) || THREADS_HOST_RE.test(s)) {
     return 'threads';
   }
   return null;

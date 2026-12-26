@@ -14,11 +14,15 @@ import {
   buildWeek2StockCafePacks,
   buildWeek3BridgeBlogDrafts,
   buildWeek3StockCafePacks,
+  buildWeek4BridgeBlogDrafts,
+  buildWeek4StockCafePacks,
   resolveOutreachRotationSlot,
 } from './outreach-pack-rotations.js';
 import {
   ALL_THREADS_CARD_SLUGS,
   buildThreadsPacksForWeek,
+  DEADLINE_THREADS_CARD_SLUGS,
+  EVERGREEN_THREADS_CARD_SLUGS,
   formatThreadsPacksMarkdown,
   PERSONAL_SOCIAL_HANDLE_RE,
   RAW_MARKDOWN_HANGUL_PARTICLE_RE,
@@ -37,7 +41,7 @@ import type {
   StockCafeTopicPack,
 } from './types.js';
 
-export { ALL_THREADS_CARD_SLUGS, THREADS_CARD_HUB_MAP };
+export { ALL_THREADS_CARD_SLUGS, DEADLINE_THREADS_CARD_SLUGS, EVERGREEN_THREADS_CARD_SLUGS, THREADS_CARD_HUB_MAP };
 export type { GeneratedWeeklyOutreachPack, ThreadsCardSlug, ThreadsPostPack, WeeklyOutreachPackWithThreads };
 
 const FORBIDDEN_TRACK_B_URL_RE = /(?:https?:\/\/|roundfolio\.net|\bwww\.)/i;
@@ -375,6 +379,7 @@ function buildBridgeBlogDraftsForWeek(
   const slot = resolveOutreachRotationSlot(weekNumber);
   if (slot === 2) return buildWeek2BridgeBlogDrafts(baseUrl, weekCode);
   if (slot === 3) return buildWeek3BridgeBlogDrafts(baseUrl, weekCode);
+  if (slot === 4) return buildWeek4BridgeBlogDrafts(baseUrl, weekCode);
   return buildBridgeBlogDrafts(baseUrl, weekCode);
 }
 
@@ -386,6 +391,7 @@ function buildStockCafePacksForWeek(
   const slot = resolveOutreachRotationSlot(weekNumber);
   if (slot === 2) return buildWeek2StockCafePacks(baseUrl, weekCode);
   if (slot === 3) return buildWeek3StockCafePacks(baseUrl, weekCode);
+  if (slot === 4) return buildWeek4StockCafePacks(baseUrl, weekCode);
   return buildStockCafePacks(baseUrl, weekCode);
 }
 
@@ -405,6 +411,9 @@ export function generateWeeklyOutreachPack(options: {
       ? options.generatedDate.trim()
       : new Date().toISOString().slice(0, 10);
   const prodUrl = normalizeProdBaseUrl(options.prodUrl);
+  const bridgeBlogDrafts = buildBridgeBlogDraftsForWeek(prodUrl, weekCode, weekNumber);
+  const stockCafePacks = buildStockCafePacksForWeek(prodUrl, weekCode, weekNumber);
+  const threadsPacks = buildThreadsPacksForWeek(prodUrl, weekCode, weekNumber);
 
   return {
     schemaVersion: 1,
@@ -416,14 +425,14 @@ export function generateWeeklyOutreachPack(options: {
     northStarTargetDau: NORTH_STAR_TARGET_DAU,
     complianceChecklist: buildComplianceChecklist(generatedDate),
     excludedChannels: EXCLUDED_CHANNELS,
-    bridgeBlogDrafts: buildBridgeBlogDraftsForWeek(prodUrl, weekCode, weekNumber),
-    stockCafePacks: buildStockCafePacksForWeek(prodUrl, weekCode, weekNumber),
-    threadsPacks: buildThreadsPacksForWeek(prodUrl, weekCode, weekNumber),
+    bridgeBlogDrafts,
+    stockCafePacks,
+    threadsPacks,
     feedbackLoop: {
       recordMaturationCommands: [
-        `npm run rsi:growth -- --record-maturation --share-note "${weekCode} 기존 블로그 브리지 3편 게시" --outreach-log "${weekCode}_bridge_blog"`,
+        `npm run rsi:growth -- --record-maturation --share-note "${weekCode} 기존 블로그 브리지 ${bridgeBlogDrafts.length}편 게시" --outreach-log "${weekCode}_bridge_blog"`,
         `npm run rsi:growth -- --record-maturation --share-note "${weekCode} 주식 카페 가치 우선 정리글 게시" --outreach-log "${weekCode}_stock_cafe"`,
-        `npm run rsi:growth -- --record-maturation --share-note "${weekCode} 쓰레드 2부작 2세트 게시" --outreach-log "${weekCode}_threads"`,
+        `npm run rsi:growth -- --record-maturation --share-note "${weekCode} 쓰레드 2부작 ${threadsPacks.length}세트 게시" --outreach-log "${weekCode}_threads"`,
       ],
       ga4CheckCommands: ['npm run analytics:remote -- --days 7', 'npm run rsi:growth -- --days 7'],
       metricsToReview: [
@@ -537,7 +546,7 @@ export function formatWeeklyOutreachPackMarkdown(pack: WeeklyOutreachPackWithThr
     ...pack.complianceChecklist.map((item) => `- [ ] **${item.label}** (${item.detail})`),
     `- **영구 제외 채널:** ${pack.excludedChannels.join(', ')}`,
     '',
-    '## 2. 채널 1 기존 운영 블로그 브리지 리라이트 초안 3편',
+    `## 2. 채널 1 기존 운영 블로그 브리지 리라이트 초안 ${pack.bridgeBlogDrafts.length}편`,
     '',
     '네이버 블로그와 티스토리 C-Rank 중복 문서 저품질을 피하기 위해 본문 원문 복사를 금지하며, 핵심 결론과 비교표 및 계산기 UTM 링크 중심으로 작성한다.',
     '',

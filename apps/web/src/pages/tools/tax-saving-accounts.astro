@@ -5,6 +5,7 @@ import { TaxSavingAccountsCalculator } from '../../components/tools/TaxSavingAcc
 import ToolCompletionStrip from '../../components/tools/ToolCompletionStrip.astro';
 import ToolCompanionDiscovery from '../../components/tools/ToolCompanionDiscovery.astro';
 import ToolSocialLandingBanner from '../../components/tools/ToolSocialLandingBanner.astro';
+import ToolYearEndDeadlineStrip from '../../components/tools/ToolYearEndDeadlineStrip.astro';
 import { TAX_SAVING_ACCOUNTS_GUIDE } from '../../data/tools/tax-saving-accounts-guide.js';
 import {
   getDbFromLocals,
@@ -111,6 +112,7 @@ if (socialLanding?.matchedByRefererOnly) {
     <!-- Tier 1: Interactive Simulator (Zero AdSlots inside manipulation zone) -->
     <section aria-label="연금저축 ISA 미국 직투 비교 시뮬레이터">
       <ToolSocialLandingBanner placement="top" context={socialLanding} />
+      <ToolYearEndDeadlineStrip target="tax-saving-accounts" compact={Boolean(socialLanding)} />
       <TaxSavingAccountsCalculator
         client:load
         initialRankingsByBand={initialRankingsByBand}
