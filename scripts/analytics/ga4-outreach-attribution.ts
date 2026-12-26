@@ -24,6 +24,29 @@ export interface Ga4EventGroupSummary {
   totalEvents: number; totalUsers: number; events: Ga4EventMetricRow[];
 }
 
+export type Ga4ConversionBottleNeck =
+  | 'no_tool_activity'
+  | 'zero_shares_with_tool_activity'
+  | 'healthy_share_funnel';
+
+export interface Ga4ToolConversionFunnel {
+  toolFirstInteractEvents: number;
+  toolNextClickEvents: number;
+  toolBriefingClickEvents: number;
+  toolOptionSelectEvents: number;
+  toolOtherEvents: number;
+  totalToolEvents: number;
+  shareClickEvents: number;
+  shareLandingEvents: number;
+  shareEngageEvents: number;
+  totalShareEvents: number;
+  shareToToolRate: number;
+  threadsSessions: number;
+  threadsEngagedSessions: number;
+  threadsEngagementRate: number;
+  conversionBottleNeck: Ga4ConversionBottleNeck;
+}
+
 const SEARCH_ENGINE_EXACT_HOSTS = new Set<string>([
   'search.naver.com', 'm.search.naver.com', 'search.daum.net', 'm.search.daum.net',
   'bing.com', 'www.bing.com', 'duckduckgo.com', 'search.yahoo.com',
@@ -304,5 +327,87 @@ export function summarizeToolAndShareEvents(
   return {
     toolInteractionEvents: { totalEvents: toolTotal, totalUsers: toolUsers, events: toolEvents },
     shareEvents: { totalEvents: shareTotal, totalUsers: shareUsers, events: shareRows },
+  };
+}
+
+const roundRate = (numerator: number, denominator: number): number => {
+  if (!Number.isFinite(numerator) || !Number.isFinite(denominator) || denominator <= 0) return 0;
+  const rounded = Number(Math.min(1, Math.max(0, numerator / denominator)).toFixed(4));
+  return rounded === 0 ? 0 : rounded;
+};
+
+export function buildToolConversionFunnel(
+  roundCustomEvents?: readonly Ga4EventMetricRow[] | null,
+  outreach?: Ga4OutreachBreakdown | null,
+): Ga4ToolConversionFunnel {
+  let toolFirstInteractEvents = 0;
+  let toolNextClickEvents = 0;
+  let toolBriefingClickEvents = 0;
+  let toolOptionSelectEvents = 0;
+  let toolOtherEvents = 0;
+  let shareClickEvents = 0;
+  let shareLandingEvents = 0;
+  let shareEngageEvents = 0;
+  let shareOtherEvents = 0;
+
+  for (const row of Array.isArray(roundCustomEvents) ? roundCustomEvents : []) {
+    if (!row || typeof row !== 'object' || typeof row.eventName !== 'string') continue;
+    const count = safeInt(row.eventCount);
+    const name = row.eventName;
+    if (name === 'tool_first_interact') toolFirstInteractEvents += count;
+    else if (name === 'tool_next_click') toolNextClickEvents += count;
+    else if (name === 'tool_briefing_click') toolBriefingClickEvents += count;
+    else if (name === 'tool_option_select') toolOptionSelectEvents += count;
+    else if (name.startsWith('tool_')) toolOtherEvents += count;
+    else if (name === 'share') shareClickEvents += count;
+    else if (name === 'share_landing') shareLandingEvents += count;
+    else if (name === 'share_engage') shareEngageEvents += count;
+    else if (name.startsWith('share_')) shareOtherEvents += count;
+  }
+
+  const totalToolEvents =
+    toolFirstInteractEvents +
+    toolNextClickEvents +
+    toolBriefingClickEvents +
+    toolOptionSelectEvents +
+    toolOtherEvents;
+  const totalShareEvents =
+    shareClickEvents + shareLandingEvents + shareEngageEvents + shareOtherEvents;
+  const shareToToolRate = totalToolEvents > 0 ? roundRate(shareClickEvents, totalToolEvents) : 0;
+
+  const threadsRaw =
+    outreach && typeof outreach === 'object' && outreach.threads && typeof outreach.threads === 'object'
+      ? outreach.threads
+      : null;
+  const threadsSessions = threadsRaw ? safeInt(threadsRaw.sessions) : 0;
+  const threadsEngagedSessions = threadsRaw
+    ? Math.min(threadsSessions, safeInt(threadsRaw.engagedSessions))
+    : 0;
+  const threadsEngagementRate =
+    threadsSessions > 0 ? roundRate(threadsEngagedSessions, threadsSessions) : 0;
+
+  const conversionBottleNeck: Ga4ConversionBottleNeck =
+    totalToolEvents === 0
+      ? 'no_tool_activity'
+      : shareClickEvents === 0
+        ? 'zero_shares_with_tool_activity'
+        : 'healthy_share_funnel';
+
+  return {
+    toolFirstInteractEvents,
+    toolNextClickEvents,
+    toolBriefingClickEvents,
+    toolOptionSelectEvents,
+    toolOtherEvents,
+    totalToolEvents,
+    shareClickEvents,
+    shareLandingEvents,
+    shareEngageEvents,
+    totalShareEvents,
+    shareToToolRate,
+    threadsSessions,
+    threadsEngagedSessions,
+    threadsEngagementRate,
+    conversionBottleNeck,
   };
 }

@@ -10,6 +10,11 @@ import {
   type RoundGa4Summary,
 } from './ga4-client.js';
 import {
+  buildOutreachBreakdown,
+  buildToolConversionFunnel,
+  type Ga4ToolConversionFunnel,
+} from './ga4-traffic-quality.js';
+import {
   describeCredentialIdentity,
   fetchGoogleAccessToken,
   GA4_READONLY_SCOPE,
@@ -42,6 +47,7 @@ export interface RemoteAnalyticsResult {
     status: 'ok' | 'no_access' | 'skipped' | 'error';
     discoveredProperties: DiscoveredGa4Property[];
     summary?: RoundGa4Summary;
+    toolConversionFunnel?: Ga4ToolConversionFunnel;
     message?: string;
   };
   gsc: {
@@ -350,6 +356,18 @@ export function formatHumanReport(result: RemoteAnalyticsResult): string {
           `Tool & Share Summary: Tool Events ${s.toolInteractionEvents?.totalEvents ?? 0} (${s.toolInteractionEvents?.totalUsers ?? 0} users) | Share Events ${s.shareEvents?.totalEvents ?? 0} (${s.shareEvents?.totalUsers ?? 0} users)`,
         );
       }
+      const funnel =
+        result.ga4.toolConversionFunnel ??
+        buildToolConversionFunnel(
+          s.roundCustomEvents,
+          s.outreachBreakdown ?? buildOutreachBreakdown(s.koreaReferrers, s.sources),
+        );
+      lines.push(
+        `Tool-to-Share Funnel: interact ${funnel.toolFirstInteractEvents} / next ${funnel.toolNextClickEvents} / briefing ${funnel.toolBriefingClickEvents} / share ${funnel.shareClickEvents} (tool ${funnel.totalToolEvents}, share ${funnel.totalShareEvents})`,
+      );
+      lines.push(
+        `  Share Rate ${formatPct(funnel.shareToToolRate)} (${funnel.conversionBottleNeck}) | Threads Engagement ${funnel.threadsEngagedSessions}/${funnel.threadsSessions} (${formatPct(funnel.threadsEngagementRate)})`,
+      );
       if (s.roundCustomEvents.length > 0) {
         lines.push('Round Custom Events:');
         for (const e of s.roundCustomEvents) {
@@ -510,13 +528,18 @@ export async function runRemoteAnalytics(options: {
         result.ga4.status = 'ok';
         result.ga4.message = `Ready (property ${targetId})`;
       } else {
-        result.ga4.summary = await collectRoundGa4Summary({
+        const summary = await collectRoundGa4Summary({
           accessToken: token.accessToken,
           propertyId: targetId,
           days: options.cli.days,
           quotaProjectId: token.quotaProjectId,
           fetchImpl,
         });
+        result.ga4.summary = summary;
+        result.ga4.toolConversionFunnel = buildToolConversionFunnel(
+          summary.roundCustomEvents,
+          summary.outreachBreakdown,
+        );
         result.ga4.status = 'ok';
       }
     } catch (err) {
