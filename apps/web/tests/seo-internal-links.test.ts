@@ -1950,10 +1950,11 @@ describe('Cycle 1 CTR & 0-impression Q1 hub/scenario discovery (c1-ctr-links)', 
     }
   });
 
-  it('guarantees 1-hop crawl discovery of all 12 /tools/scenarios/<slug> URLs from parent calculators, /tools hub, /tools/scenarios directory, and sibling cross-links', () => {
+  it('guarantees 1-hop crawl discovery of all 16 /tools/scenarios/<slug> URLs from parent calculators, /tools hub, /tools/scenarios directory, and sibling cross-links', () => {
     const webSrcDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'src');
     const scenarios = listPublishedScenarios();
-    expect(scenarios).toHaveLength(12);
+    expect(scenarios).toHaveLength(16);
+    expect(SCENARIO_CATEGORIES).toHaveLength(5);
 
     // 1. Every scenario belongs to its parent calculator's ToolCompanionDiscovery list (1 hop from parent calculator)
     for (const scenario of scenarios) {
@@ -1969,20 +1970,23 @@ describe('Cycle 1 CTR & 0-impression Q1 hub/scenario discovery (c1-ctr-links)', 
       expect(matched?.href).toBe(`/tools/scenarios/${scenario.slug}`);
     }
 
-    // 2. /tools hub directly renders all 4 scenario categories and links all 12 canonical scenario URLs + /tools/scenarios
+    // 2. /tools hub directly renders all 5 scenario categories and links all 16 canonical scenario URLs + /tools/scenarios
     const toolsHubSrc = fs.readFileSync(path.join(webSrcDir, 'pages', 'tools', 'index.astro'), 'utf-8');
+    expect(toolsHubSrc).toContain('<ToolYearEndDeadlineStrip target="hub" />');
     expect(toolsHubSrc).toContain('data-testid="tools-scenarios-directory"');
     expect(toolsHubSrc).toContain('data-testid="tools-open-scenarios"');
     expect(toolsHubSrc).toContain('href="/tools/scenarios"');
     expect(toolsHubSrc).toContain('data-tools-hub-scenario={scenario.slug}');
     expect(toolsHubSrc).toContain('href={scenario.canonicalPath}');
     expect(toolsHubSrc).toContain('href={`/tools/scenarios#cat-${category.id}`}');
+    expect(toolsHubSrc).toContain("data-grid-span={isLastOdd ? 'full' : undefined}");
+    expect(toolsHubSrc).not.toMatch(/All 12|12가지|12개/);
     const groupedFromCategories = SCENARIO_CATEGORIES.flatMap((cat) =>
       listScenariosByCategory(cat.id).map((s) => s.canonicalPath),
     );
     expect(new Set(groupedFromCategories)).toEqual(new Set(scenarios.map((s) => s.canonicalPath)));
 
-    // 3. /tools/scenarios directory links all 12 scenarios and all 6 canonical parent calculators cleanly
+    // 3. /tools/scenarios directory links all 16 scenarios dynamically with zero hardcoded '12가지'
     const scenariosIndexSrc = fs.readFileSync(
       path.join(webSrcDir, 'pages', 'tools', 'scenarios', 'index.astro'),
       'utf-8',
@@ -1990,8 +1994,10 @@ describe('Cycle 1 CTR & 0-impression Q1 hub/scenario discovery (c1-ctr-links)', 
     expect(scenariosIndexSrc).toContain('data-scenario-card={scenario.slug}');
     expect(scenariosIndexSrc).toContain('href={scenario.canonicalPath}');
     expect(scenariosIndexSrc).toContain('data-testid="scenarios-parent-calculators"');
-    const scenariosDescMatch = scenariosIndexSrc.match(/const seoDescription\s*=\s*\n?\s*'([^']+)'/);
+    expect(scenariosIndexSrc).not.toContain('12가지');
+    const scenariosDescMatch = scenariosIndexSrc.match(/const seoDescription\s*=\s*\n?\s*`([^`]+)`/);
     expect(scenariosDescMatch?.[1]).toBeTruthy();
+    expect(scenariosDescMatch![1]!).toContain('${scenarios.length}가지 실전 계산표입니다.');
     expect(scenariosDescMatch![1]!).not.toMatch(/[—:·'‘’]|\*\*|==/);
 
     // 4. scenarios/[slug].astro wires canonical parent tool link, category anchor breadcrumb, and same-calculator sibling cross-links
@@ -2126,6 +2132,108 @@ describe('Cycle 1 CTR & 0-impression Q1 hub/scenario discovery (c1-ctr-links)', 
       }
     }
   });
+
+  it('registers all 4 Cycle 6 scenarios (16 total) in SCENARIO_RECOMMENDATION_CARDS, keyword routing, and tool companion discovery', () => {
+    const newSlugs = [
+      'tax-saving-pension-600-irp-300-refund',
+      'tax-saving-isa-maturity-300m-transfer',
+      'us-stock-tax-loss-harvesting-rebuy',
+      'us-stock-tax-spouse-gift-30m',
+    ] as const;
+
+    expect(SCENARIO_RECOMMENDATION_CARDS).toHaveLength(16);
+    const registeredSlugs = SCENARIO_RECOMMENDATION_CARDS.map((card) => card.slug);
+    for (const slug of newSlugs) {
+      expect(registeredSlugs, `Missing Cycle 6 slug ${slug}`).toContain(slug);
+    }
+    for (const card of SCENARIO_RECOMMENDATION_CARDS) {
+      expect(card.href).toBe(`/tools/scenarios/${card.slug}`);
+      expect(card.keywords.length, `${card.slug} routing keywords`).toBeGreaterThanOrEqual(4);
+      expect(card.relatedHubIds.length, `${card.slug} relatedHubIds`).toBeGreaterThanOrEqual(1);
+      expect(card.title, `${card.slug} title`).not.toMatch(/[—:·'‘’]|\*\*|==/);
+      expect(card.summary, `${card.slug} summary`).not.toMatch(/[—:·'‘’]|\*\*|==/);
+    }
+
+    // Briefing keyword recommendations hit each of the 4 new scenarios #1 without corporate AMPC false positives
+    const pensionIrpBriefing: LinkableBriefingCandidate = {
+      slug: 'c6-test-pension-irp-900m',
+      title: '연금저축 600만 원과 IRP 300만 원, 총 900만 원 연금 세액공제 환급 비교',
+      summary: '총급여 구간별 세액공제 한도와 중도해지 기타소득세 주의점',
+      sectorCode: 'other',
+      editorialTrack: 'tools_faq',
+      publishedAt: '2026-12-26T00:00:00Z',
+    };
+    expect(selectRecommendedScenariosForBriefing(pensionIrpBriefing, 2)[0]?.slug).toBe(
+      'tax-saving-pension-600-irp-300-refund',
+    );
+    expect(selectContextualHubsForBriefing(pensionIrpBriefing, 2)[0]?.href).toBe(
+      '/tools/tax-saving-accounts',
+    );
+
+    const isaMaturityBriefing: LinkableBriefingCandidate = {
+      slug: 'c6-test-isa-maturity-300m',
+      title: 'ISA 만기 60일 내 연금전환, 300만 원 추가 세액공제 계산',
+      summary: '중개형 ISA 만기 전환과 3년 풍차돌리기 절세 비교',
+      sectorCode: 'other',
+      editorialTrack: 'tools_faq',
+      publishedAt: '2026-12-26T00:00:00Z',
+    };
+    expect(selectRecommendedScenariosForBriefing(isaMaturityBriefing, 2)[0]?.slug).toBe(
+      'tax-saving-isa-maturity-300m-transfer',
+    );
+    expect(selectContextualHubsForBriefing(isaMaturityBriefing, 2).map((h) => h.href)).toEqual([
+      '/tools/tax-saving-accounts',
+      '/tools/productive-isa',
+    ]);
+
+    const lossHarvestingBriefing: LinkableBriefingCandidate = {
+      slug: 'c6-test-tlh-rebuy',
+      title: '해외주식 연말 손익통산과 당일 재매수, 한국은 워시세일 규정이 없을까',
+      summary: '손실 확정 후 즉시 재매수로 양도세 0원 만드는 조건과 T+1 매도 마감',
+      sectorCode: 'other',
+      editorialTrack: 'tools_faq',
+      publishedAt: '2026-12-26T00:00:00Z',
+    };
+    expect(selectRecommendedScenariosForBriefing(lossHarvestingBriefing, 2)[0]?.slug).toBe(
+      'us-stock-tax-loss-harvesting-rebuy',
+    );
+    expect(selectContextualHubsForBriefing(lossHarvestingBriefing, 2)[0]?.href).toBe(
+      '/tools/us-stock-tax',
+    );
+
+    const spouseGift30mBriefing: LinkableBriefingCandidate = {
+      slug: 'c6-test-spouse-gift-6eok',
+      title: '미국주식 수익 3,000만 원 배우자 증여, 6억 공제와 1년 이월과세 정리',
+      summary: '증여세 0원 한도와 2개월 평균 평가 기준 비교',
+      sectorCode: 'other',
+      editorialTrack: 'tools_faq',
+      publishedAt: '2026-12-26T00:00:00Z',
+    };
+    expect(selectRecommendedScenariosForBriefing(spouseGift30mBriefing, 2)[0]?.slug).toBe(
+      'us-stock-tax-spouse-gift-30m',
+    );
+
+    // Companion discovery leads tax-saving-accounts with the 2 new tax-saving scenarios and includes the 2 new us-stock-tax scenarios
+    const taxSavingDiscovery = getToolCompanionDiscovery('tax-saving-accounts');
+    expect(taxSavingDiscovery.scenarios.slice(0, 2).map((s) => s.slug)).toEqual([
+      'tax-saving-pension-600-irp-300-refund',
+      'tax-saving-isa-maturity-300m-transfer',
+    ]);
+
+    const usStockDiscovery = getToolCompanionDiscovery('us-stock-tax');
+    expect(usStockDiscovery.scenarios.map((s) => s.slug)).toEqual(
+      expect.arrayContaining([
+        'us-stock-tax-loss-harvesting-rebuy',
+        'us-stock-tax-spouse-gift-30m',
+      ]),
+    );
+
+    const productiveIsaDiscovery = getToolCompanionDiscovery('productive-isa');
+    expect(productiveIsaDiscovery.scenarios.map((s) => s.slug)).toContain(
+      'tax-saving-isa-maturity-300m-transfer',
+    );
+  });
 });
+
 
 

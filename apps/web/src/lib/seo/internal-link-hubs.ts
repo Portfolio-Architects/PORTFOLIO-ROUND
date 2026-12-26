@@ -120,6 +120,8 @@ export const INTERACTIVE_HUB_CARDS: readonly InteractiveHubCard[] = [
       '배우자 해외주식',
       '미국주식 세금',
       '취득가액',
+      '재매수',
+      '워시세일',
     ],
   },
   {
@@ -137,6 +139,7 @@ export const INTERACTIVE_HUB_CARDS: readonly InteractiveHubCard[] = [
       '절세계좌',
       '연금 세액공제',
       '세액공제 한도',
+      '추가 세액공제',
       '풍차돌리기',
       '외국납부세액',
       '외국납부세액공제',
@@ -153,6 +156,8 @@ export const INTERACTIVE_HUB_CARDS: readonly InteractiveHubCard[] = [
       '중도해지',
       '연금 이전',
       '만기 이전',
+      'ISA 만기',
+      '연금전환',
       '사적연금',
       '퇴직금',
       '퇴직소득세',
@@ -450,6 +455,60 @@ const SCENARIO_ROUTING_META: Readonly<
     relatedHubIds: ['dividend-tax', 'tax-saving-accounts'],
     keywords: ['금융소득종합과세', '2,000만', '배당소득세', '고배당', '보수외', '외국납부세액공제', '미국 배당'],
   },
+  'tax-saving-pension-600-irp-300-refund': {
+    relatedHubIds: ['tax-saving-accounts'],
+    keywords: [
+      '연금저축',
+      'IRP',
+      '900만',
+      '600만',
+      '연금 세액공제',
+      '세액공제 한도',
+      '세액공제 환급',
+      '기타소득세',
+      '중도해지',
+    ],
+  },
+  'tax-saving-isa-maturity-300m-transfer': {
+    relatedHubIds: ['tax-saving-accounts', 'productive-isa'],
+    keywords: [
+      'ISA 만기',
+      '만기 전환',
+      '연금전환',
+      '연금 이전',
+      '만기 이전',
+      '300만',
+      '추가 세액공제',
+      '풍차돌리기',
+      '60일',
+    ],
+  },
+  'us-stock-tax-loss-harvesting-rebuy': {
+    relatedHubIds: ['us-stock-tax'],
+    keywords: [
+      '손익통산',
+      '재매수',
+      '워시세일',
+      '손실 확정',
+      '손절 후 재매수',
+      '양도세 0원',
+      '매도 마감',
+      'T+1',
+    ],
+  },
+  'us-stock-tax-spouse-gift-30m': {
+    relatedHubIds: ['us-stock-tax', 'dependent-1m-check'],
+    keywords: [
+      '배우자 증여',
+      '이월과세',
+      '6억',
+      '증여 공제',
+      '증여세',
+      '종가평균',
+      '3,000만',
+      '2개월 평균',
+    ],
+  },
 };
 
 export const SCENARIO_RECOMMENDATION_CARDS: readonly ScenarioRecommendationCard[] =
@@ -540,7 +599,9 @@ const TOOL_COMPANION_SPECS: Readonly<Record<CalculatorHubId, CompanionSpec>> = {
     scenarioSlugs: [
       'us-stock-tax-gain-5m',
       'us-stock-tax-gain-10m',
+      'us-stock-tax-loss-harvesting-rebuy',
       'us-stock-tax-gain-30m',
+      'us-stock-tax-spouse-gift-30m',
       'us-stock-tax-fifo-vs-moving-average',
       'dependent-1m-child-180m-trap',
     ],
@@ -548,11 +609,12 @@ const TOOL_COMPANION_SPECS: Readonly<Record<CalculatorHubId, CompanionSpec>> = {
   'tax-saving-accounts': {
     companionIds: ['us-etf-real-cost', 'productive-isa', 'dividend-tax'],
     scenarioSlugs: [
+      'tax-saving-pension-600-irp-300-refund',
+      'tax-saving-isa-maturity-300m-transfer',
       'us-etf-sp500-real-cost-5-providers',
       'us-etf-nasdaq100-real-cost-compare',
       'us-etf-dividend-dow-isa-vs-pension',
       'productive-isa-youth-dual-account',
-      'productive-isa-us-etf-investor-split',
     ],
   },
   'dividend-tax': {
@@ -578,8 +640,8 @@ const TOOL_COMPANION_SPECS: Readonly<Record<CalculatorHubId, CompanionSpec>> = {
     scenarioSlugs: [
       'productive-isa-youth-dual-account',
       'productive-isa-us-etf-investor-split',
+      'tax-saving-isa-maturity-300m-transfer',
       'us-etf-dividend-dow-isa-vs-pension',
-      'dividend-tax-22m-employee-comprehensive',
     ],
   },
   'dependent-1m-check': {
