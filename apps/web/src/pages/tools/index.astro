@@ -50,7 +50,7 @@ const scenarioGroups = SCENARIO_CATEGORIES.map((category) => ({
 const mastheadTitle = texts['tools.title'] || '투자 계산기';
 const mastheadSubtitle =
   texts['tools.description'] ||
-  '국내상장 미국 ETF 비용, 2027 생산적금융 ISA, 연말정산 100만 판정, 해외주식 양도세와 건보료를 직접 계산해 보세요.';
+  '미국 ETF 비용, ISA, 양도세와 배당 건보료를 바로 계산해 보세요.';
 const seoTitle = '2026 주식 절세 계산기 모음 (ETF 비용, ISA, 양도세, 건보료)';
 const seoDescription =
   '2026~2027 세법 기준 국내상장 미국 ETF 실부담비용, 생산적금융 ISA, 연말정산 부양가족 100만 판정, 해외주식 양도소득세, 연금저축 ISA, 배당 건보료 계산기를 로그인 없이 바로 써보세요.';
@@ -137,10 +137,10 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
         <article class="round-hairline-cell flex flex-col justify-between px-2 py-5 sm:p-6">
           <div>
             <div class="text-xs font-semibold text-[var(--accent-ink)]">미국 ETF 실부담비용</div>
-            <h2 class="font-editorial-serif mt-1.5 text-[19px] font-bold leading-[1.35] tracking-[-0.024em] text-[var(--ink-primary)]">
+            <h2 class="font-editorial-serif mt-1.5 text-balance break-keep text-[19px] font-bold leading-[1.35] tracking-[-0.024em] text-[var(--ink-primary)]">
               {US_ETF_REAL_COST_CARD_META.title}
             </h2>
-            <p class="mt-2 break-keep text-[13.5px] leading-[1.65] text-[var(--ink-secondary)]">
+            <p class="mt-2 line-clamp-2 text-pretty break-normal text-[13.5px] leading-[1.65] text-[var(--ink-secondary)] sm:break-keep">
               {US_ETF_REAL_COST_CARD_META.subtitle}
             </p>
             <div class="mt-4 border-t border-[var(--border-hairline)] pt-3 text-xs text-[var(--ink-secondary)]">
@@ -164,10 +164,10 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
         <article class="round-hairline-cell flex flex-col justify-between px-2 py-5 sm:p-6">
           <div>
             <div class="text-xs font-semibold text-[var(--semantic-benefit)]">2027 신규 제도</div>
-            <h2 class="font-editorial-serif mt-1.5 text-[19px] font-bold leading-[1.35] tracking-[-0.024em] text-[var(--ink-primary)]">
+            <h2 class="font-editorial-serif mt-1.5 text-balance break-keep text-[19px] font-bold leading-[1.35] tracking-[-0.024em] text-[var(--ink-primary)]">
               {PRODUCTIVE_ISA_CARD_META.title}
             </h2>
-            <p class="mt-2 break-keep text-[13.5px] leading-[1.65] text-[var(--ink-secondary)]">
+            <p class="mt-2 line-clamp-2 text-pretty break-normal text-[13.5px] leading-[1.65] text-[var(--ink-secondary)] sm:break-keep">
               {PRODUCTIVE_ISA_CARD_META.subtitle}
             </p>
             <div class="mt-4 border-t border-[var(--border-hairline)] pt-3 text-xs text-[var(--ink-secondary)]">
@@ -191,10 +191,10 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
         <article class="round-hairline-cell flex flex-col justify-between px-2 py-5 sm:p-6">
           <div>
             <div class="text-xs font-semibold text-[var(--sector-cobalt)]">연말정산 인적공제</div>
-            <h2 class="font-editorial-serif mt-1.5 text-[19px] font-bold leading-[1.35] tracking-[-0.024em] text-[var(--ink-primary)]">
+            <h2 class="font-editorial-serif mt-1.5 text-balance break-keep text-[19px] font-bold leading-[1.35] tracking-[-0.024em] text-[var(--ink-primary)]">
               {DEPENDENT_1M_CHECK_CARD_META.title}
             </h2>
-            <p class="mt-2 break-keep text-[13.5px] leading-[1.65] text-[var(--ink-secondary)]">
+            <p class="mt-2 line-clamp-2 text-pretty break-normal text-[13.5px] leading-[1.65] text-[var(--ink-secondary)] sm:break-keep">
               {DEPENDENT_1M_CHECK_CARD_META.subtitle}
             </p>
             <div class="mt-4 border-t border-[var(--border-hairline)] pt-3 text-xs text-[var(--ink-secondary)]">
@@ -221,10 +221,10 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
         <article class="round-hairline-cell flex flex-col justify-between px-2 py-5 sm:p-6">
           <div>
             <div class="text-xs font-semibold text-[var(--accent-ink)]">양도소득세와 손익통산</div>
-            <h2 class="font-editorial-serif mt-1.5 text-[19px] font-bold leading-[1.35] tracking-[-0.024em] text-[var(--ink-primary)]">
+            <h2 class="font-editorial-serif mt-1.5 text-balance break-keep text-[19px] font-bold leading-[1.35] tracking-[-0.024em] text-[var(--ink-primary)]">
               {US_STOCK_TAX_CARD_META.title}
             </h2>
-            <p class="mt-2 break-keep text-[13.5px] leading-[1.65] text-[var(--ink-secondary)]">
+            <p class="mt-2 line-clamp-2 text-pretty break-normal text-[13.5px] leading-[1.65] text-[var(--ink-secondary)] sm:break-keep">
               손익통산, 분할 익절, 배우자 증여 절세액 계산
             </p>
             {topUsTaxStrategy && (
@@ -255,10 +255,10 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
             <div class="text-xs font-semibold text-[var(--semantic-benefit)]">
               연금저축과 중개형 ISA
             </div>
-            <h2 class="font-editorial-serif mt-1.5 text-[19px] font-bold leading-[1.35] tracking-[-0.024em] text-[var(--ink-primary)]">
+            <h2 class="font-editorial-serif mt-1.5 text-balance break-keep text-[19px] font-bold leading-[1.35] tracking-[-0.024em] text-[var(--ink-primary)]">
               {TAX_SAVING_ACCOUNTS_CARD_META.title}
             </h2>
-            <p class="mt-2 break-keep text-[13.5px] leading-[1.65] text-[var(--ink-secondary)]">
+            <p class="mt-2 line-clamp-2 text-pretty break-normal text-[13.5px] leading-[1.65] text-[var(--ink-secondary)] sm:break-keep">
               {TAX_SAVING_ACCOUNTS_CARD_META.subtitle}
             </p>
             {topAccountStrategy && (
@@ -289,10 +289,10 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
             <div class="text-xs font-semibold text-[var(--sector-cobalt)]">
               금융소득 2,000만 원과 건보료
             </div>
-            <h2 class="font-editorial-serif mt-1.5 text-[19px] font-bold leading-[1.35] tracking-[-0.024em] text-[var(--ink-primary)]">
+            <h2 class="font-editorial-serif mt-1.5 text-balance break-keep text-[19px] font-bold leading-[1.35] tracking-[-0.024em] text-[var(--ink-primary)]">
               {DIVIDEND_TAX_CARD_META.title}
             </h2>
-            <p class="mt-2 break-keep text-[13.5px] leading-[1.65] text-[var(--ink-secondary)]">
+            <p class="mt-2 line-clamp-2 text-pretty break-normal text-[13.5px] leading-[1.65] text-[var(--ink-secondary)] sm:break-keep">
               {DIVIDEND_TAX_CARD_META.subtitle}
             </p>
             <div class="mt-4 border-t border-[var(--border-hairline)] pt-3 text-xs text-[var(--ink-secondary)]">
@@ -325,7 +325,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
             <h2 class="font-editorial-serif text-[16.5px] font-bold leading-[1.38] tracking-[-0.02em] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
               {INVESTOR_LIFE_CARD_META.title}
             </h2>
-            <p class="mt-1 break-keep text-[13px] leading-[1.55] text-[var(--ink-secondary)]">
+            <p class="mt-1 line-clamp-2 text-pretty break-normal text-[13px] leading-[1.55] text-[var(--ink-secondary)] sm:break-keep">
               1900년부터 2026년 사이 한국 어딘가에 0세로 태어나 평온한 해는 넘기고 큰 분기점은 깊게 선택하며 한 평생을 살아보세요.
             </p>
           </div>
@@ -336,19 +336,22 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
       </div>
     </section>
 
-    <!-- Programmatic Tax Scenarios Directory (1-Hop Links to /tools/scenarios Hub + All Published Scenarios) -->
+    <!-- Programmatic Tax Scenarios Directory (Default-Collapsed Native <details>, 0 KB JS, All 20 URLs in SSR HTML) -->
     <section
       id="tools-scenarios"
       data-testid="tools-scenarios-directory"
-      aria-label="상황별 세금 계산 시나리오"
+      aria-labelledby="tools-scenarios-heading"
       class="border-t border-[var(--border-ink)] pt-8"
     >
       <div class="flex flex-wrap items-baseline justify-between gap-2">
         <div>
-          <h2 class="font-editorial-serif text-[19px] font-bold tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[20px]">
+          <h2
+            id="tools-scenarios-heading"
+            class="font-editorial-serif text-[19px] font-bold tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[20px]"
+          >
             상황별 세금 계산 시나리오
           </h2>
-          <p class="mt-1 break-keep text-[13px] leading-[1.6] text-[var(--ink-secondary)]">
+          <p class="mt-1 hidden text-pretty break-keep text-[13px] leading-[1.6] text-[var(--ink-secondary)] sm:block">
             수익 구간별 양도세와 손익통산, 연금저축과 IRP 세액공제, 미국 ETF 실부담, 생산적금융 ISA와 배당 건보료 경계선을 미리 계산했습니다.
           </p>
         </div>
@@ -359,140 +362,158 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
           data-tool-next-to="tool-scenarios"
           class="shrink-0 text-xs font-semibold text-[var(--accent-ink)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-current"
         >
-          전체 <span class="font-mono-num">{publishedScenarios.length}</span>개 시나리오 보기
+          전체 <span class="font-mono-num">{publishedScenarios.length}</span>개 보기
         </a>
       </div>
 
-      <div class="mt-5 round-hairline-grid-2">
+      <div class="mt-4 divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]">
         {scenarioGroups.map(({ category, categoryToolId, items }, idx) => {
           const isLastOdd = scenarioGroups.length % 2 === 1 && idx === scenarioGroups.length - 1;
           return (
-            <div
+            <details
               data-tools-scenario-category={category.id}
               data-grid-span={isLastOdd ? 'full' : undefined}
-              class="round-hairline-cell flex flex-col px-2 py-5 sm:p-5"
+              class="group"
             >
-              <div class="flex items-baseline justify-between gap-2 border-b border-[var(--border-strong)] pb-2.5">
-                <h3 class="font-editorial-serif text-[15.5px] font-bold tracking-[-0.02em] text-[var(--ink-primary)]">
+              <summary class="group/summary flex min-h-[48px] cursor-pointer list-none items-center justify-between gap-3 py-3 text-left transition-colors duration-150 hover:text-[var(--accent-ink)] focus-visible:outline-2 focus-visible:outline-[var(--accent-ink)] focus-visible:outline-offset-[-2px] [&::-webkit-details-marker]:hidden">
+                <span class="flex min-w-0 items-center gap-2.5">
+                  <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" class="h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)] transition-transform duration-150 group-open:rotate-90 group-open:text-[var(--accent-ink)]">
+                    <path d="M6 3.5L10.5 8L6 12.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                  <span class="font-editorial-serif break-keep text-[15px] font-bold tracking-[-0.02em] text-[var(--ink-primary)] transition-colors duration-150 group-hover/summary:text-[var(--accent-ink)]">
+                    {category.label}
+                  </span>
+                </span>
+                <span class="shrink-0 text-xs font-medium text-[var(--ink-muted)]">
+                  <span class="font-mono-num font-semibold text-[var(--ink-primary)]">{items.length}</span>편
+                </span>
+              </summary>
+              <div class="pb-4 pl-5 pr-1">
+                <ul class="divide-y divide-[var(--border-hairline)] border-t border-[var(--border-hairline)]">
+                  {items.map((scenario) => (
+                    <li class="py-2.5">
+                      <a
+                        href={scenario.canonicalPath}
+                        data-tools-hub-scenario={scenario.slug}
+                        data-tool-next-from="tools-hub"
+                        data-tool-next-to={`scenario:${scenario.slug}`}
+                        data-tool-scenario-slug={scenario.slug}
+                        class="group/item flex items-baseline justify-between gap-3"
+                      >
+                        <span class="font-editorial-serif text-balance break-keep text-[13.5px] font-semibold leading-[1.45] text-[var(--ink-primary)] transition-colors duration-150 group-hover/item:text-[var(--accent-ink)]">
+                          {scenario.title}
+                        </span>
+                        {scenario.keyMetrics[0] && (
+                          <span class="tabular-num shrink-0 text-[11.5px] font-semibold text-[var(--ink-muted)]">
+                            {scenario.keyMetrics[0].value}
+                          </span>
+                        )}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+                <div class="mt-2.5 flex flex-wrap items-center gap-4 text-xs">
+                  <a
+                    href={category.primaryToolHref}
+                    data-tool-next-from="tools-hub"
+                    data-tool-next-to={categoryToolId}
+                    class="font-semibold text-[var(--accent-ink)] hover:underline"
+                  >
+                    {category.primaryToolLabel} 열기 →
+                  </a>
                   <a
                     href={`/tools/scenarios#cat-${category.id}`}
-                    class="transition-colors duration-150 hover:text-[var(--accent-ink)]"
+                    class="font-medium text-[var(--ink-muted)] hover:text-[var(--ink-primary)] hover:underline"
                   >
-                    {category.label}
+                    이 분류 전체 보기
                   </a>
-                </h3>
-                <a
-                  href={category.primaryToolHref}
-                  data-tool-next-from="tools-hub"
-                  data-tool-next-to={categoryToolId}
-                  class="shrink-0 text-[11.5px] font-semibold text-[var(--accent-ink)] hover:underline"
-                >
-                  계산기 열기
-                </a>
+                </div>
               </div>
-              <ul class="mt-3 divide-y divide-[var(--border-hairline)]">
-                {items.map((scenario) => (
-                  <li class="py-2.5">
-                    <a
-                      href={scenario.canonicalPath}
-                      data-tools-hub-scenario={scenario.slug}
-                      data-tool-next-from="tools-hub"
-                      data-tool-next-to={`scenario:${scenario.slug}`}
-                      data-tool-scenario-slug={scenario.slug}
-                      class="group flex items-baseline justify-between gap-3"
-                    >
-                      <span class="font-editorial-serif break-keep text-[14px] font-bold leading-[1.45] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
-                        {scenario.title}
-                      </span>
-                      {scenario.keyMetrics[0] && (
-                        <span class="tabular-num shrink-0 text-[11.5px] font-semibold text-[var(--ink-muted)]">
-                          {scenario.keyMetrics[0].value}
-                        </span>
-                      )}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </div>
+            </details>
           );
         })}
       </div>
     </section>
 
-    <!-- Calculator FAQ Directory (17 Tax / Pension / Retirement Guides Grouped by Calculator) -->
+    <!-- Calculator FAQ Directory (Default-Collapsed Native <details>, 0 KB JS, All 17 Guides in SSR HTML) -->
     {totalFaqCount > 0 && (
       <section
         id="tools-faq"
         data-testid="tools-faq-directory"
-        aria-label="자주 묻는 세금·연금 FAQ"
+        aria-labelledby="tools-faq-heading"
         class="border-t border-[var(--border-ink)] pt-8"
       >
         <div class="flex flex-wrap items-baseline justify-between gap-2">
           <div>
-            <h2 class="font-editorial-serif text-[19px] font-bold tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[20px]">
+            <h2
+              id="tools-faq-heading"
+              class="font-editorial-serif text-[19px] font-bold tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[20px]"
+            >
               자주 묻는 세금·연금 FAQ
             </h2>
-            <p class="mt-1 break-keep text-[13px] leading-[1.6] text-[var(--ink-secondary)]">
+            <p class="mt-1 hidden text-pretty break-keep text-[13px] leading-[1.6] text-[var(--ink-secondary)] sm:block">
               계산기에서 자주 헷갈리는 양도세, 연금저축·ISA, 배당 건보료와 은퇴 기준을 주제별로 모았습니다.
             </p>
           </div>
-          <span class="text-xs font-medium text-[var(--ink-muted)]">
+          <span class="shrink-0 text-xs font-medium text-[var(--ink-muted)]">
             총 <strong class="font-mono-num font-semibold text-[var(--ink-primary)]">{totalFaqCount}</strong>편
           </span>
         </div>
 
-        <div class="mt-5 round-hairline-grid-3">
+        <div class="mt-4 divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]">
           {faqGroups.map(({ bucket, items }) => (
-            <div
-              data-tools-faq-bucket={bucket.id}
-              class="round-hairline-cell flex flex-col px-2 py-5 sm:p-5"
-            >
-              <div class="flex items-baseline justify-between gap-2 border-b border-[var(--border-strong)] pb-2.5">
-                <h3 class="font-editorial-serif text-[15.5px] font-bold tracking-[-0.02em] text-[var(--ink-primary)]">
-                  {bucket.label}
-                </h3>
-                <a
-                  href={bucket.calculatorHref}
-                  data-tool-next-from="tools-hub"
-                  data-tool-next-to={extractToolIdFromHref(bucket.calculatorHref)}
-                  class="shrink-0 text-[11.5px] font-semibold text-[var(--accent-ink)] hover:underline"
-                >
-                  {bucket.calculatorCta}
-                </a>
+            <details data-tools-faq-bucket={bucket.id} class="group">
+              <summary class="group/summary flex min-h-[48px] cursor-pointer list-none items-center justify-between gap-3 py-3 text-left transition-colors duration-150 hover:text-[var(--accent-ink)] focus-visible:outline-2 focus-visible:outline-[var(--accent-ink)] focus-visible:outline-offset-[-2px] [&::-webkit-details-marker]:hidden">
+                <span class="flex min-w-0 items-center gap-2.5">
+                  <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" class="h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)] transition-transform duration-150 group-open:rotate-90 group-open:text-[var(--accent-ink)]">
+                    <path d="M6 3.5L10.5 8L6 12.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                  <span class="font-editorial-serif break-keep text-[15px] font-bold tracking-[-0.02em] text-[var(--ink-primary)] transition-colors duration-150 group-hover/summary:text-[var(--accent-ink)]">
+                    {bucket.label}
+                  </span>
+                </span>
+                <span class="shrink-0 text-xs font-medium text-[var(--ink-muted)]">
+                  <span class="font-mono-num font-semibold text-[var(--ink-primary)]">{items.length}</span>편
+                </span>
+              </summary>
+              <div class="pb-4 pl-5 pr-1">
+                {items.length > 0 ? (
+                  <ul class="divide-y divide-[var(--border-hairline)] border-t border-[var(--border-hairline)]">
+                    {items.map((item) => (
+                      <li class="py-2.5">
+                        <a
+                          href={`/briefings/${encodeURIComponent(item.slug)}`}
+                          data-tool-briefing-from="tools-hub"
+                          data-tool-briefing-slug={item.slug}
+                          class="group/item flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3"
+                        >
+                          <span class="font-editorial-serif text-balance break-keep text-[13.5px] font-semibold leading-[1.45] text-[var(--ink-primary)] transition-colors duration-150 group-hover/item:text-[var(--accent-ink)]">
+                            {item.title}
+                          </span>
+                          <span class="tabular-num shrink-0 text-[11px] text-[var(--ink-muted)]">
+                            <span class="font-mono-num">{item.publishedAt.slice(0, 10).replace(/-/g, '.')}</span> · <span class="font-mono-num">{item.readingMinutes}</span>분
+                          </span>
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p class="border-t border-[var(--border-hairline)] pt-2.5 text-xs text-[var(--ink-muted)]">
+                    등록된 FAQ 글이 아직 없습니다.
+                  </p>
+                )}
+                <div class="mt-2.5 flex flex-wrap items-center gap-4 text-xs">
+                  <a
+                    href={bucket.calculatorHref}
+                    data-tool-next-from="tools-hub"
+                    data-tool-next-to={extractToolIdFromHref(bucket.calculatorHref)}
+                    class="font-semibold text-[var(--accent-ink)] hover:underline"
+                  >
+                    {bucket.calculatorCta} 열기 →
+                  </a>
+                </div>
               </div>
-              <p class="mt-2 break-keep text-[12px] leading-[1.55] text-[var(--ink-muted)]">
-                {bucket.description}
-              </p>
-
-              {items.length > 0 ? (
-                <ul class="mt-3 divide-y divide-[var(--border-hairline)] border-t border-[var(--border-hairline)]">
-                  {items.map((item) => (
-                    <li class="py-3">
-                      <a
-                        href={`/briefings/${encodeURIComponent(item.slug)}`}
-                        data-tool-briefing-from="tools-hub"
-                        data-tool-briefing-slug={item.slug}
-                        class="group block"
-                      >
-                        <div class="font-editorial-serif break-keep text-[14px] font-bold leading-[1.45] text-[var(--ink-primary)] transition-colors duration-150 group-hover:text-[var(--accent-ink)]">
-                          {item.title}
-                        </div>
-                        <div class="mt-1 flex items-baseline gap-2 text-[11px] text-[var(--ink-muted)]">
-                          <span class="font-mono-num">
-                            {item.publishedAt.slice(0, 10).replace(/-/g, '.')}
-                          </span>
-                          <span>
-                            읽는 시간 <span class="font-mono-num">{item.readingMinutes}</span>분
-                          </span>
-                        </div>
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p class="mt-3 text-xs text-[var(--ink-muted)]">등록된 FAQ 글이 아직 없습니다.</p>
-              )}
-            </div>
+            </details>
           ))}
         </div>
       </section>
