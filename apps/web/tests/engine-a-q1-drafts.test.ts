@@ -18,10 +18,18 @@ import { renderSafeMarkdown } from '../src/lib/markdown.js';
 import { fetchBriefingBySlug, fetchPublishedBriefingBySlug } from '../src/lib/queries/details.js';
 import { classifyToolFaqBucket, type ToolFaqBucketId } from '../src/lib/seo/internal-links.js';
 import {
+  BASIC_DEDUCTION_PER_DEPENDENT_KRW,
+  calculateDependent1mCheck,
+  UNIVERSITY_TUITION_CAP_KRW,
+} from '../src/lib/tools/dependent-1m-check.js';
+import {
   calculateDividendTax,
+  calculateProgressiveIncomeTax,
+  DOMESTIC_WITHHOLDING_NATIONAL_RATE,
   EFFECTIVE_NHIS_RATE_2026,
   LTC_RATIO_OF_NHIS_2026,
   NHIS_RATE_2026,
+  US_DIVIDEND_WITHHOLDING_RATE,
 } from '../src/lib/tools/dividend-tax.js';
 import { calculateProductiveIsa } from '../src/lib/tools/productive-isa.js';
 import { simulateTaxSavingAccounts } from '../src/lib/tools/tax-saving-accounts.js';
@@ -114,6 +122,34 @@ const Q1_ENGINE_A_DRAFTS: readonly Q1DraftSpec[] = [
       '/tools/productive-isa',
       '/tools/us-etf-real-cost',
       '/tools/scenarios/productive-isa-youth-dual-account',
+    ],
+    requireVerificationDeck: true,
+  },
+  {
+    slug: 'year-end-tax-dependent-1m-mistake-amended-return-guide',
+    filename: 'year-end-tax-dependent-1m-mistake-amended-return-guide.json',
+    expectedMarketScope: 'KR',
+    expectedCanonicalKey: 'year-end-tax-dependent-1m-mistake-amended-return',
+    expectedPrimaryHub: '/tools/dependent-1m-check',
+    expectedFaqBucket: 'us-stock-tax',
+    requiredLinks: [
+      '/tools/dependent-1m-check',
+      '/tools/us-stock-tax',
+      '/tools/scenarios/dependent-1m-child-180m-trap',
+    ],
+    requireVerificationDeck: true,
+  },
+  {
+    slug: 'us-dividend-15pct-withholding-foreign-tax-credit-may-filing',
+    filename: 'us-dividend-15pct-withholding-foreign-tax-credit-may-filing.json',
+    expectedMarketScope: 'US_KR',
+    expectedCanonicalKey: 'us-dividend-15pct-withholding-foreign-tax-credit-may',
+    expectedPrimaryHub: '/tools/dividend-tax',
+    expectedFaqBucket: 'dividend-retirement',
+    requiredLinks: [
+      '/tools/dividend-tax',
+      '/tools/us-etf-real-cost',
+      '/tools/scenarios/dividend-tax-22m-employee-comprehensive',
     ],
     requireVerificationDeck: true,
   },
@@ -587,3 +623,127 @@ describe('Wave 2 Engine A deterministic calculator parity', () => {
     expect(body).toContain(formatMan(prodYouth.advantageVsGeneralKrw));
   });
 });
+
+describe('Wave 3 Engine A deterministic calculator parity', () => {
+  const calcDep180 = (
+    relation: 'spouse' | 'child',
+    childCount: number,
+    marginalRatePct: number,
+    medicalMan = 200,
+    tuitionMan = 0,
+  ) =>
+    calculateDependent1mCheck({
+      relation,
+      childCount,
+      gainMan: 180,
+      lossMan: 0,
+      dividendMan: 0,
+      otherIncomeMan: 0,
+      marginalRatePct,
+      medicalMan,
+      tuitionMan,
+    });
+
+  const calcEmpDiv = (kr: number, us: number, other: number, grossUp = false) =>
+    calculateDividendTax({
+      krDividendKrw: kr,
+      usDividendKrw: us,
+      interestKrw: 0,
+      krDividendIsGrossUpEligible: grossUp,
+      otherTaxableIncomeKrw: other,
+      nhisStatus: 'employee',
+      otherNonSalaryIncomeKrw: 0,
+      highPropertyDependent: false,
+    });
+
+  it('matches live dependent-1m-check engine and National Tax Basic Act penalty math in year-end-tax-dependent-1m-mistake-amended-return-guide', () => {
+    const body = loadParsedDraft(
+      'year-end-tax-dependent-1m-mistake-amended-return-guide.json',
+    ).bodyMarkdown;
+
+    expect(BASIC_DEDUCTION_PER_DEPENDENT_KRW).toBe(1_500_000);
+    expect(UNIVERSITY_TUITION_CAP_KRW).toBe(9_000_000);
+
+    // 1. Bracket sweep for spouse / child(1) / child(2) at 180M net gain
+    for (const rate of [16.5, 26.4, 38.5] as const) {
+      expect(body).toContain(formatWon(calcDep180('spouse', 1, rate).totalConfirmedYearEndLossKrw));
+      expect(body).toContain(formatWon(calcDep180('child', 1, rate, 200, 700).totalConfirmedYearEndLossKrw));
+      expect(body).toContain(formatWon(calcDep180('child', 2, rate, 200, 900).totalConfirmedYearEndLossKrw));
+    }
+
+    // 2. Surviving exception credits (medical 200M, university tuition 700M & 900M cap) & 180M CGT saved
+    const refChild = calcDep180('child', 1, 26.4, 200, 700);
+    const capTuition = calcDep180('child', 1, 26.4, 0, 900);
+    for (const krw of [
+      refChild.cgtSavedOver1mBandKrw,
+      refChild.survivingMedicalMaxCreditKrw,
+      refChild.survivingTuitionCreditNationalKrw,
+      refChild.survivingTuitionCreditWithLocalKrw,
+      capTuition.survivingTuitionCreditNationalKrw,
+      capTuition.survivingTuitionCreditWithLocalKrw,
+    ]) {
+      expect(body).toContain(formatWon(krw));
+    }
+
+    // 3. National Tax Basic Act Art. 47-3/47-4/48 amended-return penalty parity (base = 646,000 KRW)
+    const baseTax = refChild.totalConfirmedYearEndLossKrw;
+    for (const [days, underRate] of [
+      [30, 0.01],
+      [365, 0.07],
+      [730, 0.1],
+    ] as const) {
+      const totalPenalty = Math.round(baseTax * underRate) + Math.round(baseTax * 0.00022 * days);
+      expect(body).toContain(formatWon(totalPenalty));
+      expect(body).toContain(formatWon(baseTax + totalPenalty));
+    }
+    const twoYearPenalty = Math.round(baseTax * 0.1) + Math.round(baseTax * 0.00022 * 730);
+    expect(body).toContain(`${((twoYearPenalty / baseTax) * 100).toFixed(1)}%`);
+  });
+
+  it('matches live dividend-tax foreign tax credit and 2026 NHIS 8.13% parity in us-dividend-15pct-withholding-foreign-tax-credit-may-filing', () => {
+    const body = loadParsedDraft(
+      'us-dividend-15pct-withholding-foreign-tax-credit-may-filing.json',
+    ).bodyMarkdown;
+
+    expect(US_DIVIDEND_WITHHOLDING_RATE).toBe(0.15);
+    expect(DOMESTIC_WITHHOLDING_NATIONAL_RATE).toBe(0.14);
+    expect(NHIS_RATE_2026).toBe(0.0719);
+    expect(LTC_RATIO_OF_NHIS_2026).toBe(0.1314);
+    expect((EFFECTIVE_NHIS_RATE_2026 * 100).toFixed(2)).toBe('8.13');
+
+    // 1. Pure US dividend sweep (20M/25M/30M across 16.5%/26.4%/38.5% employee brackets)
+    for (const [us, other] of [
+      [20_000_000, 54_000_000],
+      [25_000_000, 54_000_000],
+      [30_000_000, 28_000_000],
+      [30_000_000, 54_000_000],
+      [30_000_000, 90_000_000],
+    ] as const) {
+      const res = calcEmpDiv(0, us, other);
+      if (us > 20_000_000) expect(body).toContain(formatWon(res.foreignTaxCreditKrw));
+      expect(body).toContain(formatWon(res.additionalTotalTaxKrw));
+      expect(body).toContain(formatWon(res.nhisImpact.annualTotalNhisKrw));
+      expect(body).toContain(formatWon(res.totalBurdenKrw));
+      expect(body).toContain(`${res.effectiveTotalBurdenPct.toFixed(1)}%`);
+    }
+
+    // 2. Unused FTC overflow (30M @ 28M) & double-taxation saving from filing FTC (30M @ 54M/90M)
+    const us30At28 = calcEmpDiv(0, 30_000_000, 28_000_000);
+    expect(body).toContain(formatWon(us30At28.usWithheldTaxKrw - us30At28.foreignTaxCreditKrw));
+
+    for (const otherBase of [54_000_000, 90_000_000] as const) {
+      const res = calcEmpDiv(0, 30_000_000, otherBase);
+      const krNoFtcNat = res.comparisonCalc1Krw - calculateProgressiveIncomeTax(otherBase);
+      const doubleTax = res.usWithheldTaxKrw + krNoFtcNat + Math.round(krNoFtcNat * 0.1);
+      expect(body).toContain(formatWon(res.totalTaxKrw));
+      expect(body).toContain(formatWon(doubleTax));
+      expect(body).toContain(formatWon(doubleTax - res.totalTaxKrw));
+    }
+
+    // 3. Mixed 22M scenario link parity (KR 8M + US 14M @ 54M)
+    const mixed22 = calcEmpDiv(8_000_000, 14_000_000, 54_000_000, true);
+    expect(body).toContain(formatWon(mixed22.foreignTaxCreditKrw));
+    expect(body).toContain(formatWon(mixed22.additionalTotalTaxKrw));
+  });
+});
+
