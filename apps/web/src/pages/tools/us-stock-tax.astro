@@ -3,6 +3,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import AdSlot from '../../components/AdSlot.astro';
 import { UsStockTaxCalculator } from '../../components/tools/UsStockTaxCalculator.tsx';
 import ToolCompletionStrip from '../../components/tools/ToolCompletionStrip.astro';
+import ToolCompanionDiscovery from '../../components/tools/ToolCompanionDiscovery.astro';
 import { US_STOCK_TAX_GUIDE } from '../../data/tools/us-stock-tax-guide.js';
 import {
   getDbFromLocals,
@@ -16,6 +17,7 @@ import {
   fetchToolFaqBriefingsForCalculator,
   fetchToolRankingSnapshot,
 } from '../../lib/queries/tools.js';
+import { getToolCompanionDiscovery } from '../../lib/seo/internal-link-hubs.js';
 import { buildToolPageJsonLd } from '../../lib/seo/json-ld.js';
 import {
   buildUsStockTaxShareOgMeta,
@@ -52,9 +54,13 @@ const initialUsdKrwRate =
 const part1 = renderSafeMarkdown(US_STOCK_TAX_GUIDE.part1Markdown, { cacheStatic: true });
 const part2 = renderSafeMarkdown(US_STOCK_TAX_GUIDE.part2Markdown, { cacheStatic: true });
 const sectorsByCode = new Map(sectors.map((s) => [s.code, s]));
+const companionDiscovery = getToolCompanionDiscovery('us-stock-tax');
 
 const siteOrigin = resolveSiteOrigin(Astro.locals.runtime?.env?.PUBLIC_SITE_URL, Astro.url);
 const canonicalUrl = `${siteOrigin}/tools/us-stock-tax`;
+const seoTitle = '해외주식 양도소득세 계산기 (2026 미국주식 세금 250만 공제)';
+const seoDescription =
+  '해외주식 양도소득세 22%와 250만 원 기본공제를 바로 계산합니다. 손익통산, 연말 분할 익절, 배우자 증여 절세액과 부양가족 100만 원 매도 수량까지 한 번에 확인하세요.';
 const sharedOgMeta = initialSharedBenchmark
   ? buildUsStockTaxShareOgMeta(siteOrigin, initialSharedBenchmark)
   : isReverseShareLanding
@@ -72,8 +78,8 @@ const referenceYear = new Date(Date.now() + 9 * 60 * 60 * 1000).getUTCFullYear()
 const jsonLd = buildToolPageJsonLd({
   siteOrigin,
   canonicalUrl,
-  name: US_STOCK_TAX_GUIDE.seoTitle,
-  description: US_STOCK_TAX_GUIDE.seoDescription,
+  name: seoTitle,
+  description: seoDescription,
   dateModified: US_STOCK_TAX_GUIDE.updatedAt,
   faqs: US_STOCK_TAX_GUIDE.faqs,
   brandName: texts['brand.name'] || '라운드',
@@ -88,8 +94,8 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
 ---
 
 <BaseLayout
-  title={US_STOCK_TAX_GUIDE.seoTitle}
-  description={US_STOCK_TAX_GUIDE.seoDescription}
+  title={seoTitle}
+  description={seoDescription}
   mastheadTitle={US_STOCK_TAX_GUIDE.title}
   mastheadSubtitle={US_STOCK_TAX_GUIDE.subtitle}
   mastheadTitleAsH1={true}
@@ -133,6 +139,9 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
         </a>
         <a href="#tool-faq" class="inline-flex min-h-[32px] items-center font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)] sm:min-h-0">
           자주 묻는 질문
+        </a>
+        <a href="#tool-scenarios" class="inline-flex min-h-[32px] items-center font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)] sm:min-h-0">
+          상황별 시나리오
         </a>
         <a href="#tool-next-tools" class="inline-flex min-h-[32px] items-center font-semibold text-[var(--ink-secondary)] transition-colors duration-150 hover:text-[var(--accent-ink)] sm:min-h-0">
           다른 계산기
@@ -192,6 +201,13 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
         <AdSlot texts={texts} placement="detail" />
       </div>
     </section>
+
+    <!-- Tier 2.5: Hairline Scenario & Companion Q1 Calculator Discovery Strip -->
+    <ToolCompanionDiscovery
+      discovery={companionDiscovery}
+      heading="금액과 상황별 양도세 시나리오"
+      ariaLabel="금액별 양도세 시나리오와 함께 확인하는 계산기"
+    />
 
     <!-- Tier 3: Next Calculator Prompt & Related Research Briefings -->
     <section

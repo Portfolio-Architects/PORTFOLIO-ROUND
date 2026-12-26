@@ -89,5 +89,41 @@
     "ga4KoreaUsers": 5,
     "topBottleneckId": "p4_zero_impression_targets",
     "topBottleneckPriority": "P4"
+  },
+  {
+    "timestamp": "2026-12-26T04:42:43.613Z",
+    "commitSha": "9850829",
+    "leadingScore": 93,
+    "laggingScore": 51.46,
+    "publishedCount": 22,
+    "draftPendingCount": 0,
+    "gscImpressions": 108,
+    "gscClicks": 1,
+    "ga4KoreaUsers": 6,
+    "topBottleneckId": "p0_engineering_guard",
+    "topBottleneckPriority": "P0",
+    "dau7dAvg": 0.57,
+    "naverSearchSessions": 0,
+    "outreachSessions": 0,
+    "toolInteractionEvents": 0,
+    "shareEvents": 0
+  },
+  {
+    "timestamp": "2026-12-26T05:14:21.901Z",
+    "commitSha": "9850829",
+    "leadingScore": 100,
+    "laggingScore": 51.46,
+    "publishedCount": 22,
+    "draftPendingCount": 0,
+    "gscImpressions": 108,
+    "gscClicks": 1,
+    "ga4KoreaUsers": 6,
+    "topBottleneckId": "p3_gsc_missing_live_urls",
+    "topBottleneckPriority": "P3",
+    "dau7dAvg": 0.57,
+    "naverSearchSessions": 0,
+    "outreachSessions": 0,
+    "toolInteractionEvents": 0,
+    "shareEvents": 0
   }
 ]

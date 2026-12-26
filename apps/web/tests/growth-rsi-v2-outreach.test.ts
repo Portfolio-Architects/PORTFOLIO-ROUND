@@ -663,5 +663,83 @@ describe('GA4 v2 attribution, 7d rolling Korea DAU, growth-rsi v2 & weekly outre
     const committedPack = JSON.parse(fs.readFileSync(week1JsonPath, 'utf-8')) as WeeklyOutreachPack;
     const committedVal = validateWeeklyOutreachPack(committedPack);
     expect(committedVal.ok, committedVal.errors.join('\n')).toBe(true);
+    expect(pack).toEqual(committedPack);
+  });
+
+  it('rotates Week 2/3+ outreach packs with distinct hubs/UTMs, strict AGENTS.md + Track B zero-URL compliance, persisted W02 artifacts, and <=760-line files', () => {
+    const w1 = generateWeeklyOutreachPack({ weekNumber: 1, generatedDate: '2026-12-25', prodUrl: 'https://roundfolio.net' });
+    const w2 = generateWeeklyOutreachPack({ weekNumber: 2, generatedDate: '2026-12-26', prodUrl: 'https://roundfolio.net' });
+    const w3 = generateWeeklyOutreachPack({ weekNumber: 3, generatedDate: '2026-12-26', prodUrl: 'https://roundfolio.net' });
+    const w4 = generateWeeklyOutreachPack({ weekNumber: 4, generatedDate: '2026-12-26', prodUrl: 'https://roundfolio.net' });
+    const w5 = generateWeeklyOutreachPack({ weekNumber: 5, generatedDate: '2026-12-26', prodUrl: 'https://roundfolio.net' });
+
+    expect(w2.weekCode).toBe('w02');
+    expect(w2.complianceChecklist).toHaveLength(5);
+    expect(w2.excludedChannels).toEqual(['블라인드 (Blind)', '직장·공무원 인증 게시판', '소속 기관 내부망 및 업무 메신저']);
+    expect(w2.bridgeBlogDrafts.map((d) => d.hubPath)).toEqual([
+      '/tools/us-stock-tax',
+      '/tools/dividend-tax',
+      '/tools/tax-saving-accounts',
+    ]);
+    expect(w2.bridgeBlogDrafts.map((d) => d.hubPath)).not.toEqual(w1.bridgeBlogDrafts.map((d) => d.hubPath));
+    expect(w2.bridgeBlogDrafts.map((d) => new URL(d.utmUrl).searchParams.get('utm_campaign'))).toEqual([
+      'w02_us_stock_tax_250m',
+      'w02_dividend_tax_nhis',
+      'w02_pension_irp_isa',
+    ]);
+    expect(w1.bridgeBlogDrafts.every((d) => d.utmUrl.includes('utm_campaign=w01_'))).toBe(true);
+    expect(w2.bridgeBlogDrafts[0]?.utmUrl).toContain('mode=reverse&limit=basic_250m&intent=profit_cap&realized=0');
+    expect(w2.bridgeBlogDrafts[1]?.utmUrl).toContain('kr=600&us=1600&int=0&other=0&ins=dependent');
+    expect(w2.bridgeBlogDrafts[2]?.utmUrl).toContain('preset=sp500&monthly=50&years=15&strategy=combo_optimal');
+    expect(w2.stockCafePacks.map((c) => new URL(c.trackALinkAllowed.utmUrl).searchParams.get('utm_source'))).toEqual([
+      'stock_cafe',
+      'stock_cafe',
+      'stock_cafe',
+    ]);
+
+    expect(w3.bridgeBlogDrafts.map((d) => new URL(d.utmUrl).pathname)).toEqual([
+      '/tools/scenarios/us-stock-tax-fifo-vs-moving-average',
+      '/tools/scenarios/us-etf-sp500-real-cost-5-providers',
+      '/tools/scenarios/productive-isa-youth-dual-account',
+    ]);
+    expect(w4.bridgeBlogDrafts.map((d) => d.hubPath)).toEqual(w1.bridgeBlogDrafts.map((d) => d.hubPath));
+    expect(w5.bridgeBlogDrafts.map((d) => d.hubPath)).toEqual(w2.bridgeBlogDrafts.map((d) => d.hubPath));
+
+    for (const candidate of [w2, w3, w4, w5]) {
+      const res = validateWeeklyOutreachPack(candidate);
+      expect(res.ok, `${candidate.weekCode}: ${res.errors.join('\n')}`).toBe(true);
+      const md = formatWeeklyOutreachPackMarkdown(candidate);
+      expect(md).not.toContain('—');
+      if (candidate.weekNumber !== 4) {
+        expect(/(?:\)|%)\*\*[가-힣]/.test(md), `${candidate.weekCode} raw ** near Hangul particle`).toBe(false);
+      }
+      for (const line of md.split(/\r?\n/)) {
+        const hm = /^#{1,6}\s+(.+)$/.exec(line);
+        if (hm) expect(hasDecorativePunctuation(hm[1]!), `${candidate.weekCode} bad heading: ${hm[1]}`).toBe(false);
+      }
+      for (const phrase of FORBIDDEN_AI_PHRASES) {
+        expect(md.includes(phrase), `${candidate.weekCode} forbidden phrase: ${phrase}`).toBe(false);
+      }
+      for (const cafe of candidate.stockCafePacks) {
+        for (const field of [cafe.trackBNoLink.title, cafe.trackBNoLink.bodyMarkdown, ...cafe.trackBNoLink.searchKeywords]) {
+          expect(/(?:https?:\/\/|roundfolio\.net|\bwww\.)/i.test(field), `${candidate.weekCode} Track B URL leak`).toBe(false);
+        }
+      }
+    }
+
+    const week2MdPath = path.join(REPO_ROOT, 'editorial', 'growth-reports', 'outreach', 'week-02-pack.md');
+    const week2JsonPath = path.join(REPO_ROOT, 'editorial', 'growth-reports', 'outreach', 'week-02-pack.json');
+    expect(fs.existsSync(week2MdPath)).toBe(true);
+    expect(fs.existsSync(week2JsonPath)).toBe(true);
+    const committedW2 = JSON.parse(fs.readFileSync(week2JsonPath, 'utf-8')) as WeeklyOutreachPack;
+    expect(committedW2).toEqual(w2);
+    expect(validateWeeklyOutreachPack(committedW2).ok).toBe(true);
+    expect(fs.readFileSync(week2MdPath, 'utf-8')).toBe(formatWeeklyOutreachPackMarkdown(committedW2));
+
+    const lineCountOf = (relPath: string): number =>
+      fs.readFileSync(path.join(REPO_ROOT, relPath), 'utf-8').split(/\r?\n/).length;
+    expect(lineCountOf('scripts/growth-rsi/outreach-pack.ts')).toBeLessThanOrEqual(760);
+    expect(lineCountOf('scripts/growth-rsi/outreach-pack-rotations.ts')).toBeLessThan(400);
+    expect(lineCountOf('apps/web/tests/growth-rsi-v2-outreach.test.ts')).toBeLessThanOrEqual(760);
   });
 });

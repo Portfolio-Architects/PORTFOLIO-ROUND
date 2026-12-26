@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   BUBBLE_LENS_CX,
@@ -461,5 +463,35 @@ describe('Circular Frame Bubble Map layout & return-intensity tone mapping', () 
     expect(volumeActivityTextClass(0)).toBe('text-[var(--ink-secondary)]');
     expect(volumeActivityTextClass(-39.1)).toBe('text-[var(--ink-muted)]');
     expect(volumeActivityTextClass(undefined)).toBe('text-[var(--ink-muted)]');
+  });
+
+  it('enforces a proportional 6:4 bubble-map-to-legend grid ratio in SignatureDonut within line budget', () => {
+    const donutPath = fileURLToPath(
+      new URL('../src/components/SignatureDonut.tsx', import.meta.url),
+    );
+    const donutSrc = readFileSync(donutPath, 'utf-8');
+    const lineCount = donutSrc.split(/\r?\n/).length;
+
+    expect(lineCount).toBeLessThanOrEqual(800);
+    expect(donutSrc).toContain('grid grid-cols-1 items-center gap-5');
+    expect(donutSrc).toContain('@[480px]:grid-cols-[minmax(0,58fr)_minmax(0,42fr)]');
+    expect(donutSrc).toContain('@[480px]:gap-4');
+    expect(donutSrc).toContain('@[520px]:grid-cols-[minmax(0,60fr)_minmax(0,40fr)]');
+    expect(donutSrc).toContain('@[520px]:gap-5');
+    expect(donutSrc).toContain('@[640px]:grid-cols-[minmax(0,6fr)_minmax(0,4fr)]');
+    expect(donutSrc).toContain('@[640px]:gap-6');
+    expect(donutSrc).toContain('aspect-square w-full max-w-[308px] min-w-0');
+    expect(donutSrc).toContain('className="block h-full w-full overflow-visible"');
+    expect(donutSrc).toContain('className="lg:mt-auto"');
+    expect(donutSrc).not.toContain('@[640px]:grid-cols-[316px_minmax(268px,308px)]');
+    expect(donutSrc).not.toContain('@[640px]:justify-between');
+
+    const legendPath = fileURLToPath(
+      new URL('../src/components/ProportionLegendList.tsx', import.meta.url),
+    );
+    const legendSrc = readFileSync(legendPath, 'utf-8');
+    expect(legendSrc).toContain('min-w-0');
+    expect(legendSrc).toContain('whitespace-nowrap');
+    expect(legendSrc).toContain('truncate');
   });
 });

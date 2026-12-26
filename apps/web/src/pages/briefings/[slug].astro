@@ -32,6 +32,7 @@ import {
   selectComparisonStocks,
   type AlignedScenarioChart,
 } from '../../lib/scenario-comparison.js';
+import { resolveArchivedBriefingRedirect } from '../../lib/seo/briefing-redirects.js';
 import {
   buildSerpMetaDescription,
   selectContextualHubsForBriefing,
@@ -68,6 +69,13 @@ let recoveryResult: NotFoundRecoveryResult = {
   recommendedHub: null,
 };
 if (!briefing) {
+  const archivedRedirect = !editorAuth.authenticated ? resolveArchivedBriefingRedirect(slug) : null;
+  if (archivedRedirect) {
+    return new Response(null, {
+      status: 301,
+      headers: { Location: archivedRedirect.destination, 'Cache-Control': 'public, max-age=300, s-maxage=3600' },
+    });
+  }
   Astro.response.status = 404;
   setNoStoreHeaders(Astro.response.headers);
   Astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow');

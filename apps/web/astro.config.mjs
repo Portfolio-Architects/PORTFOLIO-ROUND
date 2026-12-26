@@ -226,7 +226,6 @@ function roundClientChunkCoalescing() {
             clean.endsWith('/src/components/SectorTrendChart.tsx') ||
             clean.endsWith('/src/lib/sector-trend-shared.ts') ||
             clean.endsWith('/src/lib/sector-holdings-shared.ts') ||
-            clean.endsWith('/src/components/MarketPulseStrip.tsx') ||
             clean.endsWith('/src/components/UnifiedFeed.tsx') ||
             clean.endsWith('/src/components/share/SectorFlowShareBar.tsx') ||
             clean.endsWith('/src/components/ResearchArchive.tsx') ||
@@ -319,6 +318,22 @@ function roundWorkerChunkCoalescing() {
             clean.includes('/src/data/scenarios/')
           ) {
             return 'market-sector-server';
+          }
+          if (
+            clean.endsWith('/src/components/tools/ToolCompanionDiscovery.astro') ||
+            clean.endsWith('/src/components/tools/ToolCompletionStrip.astro') ||
+            clean.endsWith('/src/components/tools/ToolSharedBenchmarkBanner.tsx') ||
+            clean.endsWith('/src/components/tools/Q1ToolFields.tsx') ||
+            clean.endsWith('/src/components/tools/Q1ProgressiveScript.astro')
+          ) {
+            return 'tools-ssr-shared';
+          }
+          if (
+            clean.endsWith('/src/components/InlineCommentEditor.tsx') ||
+            clean.endsWith('/src/components/InlineCommentEditorUi.tsx') ||
+            clean.endsWith('/src/components/BriefingEditorModal.tsx')
+          ) {
+            return 'editor-ssr-shared';
           }
           return undefined;
         },

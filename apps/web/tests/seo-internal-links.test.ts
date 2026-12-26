@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { APIContext } from 'astro';
 import {
@@ -16,6 +19,13 @@ import {
   fetchToolFaqBriefingsForCalculator,
   fetchToolFaqGroupsForHub,
 } from '../src/lib/queries/tools.js';
+import { getScenarioBySlug, listPublishedScenarios } from '../src/lib/scenarios/catalog.js';
+import {
+  getToolCompanionDiscovery,
+  SCENARIO_RECOMMENDATION_CARDS,
+  selectRecommendedScenariosForBriefing,
+  type CalculatorHubId,
+} from '../src/lib/seo/internal-link-hubs.js';
 import {
   buildSerpMetaDescription,
   classifyToolFaqBucket,
@@ -1676,3 +1686,263 @@ describe('Cycle 2 topic-cluster linking, keyword hygiene, calculator FAQ ranking
     }
   });
 });
+
+describe('Cycle 1 CTR & 0-impression Q1 hub/scenario discovery (c1-ctr-links)', () => {
+  it('surfaces Q1 calculators and matching /tools/scenarios deep-links for high-impression briefing topics without false positives', () => {
+    // 1. Foreign tax credit + US dividend ETF briefing surfaces tax-saving-accounts, dividend-tax, and us-etf-real-cost
+    const foreignTaxCreditEtf: LinkableBriefingCandidate = {
+      slug: 'uncurated-foreign-tax-credit-us-dividend',
+      title: '연금계좌 외국납부세액공제 시행, 미국 배당 ETF 다시 유리할까',
+      summary: '중개형 ISA와 연금저축에서 미국 배당 분배금 과세이연 비교',
+      sectorCode: 'other',
+      editorialTrack: 'tools_faq',
+      publishedAt: '2026-12-25T00:00:00Z',
+    };
+    const ftcHubs = selectContextualHubsForBriefing(foreignTaxCreditEtf, 3).map((h) => h.href);
+    expect(ftcHubs).toEqual([
+      '/tools/tax-saving-accounts',
+      '/tools/dividend-tax',
+      '/tools/us-etf-real-cost',
+    ]);
+    expect(selectRecommendedScenariosForBriefing(foreignTaxCreditEtf, 2)[0]?.href).toBe(
+      '/tools/scenarios/us-etf-dividend-dow-isa-vs-pension',
+    );
+
+    const usDividendFtcOnly: LinkableBriefingCandidate = {
+      slug: 'uncurated-us-dividend-ftc-nhis',
+      title: '미국 배당주 외국납부세액공제와 건보료 피부양자 기준',
+      summary: '금융소득 2,000만 원 초과 시 해외 배당 세금 계산',
+      sectorCode: 'other',
+      editorialTrack: 'tools_faq',
+      publishedAt: '2026-12-25T00:00:00Z',
+    };
+    expect(selectContextualHubsForBriefing(usDividendFtcOnly, 2)[0]?.href).toBe(
+      '/tools/dividend-tax',
+    );
+
+    // 2. ETF real expense briefing (including spaced "S&P 500" / "나스닥 100") surfaces /tools/us-etf-real-cost #1
+    const etfRealCostBriefing: LinkableBriefingCandidate = {
+      slug: 'uncurated-sp500-nasdaq100-ter-check',
+      title: '국내상장 S&P 500과 나스닥 100 ETF 실부담비용과 운용보수 차이',
+      summary: '총보수와 기타비용, 매매중개수수료를 합친 실제 부담 비교',
+      sectorCode: 'other',
+      editorialTrack: 'tools_faq',
+      publishedAt: '2026-12-25T00:00:00Z',
+    };
+    expect(selectContextualHubsForBriefing(etfRealCostBriefing, 2).map((h) => h.href)).toEqual([
+      '/tools/us-etf-real-cost',
+      '/tools/tax-saving-accounts',
+    ]);
+    expect(
+      selectRecommendedScenariosForBriefing(etfRealCostBriefing, 2).map((s) => s.href),
+    ).toEqual([
+      '/tools/scenarios/us-etf-sp500-real-cost-5-providers',
+      '/tools/scenarios/us-etf-nasdaq100-real-cost-compare',
+    ]);
+
+    // 3. ISA briefings (생산적금융 ISA and general 중개형 ISA) reliably surface /tools/productive-isa
+    const productiveIsaShort: LinkableBriefingCandidate = {
+      slug: 'uncurated-productive-isa-vs-brokerage',
+      title: '2027 생산적금융 ISA와 중개형 ISA 비교',
+      summary: '국내주식 비과세와 해외 ETF 계좌 배분 기준',
+      sectorCode: 'other',
+      editorialTrack: 'tools_faq',
+      publishedAt: '2026-12-25T00:00:00Z',
+    };
+    expect(selectContextualHubsForBriefing(productiveIsaShort, 2).map((h) => h.href)).toEqual([
+      '/tools/productive-isa',
+      '/tools/tax-saving-accounts',
+    ]);
+
+    const brokerageIsaGuide: LinkableBriefingCandidate = {
+      slug: 'uncurated-brokerage-isa-maturity',
+      title: '중개형 ISA 비과세 한도와 3년 만기 풍차돌리기',
+      summary: '서민형 ISA와 일반형 ISA 만기 이전 절세 비교',
+      sectorCode: 'other',
+      editorialTrack: 'tools_faq',
+      publishedAt: '2026-12-25T00:00:00Z',
+    };
+    expect(selectContextualHubsForBriefing(brokerageIsaGuide, 2).map((h) => h.href)).toContain(
+      '/tools/productive-isa',
+    );
+    expect(
+      selectRecommendedScenariosForBriefing(productiveIsaShort, 2).map((s) => s.href),
+    ).toEqual(
+      expect.arrayContaining([
+        '/tools/scenarios/productive-isa-youth-dual-account',
+        '/tools/scenarios/productive-isa-us-etf-investor-split',
+      ]),
+    );
+
+    // 4. Dependent / spouse gift / FIFO vs moving-average briefings surface /tools/dependent-1m-check
+    const dependentBriefing: LinkableBriefingCandidate = {
+      slug: 'uncurated-dependent-1m-check',
+      title: '부양가족 100만 원 초과 해외주식 수익과 연말정산 공제 탈락',
+      summary: '자녀 해외주식 순매매차익과 의료비, 등록금 예외 공제 확인',
+      sectorCode: 'other',
+      editorialTrack: 'tools_faq',
+      publishedAt: '2026-12-25T00:00:00Z',
+    };
+    expect(selectContextualHubsForBriefing(dependentBriefing, 2)[0]?.href).toBe(
+      '/tools/dependent-1m-check',
+    );
+    expect(selectRecommendedScenariosForBriefing(dependentBriefing, 1)[0]?.href).toBe(
+      '/tools/scenarios/dependent-1m-child-180m-trap',
+    );
+
+    const fifoBriefing: LinkableBriefingCandidate = {
+      slug: 'uncurated-fifo-vs-moving-avg',
+      title: '같은 해외주식 팔았는데 양도세가 다르다? 선입선출과 이동평균 차이',
+      summary: '취득가 계산 방식에 따른 양도차익과 100만 원 기준 점검',
+      sectorCode: 'other',
+      editorialTrack: 'tools_faq',
+      publishedAt: '2026-12-25T00:00:00Z',
+    };
+    expect(selectContextualHubsForBriefing(fifoBriefing, 2).map((h) => h.href)).toEqual([
+      '/tools/us-stock-tax',
+      '/tools/dependent-1m-check',
+    ]);
+    expect(selectRecommendedScenariosForBriefing(fifoBriefing, 2)[0]?.href).toBe(
+      '/tools/scenarios/us-stock-tax-fifo-vs-moving-average',
+    );
+
+    const spouseGiftBriefing: LinkableBriefingCandidate = {
+      slug: 'uncurated-spouse-gift-4m',
+      title: '배우자 해외주식 증여, 4개월 종가평균과 1년 이월과세',
+      summary: '증여 후 매도 차익에 따른 배우자 공제 탈락 주의점',
+      sectorCode: 'other',
+      editorialTrack: 'tools_faq',
+      publishedAt: '2026-12-25T00:00:00Z',
+    };
+    expect(selectContextualHubsForBriefing(spouseGiftBriefing, 2).map((h) => h.href)).toEqual([
+      '/tools/us-stock-tax',
+      '/tools/dependent-1m-check',
+    ]);
+    expect(selectRecommendedScenariosForBriefing(spouseGiftBriefing, 2)[0]?.href).toBe(
+      '/tools/scenarios/us-stock-tax-gain-30m',
+    );
+
+    // 5. Unrelated semiconductor briefing must NOT false-match any tax scenario
+    const unrelatedSemi: LinkableBriefingCandidate = {
+      slug: 'nvidia-battery-ampc-check',
+      title: '엔비디아 AI 칩과 북미 배터리 AMPC 세액공제 점검',
+      summary: 'Visual inspection and visa policy notes for foundry engineers',
+      sectorCode: 'semiconductor_ai',
+      editorialTrack: 'industry',
+      marketScope: 'US',
+      publishedAt: '2026-12-25T00:00:00Z',
+    };
+    expect(selectRecommendedScenariosForBriefing(unrelatedSemi, 3)).toEqual([]);
+  });
+
+  it('wires all 3 legacy calculator pages to real Q1 companion calculators, verified /tools/scenarios/ deep-links, and clean SEO metadata', () => {
+    const webToolsDir = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      '..',
+      'src',
+      'pages',
+      'tools',
+    );
+    const legacySpecs: ReadonlyArray<{
+      toolId: CalculatorHubId;
+      file: string;
+      expectedQ1Hrefs: readonly string[];
+      expectedSeoKeywords: readonly string[];
+    }> = [
+      {
+        toolId: 'us-stock-tax',
+        file: 'us-stock-tax.astro',
+        expectedQ1Hrefs: ['/tools/dependent-1m-check', '/tools/us-etf-real-cost', '/tools/dividend-tax'],
+        expectedSeoKeywords: ['해외주식 양도소득세 계산기', '미국주식 세금'],
+      },
+      {
+        toolId: 'tax-saving-accounts',
+        file: 'tax-saving-accounts.astro',
+        expectedQ1Hrefs: ['/tools/us-etf-real-cost', '/tools/productive-isa', '/tools/dividend-tax'],
+        expectedSeoKeywords: ['연금저축 IRP ISA 비교 계산기', '세액공제'],
+      },
+      {
+        toolId: 'dividend-tax',
+        file: 'dividend-tax.astro',
+        expectedQ1Hrefs: ['/tools/us-etf-real-cost', '/tools/productive-isa', '/tools/dependent-1m-check'],
+        expectedSeoKeywords: ['배당소득세 건보료 피부양자 계산기', '금융소득종합과세'],
+      },
+    ];
+
+    const coveredScenarioSlugs = new Set<string>();
+    const coveredQ1Tools = new Set<string>();
+
+    const companionComponentPath = path.resolve(
+      webToolsDir,
+      '..',
+      '..',
+      'components',
+      'tools',
+      'ToolCompanionDiscovery.astro',
+    );
+    const companionComponentSrc = fs.readFileSync(companionComponentPath, 'utf-8');
+    expect(companionComponentSrc).toContain('data-testid="tool-companion-discovery"');
+    expect(companionComponentSrc).toContain('data-testid="tool-q1-companion-links"');
+    expect(companionComponentSrc).toContain('discovery.scenarios.map');
+    expect(companionComponentSrc).toContain('discovery.companionTools.map');
+    expect(companionComponentSrc).not.toContain('backdrop-blur');
+    expect(companionComponentSrc).not.toContain('rounded-2xl');
+    expect(companionComponentSrc).not.toMatch(/border-l-\[3px\]|border-l-4/);
+
+    for (const spec of legacySpecs) {
+      const src = fs.readFileSync(path.join(webToolsDir, spec.file), 'utf-8');
+      expect(src.split(/\r?\n/).length, `${spec.file} must stay under 700 lines`).toBeLessThan(700);
+      expect(src).toContain(`getToolCompanionDiscovery('${spec.toolId}')`);
+      expect(src).toContain('<ToolCompanionDiscovery');
+      expect(src).toContain('discovery={companionDiscovery}');
+
+      // Zero prohibited UI styles or raw markdown leaks in page templates
+      expect(src).not.toContain('backdrop-blur');
+      expect(src).not.toContain('rounded-2xl');
+      expect(src).not.toMatch(/border-l-\[3px\]|border-l-4/);
+
+      // Verify sharpened SEO title & description stay synced and free of decorative punctuation
+      const seoTitleMatch = src.match(/const seoTitle\s*=\s*'([^']+)'/);
+      const seoDescMatch = src.match(/const seoDescription\s*=\s*\n?\s*'([^']+)'/);
+      expect(seoTitleMatch?.[1], `${spec.file} seoTitle`).toBeTruthy();
+      expect(seoDescMatch?.[1], `${spec.file} seoDescription`).toBeTruthy();
+      expect(seoTitleMatch![1]!).not.toMatch(/[—:·'‘’]/);
+      expect(seoDescMatch![1]!).not.toMatch(/[—:·'‘’]|\*\*|==/);
+      for (const kw of spec.expectedSeoKeywords) {
+        expect(`${seoTitleMatch![1]} ${seoDescMatch![1]}`).toContain(kw);
+      }
+
+      const discovery = getToolCompanionDiscovery(spec.toolId);
+      expect(discovery.scenariosHubHref).toBe('/tools/scenarios');
+      expect(discovery.companionTools.map((t) => t.href)).toEqual(spec.expectedQ1Hrefs);
+      expect(discovery.scenarios.length).toBeGreaterThanOrEqual(4);
+
+      for (const tool of discovery.companionTools) {
+        coveredQ1Tools.add(tool.href);
+      }
+      for (const scenario of discovery.scenarios) {
+        expect(scenario.href).toBe(`/tools/scenarios/${scenario.slug}`);
+        expect(getScenarioBySlug(scenario.slug), `Invalid scenario slug ${scenario.slug}`).not.toBeNull();
+        expect(scenario.title).not.toMatch(/[—:·'‘’]|\*\*|==/);
+        expect(scenario.summary).not.toMatch(/[—:·'‘’]|\*\*|==/);
+        coveredScenarioSlugs.add(scenario.slug);
+      }
+    }
+
+    // All 4 zero-impression Q1/dividend calculators and all 12 published scenarios are covered
+    for (const q1Href of [
+      '/tools/us-etf-real-cost',
+      '/tools/productive-isa',
+      '/tools/dependent-1m-check',
+      '/tools/dividend-tax',
+    ]) {
+      expect(coveredQ1Tools.has(q1Href), `Missing Q1 hub link ${q1Href}`).toBe(true);
+    }
+    const publishedSlugs = listPublishedScenarios().map((s) => s.slug);
+    expect(SCENARIO_RECOMMENDATION_CARDS.map((c) => c.slug)).toEqual(publishedSlugs);
+    for (const slug of publishedSlugs) {
+      expect(coveredScenarioSlugs.has(slug), `Missing legacy cross-link for scenario ${slug}`).toBe(true);
+    }
+  });
+});
+

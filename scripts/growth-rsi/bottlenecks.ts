@@ -1,4 +1,10 @@
-import { hasRecentOutreachLog } from './dau-objective.js';
+import type { RemoteAnalyticsResult } from '../analytics/cli.js';
+import { hasRecentOutreachLog, normalizeGrowthUrlPath } from './dau-objective.js';
+import {
+  probeMissingBriefingRedirects,
+  type MissingUrlRedirectProbe,
+} from './prod-growth-probe.js';
+import { isEngineARoadmapArticle } from './roadmap-catalog.js';
 import type {
   AdsenseMaturationAssessment,
   DauObjectiveAssessment,
@@ -18,6 +24,19 @@ export interface GscMissingLiveUrl {
   impressions: number;
   clicks: number;
   position: number;
+  httpStatus?: number | null;
+  redirectLocation?: string | null;
+}
+
+export interface FindGscExposedMissingUrlsOptions {
+  redirectProbes?: ReadonlyMap<string, MissingUrlRedirectProbe>;
+  redirectedPaths?: ReadonlySet<string>;
+}
+
+export interface ResolvedGscMissingUrls {
+  missingUrls: GscMissingLiveUrl[];
+  redirectedUrls: GscMissingLiveUrl[];
+  redirectProbes: Map<string, MissingUrlRedirectProbe>;
 }
 
 function formatElapsedTime(iso: string, nowMs: number): string {
@@ -37,6 +56,7 @@ export function selectGrowthBottlenecks(input: {
   nextRoadmapTarget: RoadmapArticleSpec | null;
   adsenseMaturation?: AdsenseMaturationAssessment;
   gscMissingLiveUrls?: readonly GscMissingLiveUrl[];
+  gscRedirectedUrls?: readonly GscMissingLiveUrl[];
   dauObjective?: DauObjectiveAssessment;
   gscQuickWinCandidates?: readonly LowCtrCandidate[];
   unindexedLiveUrls?: readonly string[];
@@ -52,6 +72,7 @@ export function selectGrowthBottlenecks(input: {
     nextRoadmapTarget,
     adsenseMaturation,
     gscMissingLiveUrls = [],
+    gscRedirectedUrls = [],
     dauObjective,
   } = input;
   const nowMs = input.nowMs ?? Date.now();
@@ -155,7 +176,7 @@ export function selectGrowthBottlenecks(input: {
   }
 
   if (leading.publishedCount < leading.targetPublishedCount) {
-    if (nextRoadmapTarget) {
+    if (nextRoadmapTarget && isEngineARoadmapArticle(nextRoadmapTarget)) {
       bottlenecks.push({
         id: `p2_roadmap_rank_${nextRoadmapTarget.rank}`,
         priority: 'P2',
@@ -199,7 +220,10 @@ export function selectGrowthBottlenecks(input: {
     const totalImp = gscMissingLiveUrls.reduce((sum, item) => sum + item.impressions, 0);
     const preview = gscMissingLiveUrls
       .slice(0, 3)
-      .map((item) => `${item.path} (${item.impressions}회, 순위 ${item.position})`)
+      .map((item) => {
+        const statusPrefix = typeof item.httpStatus === 'number' ? `HTTP ${item.httpStatus}, ` : '';
+        return `${item.path} (${statusPrefix}${item.impressions}회, 순위 ${item.position})`;
+      })
       .join(', ');
     bottlenecks.push({
       id: 'p3_gsc_missing_live_urls',
@@ -243,9 +267,19 @@ export function selectGrowthBottlenecks(input: {
     }
   }
 
-  const missingUrlSet = new Set(gscMissingLiveUrls.map((item) => item.url));
+  const nonLiveUrlSet = new Set<string>([
+    ...gscMissingLiveUrls.map((item) => item.url),
+    ...gscRedirectedUrls.map((item) => item.url),
+  ]);
+  const nonLivePathSet = new Set<string>([
+    ...gscMissingLiveUrls.map((item) => item.path),
+    ...gscRedirectedUrls.map((item) => item.path),
+  ]);
+  const isNonLiveGscUrl = (rawUrl: string): boolean =>
+    nonLiveUrlSet.has(rawUrl) || nonLivePathSet.has(normalizeGrowthUrlPath(rawUrl));
+
   const quickWinPages = (input.gscQuickWinCandidates ?? dauObjective?.quickWinPages ?? []).filter(
-    (c) => !missingUrlSet.has(c.url),
+    (c) => !isNonLiveGscUrl(c.url),
   );
   if (quickWinPages.length > 0) {
     const topQw = quickWinPages[0]!;
@@ -269,7 +303,7 @@ export function selectGrowthBottlenecks(input: {
     });
   }
 
-  const liveLowCtrCandidates = lagging.lowCtrCandidates.filter((c) => !missingUrlSet.has(c.url));
+  const liveLowCtrCandidates = lagging.lowCtrCandidates.filter((c) => !isNonLiveGscUrl(c.url));
   if (liveLowCtrCandidates.length > 0) {
     const top = liveLowCtrCandidates[0]!;
     bottlenecks.push({
@@ -291,4 +325,100 @@ export function selectGrowthBottlenecks(input: {
   }
 
   return bottlenecks;
+}
+
+export function findGscExposedMissingUrls(
+  analytics: RemoteAnalyticsResult | null,
+  prodProbe: ProdGrowthProbeResult,
+  options?: FindGscExposedMissingUrlsOptions,
+): GscMissingLiveUrl[] {
+  if (
+    prodProbe.mode !== 'live' ||
+    !prodProbe.sitemapOk ||
+    !analytics ||
+    analytics.gsc.status !== 'ok' ||
+    !analytics.gsc.summary
+  ) {
+    return [];
+  }
+  const liveBriefingPaths = new Set(
+    prodProbe.publishedSlugs.map((slug) => normalizeGrowthUrlPath(`/briefings/${slug}`)),
+  );
+  const failedCorePaths = new Set(
+    prodProbe.coreRoutes.filter((r) => !r.ok).map((r) => normalizeGrowthUrlPath(r.path)),
+  );
+  const byPath = new Map<string, GscMissingLiveUrl>();
+  for (const row of analytics.gsc.summary.topPages) {
+    if (!row || row.impressions <= 0) continue;
+    const normPath = normalizeGrowthUrlPath(row.key);
+    if (!normPath) continue;
+    const isMissingBriefing =
+      normPath.startsWith('/briefings/') && !liveBriefingPaths.has(normPath);
+    const isDownCoreRoute = failedCorePaths.has(normPath);
+    if (!isMissingBriefing && !isDownCoreRoute) continue;
+    if (isMissingBriefing) {
+      if (options?.redirectedPaths?.has(normPath)) continue;
+      if (options?.redirectProbes?.get(normPath)?.isPermanentRedirect) continue;
+    }
+    const existing = byPath.get(normPath);
+    if (!existing || row.impressions > existing.impressions) {
+      const probe = isMissingBriefing ? options?.redirectProbes?.get(normPath) : undefined;
+      byPath.set(normPath, {
+        url: row.key,
+        path: normPath,
+        impressions: row.impressions,
+        clicks: row.clicks,
+        position: row.position,
+        ...(probe && typeof probe.status === 'number' ? { httpStatus: probe.status } : {}),
+      });
+    }
+  }
+  return Array.from(byPath.values()).sort(
+    (a, b) => b.impressions - a.impressions || a.position - b.position || a.path.localeCompare(b.path),
+  );
+}
+
+export async function resolveGscExposedMissingUrls(options: {
+  analytics: RemoteAnalyticsResult | null;
+  prodProbe: ProdGrowthProbeResult;
+  prodUrl?: string;
+  offline?: boolean;
+  fetchImpl?: typeof fetch;
+  maxCandidates?: number;
+  timeoutMs?: number;
+}): Promise<ResolvedGscMissingUrls> {
+  const candidates = findGscExposedMissingUrls(options.analytics, options.prodProbe);
+  if (candidates.length === 0 || options.offline || options.prodProbe.mode !== 'live') {
+    return { missingUrls: candidates, redirectedUrls: [], redirectProbes: new Map() };
+  }
+  const briefingPaths = candidates.filter((c) => c.path.startsWith('/briefings/')).map((c) => c.path);
+  if (briefingPaths.length === 0) {
+    return { missingUrls: candidates, redirectedUrls: [], redirectProbes: new Map() };
+  }
+  const redirectProbes = await probeMissingBriefingRedirects({
+    prodUrl: options.prodUrl ?? options.prodProbe.prodUrl,
+    paths: briefingPaths,
+    offline: options.offline,
+    fetchImpl: options.fetchImpl,
+    maxCandidates: options.maxCandidates,
+    timeoutMs: options.timeoutMs,
+  });
+  const missingUrls: GscMissingLiveUrl[] = [];
+  const redirectedUrls: GscMissingLiveUrl[] = [];
+  for (const item of candidates) {
+    const probe = item.path.startsWith('/briefings/') ? redirectProbes.get(item.path) : undefined;
+    if (probe?.isPermanentRedirect) {
+      redirectedUrls.push({
+        ...item,
+        ...(typeof probe.status === 'number' ? { httpStatus: probe.status } : {}),
+        ...(probe.redirectLocation ? { redirectLocation: probe.redirectLocation } : {}),
+      });
+    } else {
+      missingUrls.push({
+        ...item,
+        ...(probe && typeof probe.status === 'number' ? { httpStatus: probe.status } : {}),
+      });
+    }
+  }
+  return { missingUrls, redirectedUrls, redirectProbes };
 }

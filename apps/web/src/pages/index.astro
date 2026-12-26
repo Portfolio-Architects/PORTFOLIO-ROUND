@@ -222,6 +222,7 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
   ogImage={homeOgMeta.ogImage}
   ogImageAlt={homeOgMeta.ogImageAlt}
   initialQuery={initialQuery}
+  initialMarketPulse={initialMarketPulse}
   robotsContent={initialQuery ? 'noindex, follow' : undefined}
   jsonLd={homeJsonLd}
 >
@@ -229,8 +230,8 @@ setPublicCacheHeaders(Astro.response.headers, { browserMaxAge: 0, edgeMaxAge: 30
   <HomeDashboard
     client:load
     initialItems={homeFeedItems}
-    initialMarketPulse={initialMarketPulse}
     initialSectorFlow={initialSectorFlow}
+    initialUsdKrwRate={initialMarketPulse?.items.find((i) => i.id === 'usdkrw')?.value ?? null}
     initialSectorTrend={trimSectorTrendForSsr(initialSectorTrend)}
     sectors={sectors}
     texts={{

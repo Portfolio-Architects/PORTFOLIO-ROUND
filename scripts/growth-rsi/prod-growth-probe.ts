@@ -546,3 +546,169 @@ export async function collectProdGrowthProbe(
     draftStateSource,
   };
 }
+
+const MISSING_URL_PROBE_TIMEOUT_MS = 5_000;
+const MAX_MISSING_URL_REDIRECT_PROBES = 10;
+const MISSING_URL_PROBE_CONCURRENCY = 5;
+
+export interface MissingUrlRedirectProbe {
+  path: string;
+  url: string;
+  status: number | null;
+  isPermanentRedirect: boolean;
+  redirectLocation: string | null;
+}
+
+export interface ProbeMissingBriefingRedirectsOptions {
+  prodUrl: string;
+  paths: readonly string[];
+  offline?: boolean;
+  fetchImpl?: typeof fetch;
+  maxCandidates?: number;
+  timeoutMs?: number;
+}
+
+function normalizePathForCompare(pathname: string): string {
+  const withoutQuery = pathname.split(/[?#]/, 1)[0] ?? '';
+  let decoded = withoutQuery;
+  try {
+    decoded = decodeURIComponent(withoutQuery);
+  } catch {
+    // Keep raw pathname when percent-encoding is malformed
+  }
+  return decoded.replace(/\/+$/, '') || '/';
+}
+
+function encodeNormalizedPath(normalizedPath: string): string {
+  const withLeadingSlash = normalizedPath.startsWith('/') ? normalizedPath : `/${normalizedPath}`;
+  return withLeadingSlash
+    .split('/')
+    .map((segment) => encodeURIComponent(segment))
+    .join('/');
+}
+
+export function validatePermanentRedirectLocation(
+  rawLocation: string | null,
+  requestUrl: string,
+  prodUrl: string,
+  normalizedSourcePath: string,
+): string | null {
+  const trimmed = typeof rawLocation === 'string' ? rawLocation.trim() : '';
+  if (!trimmed || /\p{Cc}/u.test(trimmed)) return null;
+  let targetUrl: URL;
+  let prodOrigin: string;
+  try {
+    targetUrl = new URL(trimmed, requestUrl);
+    prodOrigin = new URL(prodUrl).origin;
+  } catch {
+    return null;
+  }
+  if (targetUrl.protocol !== 'http:' && targetUrl.protocol !== 'https:') return null;
+  if (targetUrl.origin !== prodOrigin) return null;
+  if (normalizePathForCompare(targetUrl.pathname) === normalizePathForCompare(normalizedSourcePath)) {
+    return null;
+  }
+  return `${targetUrl.pathname}${targetUrl.search}`;
+}
+
+async function probeSingleMissingBriefingRedirect(options: {
+  prodUrl: string;
+  path: string;
+  fetchImpl: typeof fetch;
+  timeoutMs: number;
+}): Promise<MissingUrlRedirectProbe> {
+  const requestUrl = `${options.prodUrl}${encodeNormalizedPath(options.path)}`;
+  const sendRequest = async (method: 'HEAD' | 'GET'): Promise<Response | null> => {
+    try {
+      return await options.fetchImpl(requestUrl, {
+        method,
+        redirect: 'manual',
+        signal: AbortSignal.timeout(options.timeoutMs),
+      });
+    } catch {
+      return null;
+    }
+  };
+
+  let res = await sendRequest('HEAD');
+  if (res && (res.status === 405 || res.status === 501)) {
+    await res.body?.cancel().catch(() => {});
+    res = await sendRequest('GET');
+  }
+  if (!res) {
+    return {
+      path: options.path,
+      url: requestUrl,
+      status: null,
+      isPermanentRedirect: false,
+      redirectLocation: null,
+    };
+  }
+  const status = res.status;
+  const rawLocation = res.headers.get('location');
+  await res.body?.cancel().catch(() => {});
+
+  const redirectLocation =
+    status === 301 || status === 308
+      ? validatePermanentRedirectLocation(rawLocation, requestUrl, options.prodUrl, options.path)
+      : null;
+
+  return {
+    path: options.path,
+    url: requestUrl,
+    status,
+    isPermanentRedirect: redirectLocation !== null,
+    redirectLocation,
+  };
+}
+
+export async function probeMissingBriefingRedirects(
+  options: ProbeMissingBriefingRedirectsOptions,
+): Promise<Map<string, MissingUrlRedirectProbe>> {
+  const results = new Map<string, MissingUrlRedirectProbe>();
+  if (options.offline || options.paths.length === 0) {
+    return results;
+  }
+  const maxCandidates =
+    typeof options.maxCandidates === 'number' && Number.isFinite(options.maxCandidates)
+      ? Math.max(0, Math.floor(options.maxCandidates))
+      : MAX_MISSING_URL_REDIRECT_PROBES;
+  if (maxCandidates === 0) {
+    return results;
+  }
+  const prodUrl = normalizeProdBaseUrl(options.prodUrl);
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const timeoutMs =
+    typeof options.timeoutMs === 'number' && Number.isFinite(options.timeoutMs) && options.timeoutMs > 0
+      ? Math.floor(options.timeoutMs)
+      : MISSING_URL_PROBE_TIMEOUT_MS;
+
+  const uniquePaths: string[] = [];
+  const seen = new Set<string>();
+  for (const rawPath of options.paths) {
+    const cleanPath = normalizePathForCompare(rawPath.trim());
+    if (!cleanPath.startsWith('/briefings/') || seen.has(cleanPath)) continue;
+    seen.add(cleanPath);
+    uniquePaths.push(cleanPath);
+    if (uniquePaths.length >= maxCandidates) break;
+  }
+  if (uniquePaths.length === 0) {
+    return results;
+  }
+
+  const probed = await runWithConcurrency(
+    uniquePaths,
+    MISSING_URL_PROBE_CONCURRENCY,
+    (candidatePath) =>
+      probeSingleMissingBriefingRedirect({
+        prodUrl,
+        path: candidatePath,
+        fetchImpl,
+        timeoutMs,
+      }),
+  );
+  for (const item of probed) {
+    results.set(item.path, item);
+  }
+  return results;
+}
